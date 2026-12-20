@@ -1,0 +1,152 @@
+<!doctype html><html lang="en-PH"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Foodtruck Apollo • PH Studio</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:18px;max-width:1190px;background:#0d0d0d;color:white;font:16px 'DM Sans',Arial,sans-serif}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}header{padding-bottom:16px;border-bottom:1px solid #ffffff30}
+b,h1,h2{font-family:'Bebas Neue',Impact,sans-serif;text-transform:uppercase;margin:0;letter-spacing:-.035em}h1{font-size:clamp(24px,3vw,42px)}h2{font-size:22px;margin:18px 0 10px}
+small,output{font:13px 'IBM Plex Mono',monospace;color:#EC5B13}main{display:grid;grid-template-columns:1.65fr 1fr;gap:24px;margin-top:20px}
+section,aside{min-width:0}aside,figure,details{border:1px solid #ffffff28;border-radius:16px;padding:16px;margin:0;background:#ffffff06}
+figure{background:black;overflow:hidden;padding:12px}canvas{display:block;width:100%;margin:-4% 0;pointer-events:none}figure .row{position:relative;z-index:1}
+button,input,select{background:#0d0d0d;color:white;border:1px solid #ffffff45;padding:10px;border-radius:8px;font:inherit;min-height:44px;min-width:0}
+button,select,summary,input[type=color]{cursor:pointer}button:hover,button[aria-pressed=true]{border-color:#EC5B13;box-shadow:0 0 0 1px #EC5B13}
+.primary{background:#EC5B13;color:#0d0d0d;font-weight:bold;border:0}#fleet,#colors,.fields{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#fleet button{background:black;font-size:13px;padding:5px}img{width:100%;display:block}#colors{grid-template-columns:repeat(6,1fr)}#colors button[aria-pressed=true]{outline:2px solid white;outline-offset:-5px}
+input,select{width:100%;margin-top:5px}input[type=color]{padding:3px}label,p,figcaption{display:block;color:#ffffffbd;font-size:14px;line-height:1.45}input,select{font-size:16px}label{margin:9px 0}
+.fields{grid-template-columns:1fr 1fr}details{margin-top:16px}summary{font-weight:bold}output{display:block;font-size:17px;line-height:1.7;white-space:pre-line}#notice{color:white}
+@media(max-width:780px){main{display:block;margin-top:10px}aside{margin-top:15px}body{padding:10px}#fleet button{font-size:11px}h2{margin-top:12px}header{padding-bottom:10px}figure{padding:9px}button{font-size:14px}}
+</style>
+<header><div><b>Foodtruck Apollo</b> <small> / PH</small></div><button id="undo">Undo</button></header>
+<main><section>
+<figure><div class="row"><h1 id="model"></h1><button id="compare">Original</button></div>
+<canvas width="1536" height="1024" aria-label="Truck paint and signage preview"></canvas>
+<div class="row"><figcaption id="caption"></figcaption><button class="primary" id="save">Save PNG</button></div></figure>
+<h2>01 &nbsp; Choose a truck</h2><div id="fleet"></div>
+<p>Concept preview only. Check actual paint and panel dimensions with your fabricator.</p>
+</section><aside>
+<small>PHILIPPINES &nbsp; / &nbsp; DESIGN STUDIO</small>
+<h2>02 &nbsp; Paint &amp; trim</h2><div id="colors"></div>
+<div class="fields"><label>Custom body<input id="body" type="color" value="#ec5b13"></label><label>Sign border<input type="color" id="trim" value="#ffffff"></label></div>
+<label>Finish<select id="finish"><option>Gloss</option><option>Matte</option><option>Original metal</option></select></label>
+<h2>03 &nbsp; Serving window</h2>
+<label>Business name<input id="brand" maxlength="30" value="KUSINA NI CHEF"></label>
+<label>Menu highlight<input id="dish" maxlength="38" value="Chicken inasal • Garlic rice"></label>
+<label>Sign style<select id="style"><option>Obsidian</option><option>White</option><option>Hidden</option></select></label>
+<details open><summary>04 &nbsp; Daily sales • PHP</summary>
+<p>Use your own numbers. Include packaging in cost per order and wages, rent and fuel in daily costs.</p>
+<div class="fields">
+<label>Price / order ₱<input id="price" type="number" min="0" step=".01"></label>
+<label>Cost / order ₱<input id="cost" type="number" min="0" step=".01"></label>
+<label>Orders / day<input id="orders" type="number" min="0"></label>
+<label>Daily costs ₱<input id="fixed" type="number" min="0" step=".01"></label></div>
+<output id="result"></output></details>
+<p id="notice" role="status"></p><button id="back">View truck ↑</button></aside></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const fleet=[
+['Cab forward','chassis_isuzu_cab_forward',130,116,147,14],
+['Vintage van','chassis_vintage_vw',164,107,91,19],
+['Step van','truck_01',32,118,150,10],
+['City van','truck_02',128,114,139,13],
+['Box truck','truck_03',125,116,149,13],
+['High roof','truck_04',136,107,131,15],
+['Retro trailer','truck_05',126,110,111,17],
+['Open trailer','truck_06',96,116,126,16]];
+// Per-image exclusions in 300 x 200 reference coordinates.
+const wheels=[
+ [[108,159,18],[221,151,16]],[[142,159,20],[239,149,15]],
+ [[88,150,22],[241,148,21]],[[60,154,19],[231,151,18]],
+ [[74,154,19],[215,151,20]],[[61,154,19],[230,154,18]],
+ [[201,163,17]],[[149,160,18]]
+];
+const windows=[[155,61,248,111],[168,56,242,102],[61,60,141,108],[140,65,232,109],[136,60,225,107],[150,49,249,100],[151,55,236,102],[61,57,220,111]];
+const palette=['#C92F25','#EC5B13','#DDAA25','#648A2F','#3FA79A','#315D9D','#24466F','#5B338A','#CE4E86','#C9B092','#686B69','#16191B'];
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+const inputs=[...document.querySelectorAll('input,select')],historyStack=[];
+let index=0,original=false,source=null,serial=0;
+const snapshot=()=>[index,...inputs.map(el=>el.value)];
+const key='apollo.ph.studio.1';
+function restore(s){
+ if(!Array.isArray(s)||s.length!==inputs.length+1||!Number.isInteger(s[0])||!fleet[s[0]])return;
+ index=s[0]; inputs.forEach((el,i)=>el.value=s[i+1]);
+}
+try{restore(JSON.parse(localStorage.getItem(key)))}catch{}
+let last=snapshot();
+function change(record=true){
+ if(record&&JSON.stringify(last)!==JSON.stringify(snapshot()))historyStack.push(last);
+ if(historyStack.length>60)historyStack.shift();
+ last=snapshot(); original=false;
+ try{localStorage.setItem(key,JSON.stringify(last));$('notice').textContent='Saved on this device.'}catch{$('notice').textContent='Local saving unavailable. Save a PNG before leaving.'}
+ render();calculate();
+}
+function loadTruck(){
+ const token=++serial,img=new Image();source=null;render();
+ img.onload=()=>{
+ if(token!==serial)return;
+ ctx.drawImage(img,0,0);source=ctx.getImageData(0,0,1536,1024);render();
+ };
+ img.onerror=()=>{if(token===serial)$('caption').textContent='Image unavailable. Reselect truck to retry.'};
+ img.src=images[index];
+}
+const images=fleet.map(t=>'public/trucks/'+t[1]+'.webp');
+fleet.forEach(([name],i)=>{
+ const b=document.createElement('button'),img=new Image();img.alt='';img.src=images[i];b.append(img,name);
+ b.onclick=()=>{index=i;loadTruck();change()};$('fleet').append(b);
+});
+palette.forEach(hex=>{
+ const b=document.createElement('button');b.style.background=hex;b.setAttribute('aria-label',hex);
+ b.onclick=()=>{$('body').value=hex;if($('finish').value==='Original metal')$('finish').value='Gloss';change()};$('colors').append(b);
+});
+function render(){
+ const [name,,x,y,w,h]=fleet[index],hex=$('body').value,finish=$('finish').value;
+ $('model').textContent=name;$('undo').disabled=!historyStack.length;
+ $('compare').textContent=original?'My design':'Original';
+ $('save').disabled=$('compare').disabled=!source;
+ [...$('fleet').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===index));
+ [...$('colors').children].forEach((b,i)=>b.setAttribute('aria-pressed',palette[i].toLowerCase()===hex&&finish!=='Original metal'));
+ ctx.clearRect(0,0,1536,1024);
+ if(!source){$('caption').textContent='Loading…';return}
+ $('caption').textContent=original?'Original':finish==='Original metal'?finish:hex.toUpperCase()+' · '+finish;
+ if(original){ctx.putImageData(source,0,0);return}
+ const frame=new ImageData(new Uint8ClampedArray(source.data),1536),d=frame.data;
+ const rgb=hex.slice(1).match(/../g).map(v=>parseInt(v,16));
+ const clamp=v=>Math.max(0,Math.min(1,v));
+ const [left,top,right,bottom]=windows[index];
+ const tires=wheels[index],warm=index===1||index===3;
+ if(finish!=='Original metal')for(let i=0;i<d.length;i+=4){
+ const r=d[i],g=d[i+1],b=d[i+2],v=(r+g+b)/3;
+ if(v<42||i>1536*4*820)continue;
+ const x=(i/4%1536)/5.12,y=Math.floor(i/6144)/5.12;
+ if((index===1&&((x-91)**2+(y-127)**2<90||(x<49&&y>115&&y<135)))||(index===3&&x<43&&y>114&&y<128))continue;
+ if(x>left&&x<right&&y>top&&y<bottom)continue;
+ if(y>123&&tires.some(([a,b,radius])=>(a-x)**2+(b-y)**2<radius**2))continue;
+ const mask=clamp((v-42)/42)*clamp(((warm?111:65)-Math.max(r,g,b)+Math.min(r,g,b))/34);
+ const shine=finish==='Gloss'?clamp((v-192)/66)*.78:0;
+ for(let k=0;k<3;k++)d[i+k]+=mask*((rgb[k]*Math.min(1.12,v/175)*(1-shine)+255*shine)-d[i+k]);
+ }
+ ctx.putImageData(frame,0,0);
+ if($('style').value==='Hidden')return;
+ const lines=[$('brand').value.trim(),$('dish').value.trim()].filter(Boolean);
+ if(!lines.length)return;
+ ctx.save();ctx.scale(5.12,5.12);ctx.translate(x,y);
+ const dark=$('style').value==='Obsidian';
+ ctx.fillStyle=dark?'#0d0d0d':'white';ctx.fillRect(0,0,w,h);
+ ctx.strokeStyle=$('trim').value;ctx.lineWidth=.65;ctx.strokeRect(0,0,w,h);
+ ctx.fillStyle=dark?'white':'#0d0d0d';ctx.textAlign='center';ctx.textBaseline='middle';
+ lines.forEach((s,i)=>{ctx.font='bold '+h*(lines.length===1 ? .72 : i ? .36 : .52)+'px Arial';ctx.fillText(s,w/2,h*(lines.length===1 ? .54 : i ? .78 : .32),w-4)});
+ ctx.restore();
+}
+function calculate(){
+ const fields=['price','cost','orders','fixed'].map($),out=$('result');
+ if(fields.some(e=>!e.value||!e.validity.valid||e.valueAsNumber>10000000)){out.textContent='Enter four nonnegative values up to 10 million. Use whole orders.';return}
+ const [p,c,n,f]=fields.map(e=>Math.round(e.valueAsNumber*100)),orders=n/100;
+ const money=v=>(v/100).toLocaleString('en-PH',{style:'currency',currency:'PHP'});
+ out.textContent='Sales '+money(p*orders)+'\nAfter entered costs '+money((p-c)*orders-f)+'\nBreak-even '+(p>c?Math.ceil(f/(p-c))+' orders':f===0?'at zero orders':'unreachable');
+}
+inputs.forEach(e=>{e.oninput=()=>{original=false;if(e.type==='number')calculate();else render()};e.onchange=()=>{if(e.id==='body'&&$('finish').value==='Original metal')$('finish').value='Gloss';change()}});
+$('undo').onclick=()=>{if(historyStack.length){restore(historyStack.pop());loadTruck();change(false)}};
+$('compare').onclick=()=>{original=!original;render()};
+$('save').onclick=()=>{const a=document.createElement('a');a.download='Apollo-'+fleet[index][1]+'.png';a.href=canvas.toDataURL();a.click()};
+$('back').onclick=()=>window.scrollTo(0,0);
+loadTruck();calculate();
+</script></html>
