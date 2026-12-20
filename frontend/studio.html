@@ -14,23 +14,63 @@ button,select,summary,input[type=color]{cursor:pointer}button:hover,button[aria-
 input,select{width:100%;margin-top:5px}input[type=color]{padding:3px}label,p,figcaption{display:block;color:#ffffffbd;font-size:14px;line-height:1.45}input,select{font-size:16px}label{margin:9px 0}
 .fields{grid-template-columns:1fr 1fr}details{margin-top:16px}summary{font-weight:bold}output{display:block;font-size:17px;line-height:1.7;white-space:pre-line}#notice{color:white}
 @media(max-width:780px){main{display:block;margin-top:10px}aside{margin-top:15px}body{padding:10px}#fleet button{font-size:11px}h2{margin-top:12px}header{padding-bottom:10px}figure{padding:9px}button{font-size:14px}}
+#stage{position:relative;margin:0}
+#stage canvas{margin:0}
+#box{position:absolute;cursor:move;touch-action:none;outline:1px dashed white;box-shadow:0 0 0 2px #0d0d0d;user-select:none}
+#box i{position:absolute;width:32px;height:32px;display:grid;place-items:center;transform:translate(-50%,-50%);cursor:nwse-resize}
+#box i:after{content:"";width:11px;height:11px;border-radius:50%;background:#ec5b13;border:2px solid white;box-shadow:0 0 0 1px #0d0d0d}
+#box [data-dir*=w]{left:0}#box [data-dir*=e]{left:100%}
+#box [data-dir*=s]{top:100%}
+#box [data-dir=sw],#box [data-dir=ne]{cursor:nesw-resize}
+#box [data-dir*=n]{top:-6px}
+#box [data-dir*=s]{margin-top:6px}
+#box:focus-visible{outline:3px solid #ec5b13}
+#presets{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+#presets button{font-size:19px;min-height:55px}
+#presets button[aria-pressed=true]{outline:2px solid #ec5b13;outline-offset:2px}
+#proof{margin:8px 0;background:#333;border-radius:8px}
+#signage{scroll-margin-top:12px}
+input[type=range]{accent-color:#ec5b13;padding:0}
+#tools{margin-top:10px}
+#tools button{flex:1;padding:6px}
+#tools button:disabled{opacity:.55}
+@media(min-width:781px){section{position:sticky;top:8px;align-self:start;max-height:calc(100vh - 16px);overflow:auto;scrollbar-width:thin}#stage{max-width:78vh;margin:0 auto}#signage{scroll-margin-top:20px}}
+@media(max-width:780px){main,section{display:contents}figure{position:sticky;top:0;z-index:3;margin-top:8px}#stage{width:min(100%,43vh);margin:0 auto}#signage{scroll-margin-top:calc(29vh + 175px)}aside{padding:12px}#tools button{min-height:38px}figure .row{font-size:12px}#caption{font-size:11px}}
+@media(max-height:540px){figure{position:relative}}
 </style>
 <header><div><b>Foodtruck Apollo</b> <small> / PH</small></div><button id="undo">Undo</button></header>
 <main><section>
 <figure><div class="row"><h1 id="model"></h1><button id="compare">Original</button></div>
-<canvas width="1536" height="1024" aria-label="Truck paint and signage preview"></canvas>
-<div class="row"><figcaption id="caption"></figcaption><button class="primary" id="save">Save PNG</button></div></figure>
+<div id="stage"><canvas width="1536" height="1024" aria-label="Truck paint and signage preview"></canvas>
+<div id="box" tabindex="0" role="group" aria-label="Move sign with arrow keys. Hold Shift for larger steps. Resize with the sliders or corner handles." hidden><i data-dir="nw"></i><i data-dir="ne"></i><i data-dir="sw"></i><i data-dir="se"></i></div></div>
+<div class="row"><figcaption id="caption"></figcaption><button class="primary" id="save">Save PNG</button></div><div class="row" id="tools"><button id="jump">Signage ↓</button><button id="toggle">Hide handles</button><button id="reset">Reset position</button></div></figure>
 <h2>01 &nbsp; Choose a truck</h2><div id="fleet"></div>
 <p>Concept preview only. Check actual paint and panel dimensions with your fabricator.</p>
 </section><aside>
 <small>PHILIPPINES &nbsp; / &nbsp; DESIGN STUDIO</small>
-<h2>02 &nbsp; Paint &amp; trim</h2><div id="colors"></div>
-<div class="fields"><label>Custom body<input id="body" type="color" value="#ec5b13"></label><label>Sign border<input type="color" id="trim" value="#ffffff"></label></div>
+<h2>02 &nbsp; Paint</h2><div id="colors"></div>
+<div><label>Custom body<input id="body" type="color" value="#ec5b13"></label></div>
 <label>Finish<select id="finish"><option>Gloss</option><option>Matte</option><option>Original metal</option></select></label>
-<h2>03 &nbsp; Serving window</h2>
+<div id="signage"><h2>03 &nbsp; Signage</h2>
+<p>Drag the sign on your truck. Pull a corner to stretch it or use the sliders. Each truck remembers its own placement.</p>
+<div id="presets"></div>
+<canvas id="proof" width="900" height="220" aria-label="Sign detail"></canvas>
 <label>Business name<input id="brand" maxlength="30" value="KUSINA NI CHEF"></label>
 <label>Menu highlight<input id="dish" maxlength="38" value="Chicken inasal • Garlic rice"></label>
-<label>Sign style<select id="style"><option>Obsidian</option><option>White</option><option>Hidden</option></select></label>
+<div class="fields">
+<label>Lettering<select id="font"><option>Block</option><option>Classic</option><option>Typewriter</option><option>Handwritten</option><option>Modern</option></select></label>
+<label>Style<select id="weight"><option>Bold</option><option>Regular</option><option>Italic</option><option>Bold italic</option></select></label>
+<label>Panel<select id="style"><option>Solid</option><option>Rounded</option><option>Lettering only</option><option>Hidden</option></select></label>
+<label>Effect<select id="effect"><option>Plain</option><option>Shadow</option><option>Outline</option></select></label>
+<label>Text<input type="color" id="ink" value="#ffffff"></label>
+<label>Background<input type="color" id="paper" value="#0d0d0d"></label>
+<label>Sign border<input type="color" id="trim" value="#ffffff"></label>
+<label>Border thickness<input id="border" type="range" min="0" max="10" value="4"></label>
+<label>Width<input id="wide" type="range" min="52" max="280" step="0.5"></label>
+<label>Height<input id="tall" type="range" min="10" max="110" step="0.5"></label>
+<label>Text size<input id="size" type="range" min="45" max="105" value="100"></label>
+<label>Alignment<select id="align"><option>Center</option><option>Left</option><option>Right</option></select></label>
+</div><p id="hint" role="status"></p></div>
 <details open><summary>04 &nbsp; Daily sales • PHP</summary>
 <p>Use your own numbers. Include packaging in cost per order and wages, rent and fuel in daily costs.</p>
 <div class="fields">
@@ -64,13 +104,28 @@ const palette=['#C92F25','#EC5B13','#DDAA25','#648A2F','#3FA79A','#315D9D','#244
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
 const inputs=[...document.querySelectorAll('input,select')],historyStack=[];
 let index=0,original=false,source=null,serial=0;
-const snapshot=()=>[index,...inputs.map(el=>el.value)];
-const key='apollo.ph.studio.1';
+let boxes=fleet.map(t=>t.slice(2)),editing=true,drag=null,cached,cacheKey;
+const snapshot=()=>[index,...inputs.map(el=>el.value),JSON.stringify(boxes)];
+const key='apollo.ph.studio.2';
 function restore(s){
- if(!Array.isArray(s)||s.length!==inputs.length+1||!Number.isInteger(s[0])||!fleet[s[0]])return;
- index=s[0]; inputs.forEach((el,i)=>el.value=s[i+1]);
+ if(!Array.isArray(s)||s.length!==inputs.length+2||!Number.isInteger(s[0])||!fleet[s[0]])return;
+ boxes=JSON.parse(s.at(-1)); index=s[0]; inputs.forEach((el,i)=>el.value=s[i+1]);
 }
-try{restore(JSON.parse(localStorage.getItem(key)))}catch{}
+try{
+ const saved=JSON.parse(localStorage.getItem(key));
+ if(saved)restore(saved);
+ else{
+ const old=JSON.parse(localStorage.getItem('apollo.ph.studio.1'));
+ if(old?.length===11&&fleet[old[0]]){
+ index=old[0];
+ ['body','trim','finish','brand','dish','style','price','cost','orders','fixed'].forEach((id,i)=>$(id).value=old[i+1]);
+ $('style').value=old[6]==='Hidden'?'Hidden':'Solid';
+ if(old[6]==='White'){$('paper').value='#ffffff';$('ink').value='#0d0d0d'}
+ }
+ }
+}catch{}
+function syncSize(){ $('wide').value=boxes[index][2];$('tall').value=boxes[index][3] }
+syncSize();
 let last=snapshot();
 function change(record=true){
  if(record&&JSON.stringify(last)!==JSON.stringify(snapshot()))historyStack.push(last);
@@ -80,7 +135,7 @@ function change(record=true){
  render();calculate();
 }
 function loadTruck(){
- const token=++serial,img=new Image();source=null;render();
+ syncSize();drag=null;const token=++serial,img=new Image();source=null;render();
  img.onload=()=>{
  if(token!==serial)return;
  ctx.drawImage(img,0,0);source=ctx.getImageData(0,0,1536,1024);render();
@@ -97,7 +152,120 @@ palette.forEach(hex=>{
  const b=document.createElement('button');b.style.background=hex;b.setAttribute('aria-label',hex);
  b.onclick=()=>{$('body').value=hex;if($('finish').value==='Original metal')$('finish').value='Gloss';change()};$('colors').append(b);
 });
+const fonts={
+ Block:'"Bebas Neue", Impact, "Arial Black", sans-serif',
+ Classic:'Georgia, "Times New Roman", serif',
+ Typewriter:'"Courier New", monospace',
+ Handwritten:'"Segoe Print", "Bradley Hand", Caveat, cursive',
+ Modern:'"DM Sans", Arial, sans-serif'
+};
+const presets=[
+ ['Street Grill','Block','Bold','#ffffff','#0d0d0d','#ec5b13','Solid','Plain','5'],
+ ['Café Manila','Classic','Bold italic','#0d0d0d','#ffffff','#0d0d0d','Rounded','Plain','3'],
+ ['Ihaw-Ihaw','Modern','Bold italic','#ffffff','#ec5b13','#0d0d0d','Solid','Shadow','0'],
+ ['Kape 24','Typewriter','Bold','#ffffff','#0d0d0d','#ffffff','Rounded','Plain','3']
+];
+const keys=['font','weight','ink','paper','trim','style','effect','border'];
+const box=$('box'),proof=$('proof').getContext('2d');
+function lettering(weight){
+ return (weight.toLowerCase().includes('italic')?'italic ':'')+(weight.includes('Bold')?'bold ':'');
+}
+presets.forEach(([name,...values])=>{
+ const b=document.createElement('button');
+ b.textContent=name;
+ b.style.cssText='background:'+values[3]+';color:'+values[2]+';font:'+lettering(values[1])+'19px '+fonts[values[0]]+';border:2px solid '+values[4]+';border-radius:'+(values[5]==='Rounded'?28:5)+'px';
+ b.onclick=()=>{
+ keys.forEach((k,i)=>$(k).value=values[i]);
+ $('align').value='Center';$('size').value=100;editing=true;change();
+ };
+ $('presets').append(b);
+});
+function drawSign(c,x,y,w,h){
+ const style=$('style').value;
+ if(style==='Hidden')return;
+ const lines=[$('brand').value.trim(),$('dish').value.trim()].filter(Boolean);
+ if(!lines.length)return;
+ c.save();c.translate(x,y);
+ const edge=h*Number($('border').value)/100;
+ if(style!=='Lettering only'){
+ c.fillStyle=$('paper').value;c.strokeStyle=$('trim').value;
+ c.beginPath();c.roundRect(edge/2,edge/2,w-edge,h-edge,style==='Rounded'?h*.3:0);
+ c.fill();if(edge){c.lineWidth=edge;c.stroke()}
+ }
+ const align=$('align').value.toLowerCase(),pad=Math.min(w*.16,h*.15+edge);
+ c.fillStyle=$('ink').value;c.textAlign=align;c.textBaseline='middle';
+ c.strokeStyle=$('trim').value;c.lineJoin='round';
+ if($('effect').value==='Shadow'){
+ c.shadowColor='#0d0d0d';c.shadowOffsetX=c.shadowOffsetY=c.getTransform().a*h*.035;
+ }
+ const available=h-2*edge;
+ lines.forEach((line,i)=>{
+ const height=available*(lines.length===1 ? .76 : i ? .35 : .54)*Number($('size').value)/100;
+ c.font=lettering($('weight').value)+(height*10)+'px '+fonts[$('font').value];
+ const pos=align==='center'?w/2:align==='left'?pad:w-pad;
+ c.save();c.translate(pos,edge+available*(lines.length===1 ? .5 : i ? .77 : .32));
+ const m=c.measureText(line);
+ const scale=Math.min(.1,(w-pad*2)/Math.max(1,m.width));
+ c.scale(scale,Math.min(.1,height/Math.max(1,m.actualBoundingBoxAscent+m.actualBoundingBoxDescent)));
+ const center=(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2;
+ if($('effect').value==='Outline'){c.lineWidth=height*1.1;c.strokeText(line,0,center)}
+ c.fillText(line,0,center);c.restore();
+ });
+ c.restore();
+}
+function updateOverlay(){
+ const [x,y,w,h]=boxes[index],empty=!$('brand').value.trim()&&!$('dish').value.trim();
+ const hidden=$('style').value==='Hidden'||empty;
+ box.hidden=!editing||original||hidden||!source;
+ Object.assign(box.style,{left:x/3+'%',top:y/2+'%',width:w/3+'%',height:h/2+'%'});
+ $('toggle').textContent=editing?'Hide handles':'Edit sign';
+ $('toggle').disabled=hidden||original;
+ $('hint').textContent=empty?'Enter a business name or menu line.':hidden?'Choose a panel to show your sign.':$('ink').value===$('paper').value&&$('style').value!=='Lettering only'?'Choose contrasting text and background colors.':'';
+ [...$('presets').children].forEach((el,i)=>el.setAttribute('aria-pressed',keys.every((k,j)=>$(k).value===presets[i][j+1])));
+ proof.clearRect(0,0,900,220);
+ const zoom=Math.min(866/w,196/h);
+ proof.save();proof.translate(450,110);proof.scale(zoom,zoom);drawSign(proof,-w/2,-h/2,w,h);proof.restore();
+}
+const limit=(v,min,max)=>Math.max(min,Math.min(v,max));
+function bounded(x,y,w,h){return [limit(x,5,295-w),limit(y,8,192-h),w,h]}
+box.onpointerdown=e=>{
+ if(drag||e.button!==0)return;
+ e.preventDefault();box.focus({preventScroll:true});box.setPointerCapture(e.pointerId);
+ drag={id:e.pointerId,dir:e.target.dataset.dir||'',x:e.clientX,y:e.clientY,start:boxes[index].slice(),rect:canvas.getBoundingClientRect()};
+};
+box.onpointermove=e=>{
+ if(drag?.id!==e.pointerId)return;
+ const {start:[x,y,w,h],dir,rect}=drag;
+ const dx=(e.clientX-drag.x)*300/rect.width,dy=(e.clientY-drag.y)*200/rect.height;
+ if(!dir)boxes[index]=bounded(x+dx,y+dy,w,h);
+ else{
+ const west=dir.includes('w'),north=dir.includes('n');
+ const nw=limit(w+(west?-dx:dx),52,Math.min(280,west?x+w-5:295-x));
+ const nh=limit(h+(north?-dy:dy),10,Math.min(110,north?y+h-8:192-y));
+ boxes[index]=[west?x+w-nw:x,north?y+h-nh:y,nw,nh];
+ }
+ syncSize();render();
+};
+box.onpointerup=box.onlostpointercapture=e=>{
+ if(drag?.id===e.pointerId){drag=null;change()}
+};
+box.onpointercancel=e=>{
+ if(drag?.id===e.pointerId){boxes[index]=drag.start;drag=null;syncSize();render()}
+};
+box.onkeydown=e=>{
+ const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowDown:[0,1],ArrowUp:[0,-1]}[e.key];
+ if(!delta)return;
+ e.preventDefault();const [x,y,w,h]=boxes[index],step=e.shiftKey?5:1;
+ boxes[index]=bounded(x+delta[0]*step,y+delta[1]*step,w,h);change();
+};
+$('toggle').onclick=()=>{editing=!editing;render()};
+$('reset').onclick=()=>{boxes[index]=fleet[index].slice(2);syncSize();editing=true;change()};
+$('jump').onclick=()=>{
+ original=false;editing=true;render();$('signage').scrollIntoView({block:'start'});
+};
+
 function render(){
+ updateOverlay();
  const [name,,x,y,w,h]=fleet[index],hex=$('body').value,finish=$('finish').value;
  $('model').textContent=name;$('undo').disabled=!historyStack.length;
  $('compare').textContent=original?'My design':'Original';
@@ -108,6 +276,8 @@ function render(){
  if(!source){$('caption').textContent='Loading…';return}
  $('caption').textContent=original?'Original':finish==='Original metal'?finish:hex.toUpperCase()+' · '+finish;
  if(original){ctx.putImageData(source,0,0);return}
+ const id=[index,hex,finish].join();
+ if(cacheKey!==id){
  const frame=new ImageData(new Uint8ClampedArray(source.data),1536),d=frame.data;
  const rgb=hex.slice(1).match(/../g).map(v=>parseInt(v,16));
  const clamp=v=>Math.max(0,Math.min(1,v));
@@ -124,17 +294,10 @@ function render(){
  const shine=finish==='Gloss'?clamp((v-192)/66)*.78:0;
  for(let k=0;k<3;k++)d[i+k]+=mask*((rgb[k]*Math.min(1.12,v/175)*(1-shine)+255*shine)-d[i+k]);
  }
- ctx.putImageData(frame,0,0);
- if($('style').value==='Hidden')return;
- const lines=[$('brand').value.trim(),$('dish').value.trim()].filter(Boolean);
- if(!lines.length)return;
- ctx.save();ctx.scale(5.12,5.12);ctx.translate(x,y);
- const dark=$('style').value==='Obsidian';
- ctx.fillStyle=dark?'#0d0d0d':'white';ctx.fillRect(0,0,w,h);
- ctx.strokeStyle=$('trim').value;ctx.lineWidth=.65;ctx.strokeRect(0,0,w,h);
- ctx.fillStyle=dark?'white':'#0d0d0d';ctx.textAlign='center';ctx.textBaseline='middle';
- lines.forEach((s,i)=>{ctx.font='bold '+h*(lines.length===1 ? .72 : i ? .36 : .52)+'px Arial';ctx.fillText(s,w/2,h*(lines.length===1 ? .54 : i ? .78 : .32),w-4)});
- ctx.restore();
+ cached=frame;cacheKey=id;
+ }
+ ctx.putImageData(cached,0,0);
+ ctx.save();ctx.scale(5.12,5.12);drawSign(ctx,...boxes[index]);ctx.restore();
 }
 function calculate(){
  const fields=['price','cost','orders','fixed'].map($),out=$('result');
@@ -143,7 +306,12 @@ function calculate(){
  const money=v=>(v/100).toLocaleString('en-PH',{style:'currency',currency:'PHP'});
  out.textContent='Sales '+money(p*orders)+'\nAfter entered costs '+money((p-c)*orders-f)+'\nBreak-even '+(p>c?Math.ceil(f/(p-c))+' orders':f===0?'at zero orders':'unreachable');
 }
-inputs.forEach(e=>{e.oninput=()=>{original=false;if(e.type==='number')calculate();else render()};e.onchange=()=>{if(e.id==='body'&&$('finish').value==='Original metal')$('finish').value='Gloss';change()}});
+inputs.forEach(e=>{e.oninput=()=>{original=false;
+ if(e.id==='wide'||e.id==='tall'){
+ const [x,y,w,h]=boxes[index],nw=+$('wide').value,nh=+$('tall').value;
+ boxes[index]=bounded(x+(w-nw)/2,y+(h-nh)/2,nw,nh);
+ }
+ if(e.type==='number')calculate();else render()};e.onchange=()=>{if(e.id==='body'&&$('finish').value==='Original metal')$('finish').value='Gloss';change()}});
 $('undo').onclick=()=>{if(historyStack.length){restore(historyStack.pop());loadTruck();change(false)}};
 $('compare').onclick=()=>{original=!original;render()};
 $('save').onclick=()=>{const a=document.createElement('a');a.download='Apollo-'+fleet[index][1]+'.png';a.href=canvas.toDataURL();a.click()};
