@@ -718,9 +718,15 @@ const KitchenBuilder = () => {
             </div>
           </div>
 
+          <a className="block mb-4 text-center bg-[#EC5B13] text-black font-bold rounded-lg p-3"
+            href={`/kitchen-pricing.html?${new URLSearchParams(placedEquipment.map(item => ["item", equipmentById[item.equipmentId]?.name || item.equipmentId])).toString()}`}
+            target="_blank" rel="noopener noreferrer">
+            Compare supplier prices ↗
+          </a>
+          <p className="text-xs text-white/70 mb-4">Opens your equipment list in a separate budget. Layout costs below are estimates.</p>
           {/* Total Cost */}
           <div className="mb-6">
-            <h3 className="text-xs text-white/60 uppercase tracking-widest font-bold mb-3">Estimated Cost</h3>
+            <h3 className="text-xs text-white/60 uppercase tracking-widest font-bold mb-3">Layout estimate · USD</h3>
             <div className="bg-[#EC5B13]/10 border border-[#EC5B13]/30 rounded-lg p-4">
               <p className="text-3xl font-black text-[#EC5B13]">${totalCost.toLocaleString()}</p>
               <p className="text-xs text-white/60 mt-1">Equipment only, excludes installation</p>

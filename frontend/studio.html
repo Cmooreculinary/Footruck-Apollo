@@ -1,6 +1,6 @@
 <!doctype html><html lang="en-PH"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Foodtruck Apollo • PH Studio</title>
-<style>
+<link rel="stylesheet" href="public/apollo-fonts.css"><style>
 *{box-sizing:border-box}body{margin:auto;padding:18px;max-width:1190px;background:#0d0d0d;color:white;font:16px 'DM Sans',Arial,sans-serif}
 header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}header{padding-bottom:16px;border-bottom:1px solid #ffffff30}
 b,h1,h2{font-family:'Bebas Neue',Impact,sans-serif;text-transform:uppercase;margin:0;letter-spacing:-.035em}h1{font-size:clamp(24px,3vw,42px)}h2{font-size:22px;margin:18px 0 10px}
@@ -38,7 +38,7 @@ input[type=range]{accent-color:#ec5b13;padding:0}
 @media(max-width:780px){main,section{display:contents}figure{position:sticky;top:0;z-index:3;margin-top:8px}#stage{width:min(100%,43vh);margin:0 auto}#signage{scroll-margin-top:calc(29vh + 175px)}aside{padding:12px}#tools button{min-height:38px}figure .row{font-size:12px}#caption{font-size:11px}}
 @media(max-height:540px){figure{position:relative}}
 </style>
-<header><div><b>Foodtruck Apollo</b> <small> / PH</small></div><button id="undo">Undo</button></header>
+<header><div><b>Foodtruck Apollo</b> <small> / PH</small></div><a href="#buy">Buyer review</a><button id="undo">Undo</button></header>
 <main><section>
 <figure><div class="row"><h1 id="model"></h1><button id="compare">Original</button></div>
 <div id="stage"><canvas width="1536" height="1024" aria-label="Truck paint and signage preview"></canvas>
@@ -299,7 +299,7 @@ function render(){
  ctx.putImageData(cached,0,0);
  ctx.save();ctx.scale(5.12,5.12);drawSign(ctx,...boxes[index]);ctx.restore();
 }
-function calculate(){
+function calculate(){if(window.refreshBuyer)return window.refreshBuyer();
  const fields=['price','cost','orders','fixed'].map($),out=$('result');
  if(fields.some(e=>!e.value||!e.validity.valid||e.valueAsNumber>10000000)){out.textContent='Enter four nonnegative values up to 10 million. Use whole orders.';return}
  const [p,c,n,f]=fields.map(e=>Math.round(e.valueAsNumber*100)),orders=n/100;
@@ -317,4 +317,223 @@ $('compare').onclick=()=>{original=!original;render()};
 $('save').onclick=()=>{const a=document.createElement('a');a.download='Apollo-'+fleet[index][1]+'.png';a.href=canvas.toDataURL();a.click()};
 $('back').onclick=()=>window.scrollTo(0,0);
 loadTruck();calculate();
-</script></html>
+</script><style>
+#buy{margin:30px 0;scroll-margin:18px}#buy a,header a{color:#ec5b13}#buy input[type=checkbox]{width:auto;accent-color:#ec5b13;margin-right:9px}
+#buy label{margin:10px 0}#buy summary{font-size:18px}#buy .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:0 16px}
+#report{border-left:4px solid #ec5b13;padding:14px;background:#ffffff08;margin:16px 0}#buy p{max-width:78ch}#buy input{min-width:0}
+@media print{main,header,#buy button{display:none}#buy *{color:black!important}#buy label{break-inside:avoid}}
+</style>
+<section id="buy"><small>APOLLO / PHILIPPINES • BUYER REVIEW</small><h1>Before you put money down</h1>
+<p>Use your actual quotes in pesos. Blank means unknown. Enter zero only for confirmed exclusions. The daily sales figures from Daily sales feed this review. Replace any sample figures before deciding.</p>
+<output id="report" aria-live="polite"></output>
+<div id="modules"></div>
+<p>Planning aid only. Confirm rules for the exact vehicle, menu and location with local authorities. A checked box records your own verification. Figures exclude anything you leave out.</p>
+<button id="printPlan">Print / save PDF</button> <span id="savedPlan"></span></section>
+<script>
+(()=>{
+const root=document.querySelector('#modules'),inputs=[],checks=[],groups={},lookup=id=>document.getElementById(id);
+function panel(title,copy,fields='',list='',type=''){
+let d=document.createElement('details');d.open=true;d.innerHTML='<summary>'+title+'</summary><p>'+copy+'</p><div class="grid"></div>';root.append(d);
+let group=groups[title]=[];
+function field(name,kind){let l=document.createElement('label'),i=document.createElement('input');i.type=kind;
+if(kind==='checkbox'){l.append(i,name);checks.push(i)}else{l.append(name,i);if(kind==='number'){i.min=0;i.step='0.01';group.push(i)}}
+i.id='plan'+inputs.length;inputs.push(i);(kind==='checkbox'?d:d.querySelector('.grid')).append(l)}
+if(fields)fields.split('|').forEach(n=>field(n,type||'number'));if(list)list.split('|').forEach(n=>field(n,'checkbox'));return group}
+panel('05 • Site and licensing','Start with the city or municipality and the property owner. Ask about each stop and overnight base. <a href="https://quezoncity.gov.ph/wp-content/uploads/2023/09/SP-3175-S-2022.pdf">Quezon City mobile vendor ordinance</a> is a local example.','City / barangay and exact pitch|Menu and cooking methods|Authority, contact, date and renewal notes','Written vending permission, hours, parking and site fees checked|Business registration, local business permit and vending restrictions checked|Local health office confirmed sanitary permit, food handler and commissary requirements|Vehicle papers, conversion requirements, insurance and inspection checked','text');
+const hood=panel('06 • Hoods and fire protection','Take the appliance list, fuels and scaled layout to the local Bureau of Fire Protection before ordering. Ask what applies to the truck and site under the <a href="https://region4a.bfp.gov.ph/wp-content/uploads/2022/01/RA9514-RIRR-rev-2019-webcopy_c.pdf">Fire Code rules</a>. Get an itemized installed quote.','Hood and filters ₱|Duct, exhaust and makeup air ₱|Suppression and extinguishers ₱|Installation and testing ₱','BFP confirmed inspection, clearance and certificate requirements|Qualified installer checked appliance coverage, ventilation, clearances and roof penetrations|Fuel shutoff, suppression, access for cleaning and service schedule documented');
+panel('07 • Truck and kitchen fit','Run the busiest 15 minutes of service with the actual crew. Trace receiving, storage, prep, cooking, handoff and dirty utensils.','Loaded weight and axle evidence|Power demand and supply notes|Water, waste and overnight base','Independent mechanic checked chassis, corrosion, brakes and maintenance records|Loaded axle weights include tanks, crew, fuel, generator and stock within ratings|Electrician checked voltage, simultaneous loads, startup surge and backup power|Potable water, handwashing, warewashing, wastewater and grease disposal confirmed|Cold holding, temperature checks, allergen controls and emergency exits reviewed','text');
+panel('08 • Equipment quotes','Chef’s tip — Buy refrigeration and freezers new with a written warranty. Compare parts, labor, travel, service agreements and local response times. Confirm mobile use is covered. <a href="https://www.webstaurantstore.com/avantco-ss-uc-27r-hc-27-undercounter-refrigerator/178SSUC27RHC.html">Avantco SS-UC-27R-HC</a> was listed at US$1,199 each on Dec 20, 2026. 115 V • US benchmark only. Verify electrical compatibility, delivery and local support.','New supplier, model, quote date and coverage|Used supplier, condition, service records and coverage','Refrigeration is new with confirmed warranty, or none needed','text');
+const quote=['New','Used'].map(k=>panel(k+' • Compare one item','Optional comparison. Enter only items outside the catalog in Cash to open.','Price ₱|Freight and duties ₱|Installation ₱|Immediate repairs and service ₱'));
+const compare=document.createElement('output');root.insertBefore(compare,root.lastElementChild.nextSibling);
+panel('09 • Point of sale','<a href="https://www.peddlr.io/en/faqs">Peddlr</a> advertises free mobile POS and inventory. <a href="https://loyverse.com/pricing">Loyverse</a> offers free core POS and kitchen display. Employee management and advanced inventory each list at US$25 per store monthly. Check regional pricing and taxes. Confirm <a href="https://bir-cdn.bir.gov.ph/BIR/pdf/BIR%20Citizen%27s%20Charter%20%282025-Edition%29.pdf">BIR registration and permit-to-use procedures</a> before committing.','Chosen provider and written terms','BIR invoicing and registration path confirmed with provider and revenue district office|Tested offline orders, sync, refunds, receipts, printer and data export|Confirmed QR/card fees, payout timing and support','text');
+const pos=panel('POS • First year','Percentage fees apply automatically. Hardware goes into opening costs and recurring fees into monthly costs automatically.','Device, printer and setup ₱|Software and data / month ₱');
+const capital=panel('10 • Cash to open','Use cash due at opening including down payment. Exclude financed principal and separately entered hood and POS costs.','Truck cash due ₱|Conversion, utilities and tanks ₱|Additional kitchen costs excluding catalog ₱|Registration, permits and deposits ₱|Wrap and signage ₱|Stock and packaging ₱|Contingency ₱');
+const monthly=panel('11 • Monthly commitments','Count each cost once. Daily costs above should cover only additional operating-day expenses. Include food, packaging, waste and flat fees in cost per order.','Loan payments ₱|Crew pay excluding owner ₱|Pitch and commissary ₱|Insurance and renewals ₱|Maintenance and hood service ₱|Other overhead excluding taxes ₱');
+const scenario=panel('12 • Test a slow month','Use observed foot traffic and a test service to estimate orders. Stress case reduces orders and increases variable cost. Cash reserve stays available after opening.','Cash available ₱|Minimum reserve ₱|Trading days (1–31)|Orders lost % (0–100)|Cost increase %','Daily figures match a test service or documented sales evidence');
+const key='apollo.ph.buyer.1',fmt=n=>'₱'+n.toLocaleString('en-PH',{maximumFractionDigits:2}),sum=g=>g.reduce((a,i)=>a+i.valueAsNumber,0),ok=i=>i.value!==''&&i.validity.valid&&i.valueAsNumber<=1e10;
+const details=[...root.querySelectorAll('details')];
+function add(k,id,label,type='number',max=1e8){
+ const l=document.createElement('label'),i=document.createElement('input');i.type=type;i.id=id;
+ if(type==='number'){i.min=0;i.max=max;i.step=.01}
+ if(type==='checkbox'){l.append(i,label);checks.push(i)}else l.append(label,i);
+ inputs.push(i);details[k].append(l);return i
+}
+function note(k,html){const p=document.createElement('p');p.innerHTML=html;details[k].append(p);return p}
+note(0,'National • Check <a href="https://web-services.bir.gov.ph/newbizreg/">BIR registration</a>, business structure, vehicle conversion records and employer obligations including SSS, PhilHealth and Pag-IBIG. Local • Check each pitch with the city, barangay, site owner and health office. Record fee, expiry and contact. <a href="https://quezoncity.gov.ph/qcitizen-guides/opening-a-business-in-qc/">QC example</a>.');
+add(0,'national','Business structure, payroll obligations and vehicle documents reviewed','checkbox');
+add(1,'fireRecord','BFP contact, installer, quote and inspection dates','text');
+const fireNote=note(1,'');
+add(2,'vehicle','Exact chassis, body, dimensions and rating source','text');
+const rating=add(2,'gross','Rated gross vehicle weight • kg'),loaded=add(2,'laden','Fully loaded weight • kg');
+add(2,'peak','Tested maximum orders per trading day').step=1;
+const equipment=note(3,'<button class="primary" id="shop">Open supplier catalog →</button><p>Catalog items feed the opening budget automatically. Use the kitchen field for additional costs only. Add per-unit costs and shared freight in My kitchen.</p><output id="items"></output>');
+note(3,'US powered equipment is a price reference only. The Avantco SS-UC-27R-HC is rated 115 V. Check the actual site voltage, frequency, nameplate, starting load and local warranty with a qualified electrician. Replace incompatible US models with confirmed local quotes.');
+add(3,'powerCheck','All selected models verified for the actual supply and mobile use','checkbox');
+const offers=note(6,'<label>POS option<select id="provider"><option>Choose a system</option><option>Peddlr</option><option>Loyverse</option><option>StoreHub Starter</option><option>StoreHub Advanced</option><option>Other provider</option></select></label><output id="offer"></output><a href="https://www.storehub.com/ph/pricing">StoreHub plans</a> · <a href="https://bir-cdn.bir.gov.ph/local/pdf/RMO%20No.%2024-2023%20Digest%20FINAL.pdf">BIR guidance</a>. Check current accreditation, invoice format and permit to use for the exact configuration. Enter the actual monthly quote including data.');
+inputs.push(lookup('provider'));
+lookup('provider').addEventListener('change',()=>{details[6].querySelectorAll('input[type=checkbox]').forEach(c=>c.checked=false);pos[1].value=''});
+
+const qr=add(7,'qr','QR / wallet share of sales %','number',100),qfee=add(7,'qfee','QR / wallet fee %','number',100),card=add(7,'card','Card share %','number',100),cfee=add(7,'cfee','Card fee %','number',100);
+note(7,'Remaining sales are cash. Percentage fees flow to Daily sales automatically. Include flat fees separately. Test settlement delays, dead zones and backup invoice procedures.');
+const owner=add(9,'owner','Owner living wage ₱ / month'),tax=add(9,'tax','Tax provision ₱ / month'),wear=add(9,'wear','Depreciation estimate ₱ / month • noncash');
+note(10,'Illustrative screening assumptions • Require three months of fixed outflows in reserve, cash recovery within 36 months and operating cash before debt payments of at least 1.25 times the payment. These are planning filters, not lender rules. Test lost orders and higher food costs.');
+const daily=['price','cost','orders','fixed'].map(lookup);
+daily.forEach(i=>i.max=1e7);
+const read=i=>i.type==='checkbox'?i.checked:i.value;
+const assign=(i,v)=>{if(i.type==='checkbox')i.checked=v===true;else i.value=v??''};
+const stateKey='apollo.drive.review.3';
+const snapshotPlan=()=>Object.fromEntries(inputs.map(i=>[i.id,read(i)]));
+try{const saved=JSON.parse(localStorage.getItem(stateKey)),legacy=JSON.parse(localStorage.getItem(key));
+ inputs.forEach((i,k)=>{if(saved&&i.id in saved)assign(i,saved[i.id]);else if(!saved&&legacy&&k<legacy.length)assign(i,legacy[k])})}catch{}
+let bill=null,undoStack=[],before=snapshotPlan();
+const revert=document.createElement('button');revert.textContent='Undo review edit';revert.id='undoReview';
+revert.onclick=()=>{const s=undoStack.pop();if(s){inputs.forEach(i=>assign(i,s[i.id]));before=s;update()}};
+function update(){
+ const state=snapshotPlan();
+ if(JSON.stringify(before)!==JSON.stringify(state)){undoStack.push(before);if(undoStack.length>80)undoStack.shift();before=state}
+ revert.disabled=!undoStack.length;
+ try{localStorage.setItem(stateKey,JSON.stringify(state));lookup('savedPlan').textContent='Saved on this device'}catch{lookup('savedPlan').textContent='Session only. Print a copy.'}
+ compare.textContent=quote.map((g,k)=>(k?'Used':'New')+' installed • '+(g.every(ok)?fmt(sum(g)):'incomplete')).join(' / ')+'\nPOS year one before transaction fees • '+(pos.every(ok)?fmt(+pos[0].value+12*pos[1].value):'incomplete');
+ lookup('offer').textContent=['Choose a plan and confirm its written terms.','Free mobile app. Peddlr describes its receipts as acknowledgements. Do not rely on them as tax invoices. Confirm a compliant invoicing route with BIR.','Free core app and kitchen display. Optional inventory and staff tools cost extra. Check integrations and BIR documentation.','From ₱2,249/month. Basic inventory, payments and reports. Confirm hardware and term.','From ₱4,499/month. Adds multi-location tools, alerts and advanced reporting. Confirm hardware and term.','Enter your written quote and terms.'][lookup('provider').selectedIndex];
+ const gaps=[],gate=(i,msg)=>gaps.push([i,msg]);
+ const out=lookup('report'),result=lookup('result');
+ const required=[...daily,...inputs.filter(i=>!quote.flat().includes(i)&&!(i.type==='text'&&/supplier/i.test(i.parentElement.textContent)))];
+ for(const i of required){
+ if(i.type==='checkbox'?!i.checked:i.tagName==='SELECT'?!i.selectedIndex:i.type==='number'?!ok(i):!i.value.trim())gate(i,i.parentElement.firstChild.textContent||i.parentElement.textContent)
+ }
+ const list=bill?.list||[];
+ lookup('items').textContent=bill?list.join('\n')+'\nCatalog portion '+fmt(bill.total)+'\n'+bill.alerts.join('\n'):'Loading catalog…';
+ if(!bill)gate(lookup('shop'),'Catalog unavailable');else bill.alerts.forEach(x=>gate(lookup('shop'),x));
+ fireNote.textContent=(bill?.hot?'Hot-line equipment selected. ':'')+'Have the fire authority review grease, steam, fuel and solid-fuel hazards for the exact menu. Confirm the installed design before cutting the roof. Never assume an exemption.';
+ const mix=+qr.value + +card.value;
+ if(mix>100)gate(card,'Payment shares exceed 100%');
+ let metrics='',walk=false;
+ const [p,c,n,f]=daily.map(i=>+i.value);
+ const fee=p*(qr.value*qfee.value+card.value*cfee.value)/10000,margin=p-c-fee;
+ result.textContent=daily.every(ok)&&[qr,card,qfee,cfee].every(ok)&&mix<=100?'Sales '+fmt(p*n)+'\nFee per order '+fmt(fee)+' · Contribution '+fmt(margin)+'\nAfter daily costs '+fmt(margin*n-f)+'\nDaily overhead only · '+(margin>0?Math.ceil(f/margin)+' orders':'no positive margin'):'Enter valid daily inputs and payment terms on Point of sale.';
+ if(required.filter(i=>i.type==='number').every(ok)&&mix<=100&&bill){
+ const [cash,res,d,loss,rise]=scenario.map(i=>+i.value);
+ const start=sum(hood)+sum(capital)+Number(pos[0].value)+bill.total;
+ const debt=+monthly[0].value,m=sum(monthly)+Number(pos[1].value)+f*d+Number(owner.value)+Number(tax.value);
+ const base=margin*n*d-m,slow=(margin-c*rise/100)*Math.floor(n*(1-loss/100))*d-m;
+ const reserve=Math.max(res,3*m),gap=cash-start-reserve,months=base>0?start/base:Infinity,cover=debt?(base+debt)/debt:null;
+ if(base<=0||margin<=0){walk=true;gate(daily[0],'No positive monthly cash surplus')}
+ if(!+owner.value)gate(owner,'Allow for owner pay');
+ if(!bill.list.length&&!+capital[2].value)gate(capital[2],'Document equipment cost or add catalog items');
+ if(start<=0)gate(capital[0],'Opening investment missing');
+ if(!res||res<3*m)gate(scenario[1],'Set a positive reserve covering three months of outflows');
+ if(gap<0)gate(scenario[0],'Cash shortfall '+fmt(-gap));
+ if(!loss||!rise||slow<=0)gate(scenario[3],'Stress both demand and costs and keep a positive surplus');
+ if(months>36)gate(capital[0],'Cash recovery exceeds 36 months');
+ if(debt&&cover<1.25)gate(monthly[0],'Debt coverage below 1.25×');
+ if(!+rating.value||!+loaded.value||+loaded.value>+rating.value)gate(loaded,'Missing or excessive loaded weight');
+ if(n>+lookup('peak').value)gate(lookup('peak'),'Forecast exceeds tested capacity');
+ if(base<=+wear.value)gate(wear,'Surplus does not cover depreciation estimate');
+ metrics=['Opening '+fmt(start),'Minimum cash including reserve '+fmt(start+reserve),'Monthly cash '+fmt(base)+' · Slow month '+fmt(slow),'Cash less depreciation '+fmt(base-wear.value),'Break-even orders/day '+(margin>0?Math.ceil(m/(d*margin)):'unreachable'),'Cash recovery '+(isFinite(months)?months.toFixed(1)+' months':'unreachable')+' · Coverage '+(debt?cover.toFixed(2)+'×':'no loan')].join('\n');
+ }
+ out.textContent=[walk?'WALK AWAY at these numbers':gaps.length?'WAIT · '+gaps.length+' gaps':'BUY candidate · confirm evidence independently',metrics,...gaps.map(g=>'• '+g[1])].filter(Boolean).join('\n');
+ window.firstGap=gaps[0]?.[0];
+ if(window.gapAction)window.gapAction.textContent=gaps.length?'Review first gap':'All checks complete';
+
+}
+window.refreshBuyer=update;
+window.receiveBill=data=>{if(bill&&JSON.stringify(bill)!==JSON.stringify(data))lookup('powerCheck').checked=false;bill=data;update()};
+lookup('shop').onclick=()=>lookup('catalogWindow').showModal();
+window.reviewUndo=revert;
+document.addEventListener('input',update);document.addEventListener('change',update);lookup('undo').addEventListener('click',update);lookup('printPlan').onclick=()=>{root.querySelectorAll('details').forEach(d=>d.open=true);window.print()};update()
+})();
+</script><style>
+[hidden]{display:none!important}
+@media screen{
+html,body{overflow:hidden}body{height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:12px;max-width:1420px}
+header{padding:0 0 10px}header select{width:min(49%,330px);margin:0}
+main{display:grid;grid-template-columns:1.28fr 1fr;gap:22px;min-height:0;margin:0}
+figure{position:static;display:flex;flex-direction:column;justify-content:space-between;min-width:0;margin:0;background:#0d0d0d}
+#stage{width:min(100%,calc((100dvh - 300px)*1.5));max-width:none;margin:auto}
+#buy{display:block;position:static;margin:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;padding:16px;max-height:none;min-height:0;scroll-padding:20px}
+#buy details{margin:0;padding:0;border:none;background:none}
+#buy summary{pointer-events:none;list-style:none;margin-top:12px;color:#ec5b13}
+#buy h2:focus{outline:none}#buy h2{font-size:30px;margin:6px 0 14px}
+#buy .grid{grid-template-columns:repeat(auto-fit,minmax(min(186px,100%),1fr))}
+#fleet{grid-template-columns:repeat(2,1fr)}#fleet img{max-height:15vh;object-fit:contain}
+#buy p{margin:10px 0}#buy label{margin:7px 0}
+footer{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:14px;padding-bottom:env(safe-area-inset-bottom)}
+#road{height:5px;background:#ffffff29;border-radius:6px}#road div{height:100%;background:#ec5b13;border-radius:6px;transition:width .35s}
+footer button{min-height:44px}#go{max-width:55vw}
+#model{font-size:clamp(16px,2.3vw,30px)}#tools{gap:5px}#jump{display:none}
+#stamp{display:block;margin:10px 0;color:#ffffffbd;font-size:12px}
+@media(max-width:780px) and (orientation:portrait){
+body{gap:7px;padding:8px}main{grid-template-columns:100%;grid-template-rows:auto minmax(0,1fr);gap:7px}
+figure{display:grid;grid-template-columns:1fr auto;align-items:center;padding:5px 10px;gap:2px}
+figure>.row:first-child{grid-column:1/-1}#stage{grid-column:1/-1;width:min(100%,32dvh)}
+figure button{padding:5px 8px;min-height:32px;font-size:12px}#caption{font-size:11px}#tools:not([hidden])~*{display:none}
+body.sign figure>.row:nth-child(3){display:none}body.sign #tools{grid-column:1/-1}
+header{padding-bottom:6px}header b{font-size:13px}header small{display:none}
+#buy{padding:12px}#buy h2{font-size:23px}footer{gap:8px}
+}
+@media(max-height:540px) and (orientation:landscape){
+body{padding:4px;gap:4px}header{padding:0}main{grid-template-columns:42% 1fr;gap:6px}figure{padding:4px}#stage{width:min(100%,calc((100dvh - 190px)*1.5))}figure button,header select,footer button{padding:4px;min-height:28px;font-size:12px}#caption{font-size:10px}#model{font-size:14px}body.sign figure>.row:nth-child(3){display:none}
+}
+}
+@media print{main,#buy,#buy article{display:block!important;overflow:visible!important;max-height:none!important;position:static}footer,figure button,#tools,#stamp,#buy>small{display:none!important}figure{position:static;max-width:320px}#buy article{break-before:auto}#buy h2{break-after:avoid}#box{display:none}}
+</style>
+<script>
+(()=>{
+const el=s=>document.querySelector(s),make=(tag,txt)=>{const x=document.createElement(tag);x.textContent=txt;return x};
+const main=el('main'),fig=el('figure'),buy=$('buy'),nav=make('select',''),foot=make('footer',''),panes=[],names=[],parts=[...buy.querySelectorAll('details')],sales=el('aside details'),extra=el('#modules output'),intro=buy.querySelector('p'),warning=buy.querySelectorAll(':scope > p')[1];
+nav.setAttribute('aria-label','Jump to a module');el('header a').replaceWith(nav);
+foot.innerHTML='<button id="prev">← Back</button><div id="road" role="progressbar" aria-label="Build route"><div></div></div><button class="primary" id="go"></button>';
+main.after(foot);
+const stamp=make('span','');stamp.id='stamp';const bar=make('small','APOLLO / BUILD YOUR TRUCK');
+function page(title,...nodes){
+const a=make('article',''),h=make('h2',title);h.tabIndex=-1;a.append(h,...nodes);nav.add(new Option(title,String(panes.length)));panes.push(a);names.push(title)}
+const menu=make('div','');menu.innerHTML='<label>Start with the menu<select id="concept"><option>Choose a concept</option><option>Inasal and rice</option><option>Burgers and fries</option><option>Coffee and cold drinks</option><option>Custom menu</option></select></label><p id="guide"></p>';
+document.body.append(menu);const guide=()=>{const text=['Plan your busiest service before selecting a body.','Separate raw chicken and cooked orders. Check grill fuel, exhaust, rice holding and refrigeration.','Allow for a griddle, fryer, hot oil handling, suppression and cold storage.','Check peak power, potable water, ice supply, dairy refrigeration and waste capacity.','List every prep, cooking, holding and cleanup station. Verify usable space with your builder.'][$('concept').selectedIndex];$('guide').textContent=text;try{localStorage.setItem('apollo.menu',$('concept').selectedIndex)}catch{}};
+try{$('concept').selectedIndex=Number(localStorage.getItem('apollo.menu'))||0}catch{}$('concept').onchange=guide;guide();
+page('Choose a truck',menu,$('fleet'),el('main section p'));
+page('Paint',$('colors'),$('body').parentElement.parentElement,$('finish').parentElement);
+el('#signage h2').remove();page('Signage',$('signage'));
+sales.querySelector('p').textContent='Use actual sales estimates. Include food, packaging, waste and flat fees per order. Count each daily expense only once. Enter monthly wages and rent later.';
+page('Daily sales',sales);
+parts.forEach((d,k)=>{let s=d.querySelector('summary');s.textContent=s.textContent.replace(/^\d+ • /,'');s.tabIndex=-1;s.onclick=e=>e.preventDefault();if(![4,5,7].includes(k))s.hidden=true});
+sales.querySelector('summary').hidden=true;
+page('Site and licensing',intro,parts[0]);page('Hoods and fire protection',parts[1]);page('Truck and kitchen fit',parts[2]);
+page('Equipment quotes',...parts.slice(3,6),extra);
+const posOut=make('output','');function split(){let lines=extra.textContent.split('\n');if(lines.length>1){extra.textContent=lines[0];posOut.textContent=lines[1]}}
+new MutationObserver(split).observe(extra,{childList:true});split();
+page('Point of sale',parts[6],parts[7],posOut);
+page('Cash to open',parts[8]);page('Monthly commitments',parts[9]);page('Slow month',parts[10]);
+const fix=make('button','Review first gap');page('Buyer review',fix,$('report'),warning,$('printPlan'));
+const saved=$('savedPlan'),notice=$('notice'),undo=$('undo');
+buy.replaceChildren(bar,...panes,stamp,undo,notice,saved,window.reviewUndo);main.replaceChildren(fig,buy);
+let current=-1;
+const route=n=>'#'+names[n].toLowerCase().replaceAll(' ','-');
+function show(){
+let n=names.findIndex((_,k)=>route(k)===location.hash);if(n<0)n=0;
+const dir=n<current?-1:1;
+panes.forEach((a,k)=>a.hidden=k!==n);nav.value=n;buy.scrollTop=0;
+document.body.classList.toggle('sign',n===2);$('tools').hidden=n!==2;editing=n===2;original=false;render();
+$('prev').disabled=n===0;$('go').textContent=n===names.length-1?'Back to truck ↺':names[n+1]+' →';
+const pct=Math.round(100*(n+1)/names.length);el('#road div').style.width=pct+'%';$('road').setAttribute('aria-valuenow',pct);
+undo.hidden=notice.hidden=n>3;window.reviewUndo.hidden=saved.hidden=n<4;stamp.textContent=n<4?'':"Your truck design stays with this plan.";
+document.title=names[n]+' • Apollo PH';if(current!==-1&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+$('stage').animate([{transform:'translateX('+(-dir*12)+'%)'},{transform:'translateX(0)'}],{duration:390,easing:'ease-out'});
+panes[n].animate([{opacity:0,transform:'translateX('+dir*6+'px)'},{opacity:1,transform:'none'}],{duration:240})}
+current=n;panes[n].firstChild.focus({preventScroll:true});
+}
+function go(n){if(location.hash===route(n))show();else location.hash=route(n)}
+nav.onchange=()=>go(+nav.value);$('prev').onclick=()=>go(Math.max(0,current-1));$('go').onclick=()=>go((current+1)%names.length);
+window.gapAction=fix;fix.onclick=()=>{const i=window.firstGap;if(!i){fix.textContent='All checks complete';return}const n=panes.findIndex(a=>a.contains(i));if(n>=0){go(n);setTimeout(()=>{i.focus();i.scrollIntoView({block:'center'})},100)}};
+const stress=parts[10].querySelectorAll('input');stress[2].min=1;stress[2].max=31;stress[2].step=1;stress[3].max=100;
+addEventListener('hashchange',show);show();window.refreshBuyer();
+})();
+</script><style>
+#buy{min-width:0;overflow-wrap:anywhere}#report{white-space:pre-line;font-size:15px;color:white;line-height:1.6}#buy h2{letter-spacing:0}#buy #items{white-space:pre-line}#buy label{color:#eee}#buy button{margin:4px}#buy button:focus-visible{outline:2px solid #ec5b13}main{min-width:0}figure{min-height:0}#stage{flex-shrink:1}#buy input[type=checkbox]{height:24px;min-height:24px;vertical-align:middle}
+@media screen and (min-width:781px){main{grid-template-rows:minmax(0,1fr)}#buy{height:100%;box-sizing:border-box;align-self:start}#buy article{min-width:0}}
+#box [data-dir*=n]{top:-17px}#box [data-dir*=s]{margin-top:17px}
+#catalogWindow{background:#0d0d0d;color:white;width:min(96vw,1250px);height:96dvh;padding:6px;border:1px solid #444}iframe{border:none;width:100%;height:calc(100% - 50px)}
+@media print{body,main,#buy,article,details,output{background:white!important;color:black!important;height:auto!important}#buy button,#buy input,#buy select,#buy #savedPlan,#notice,#box,#catalogWindow{display:none!important}#buy label{color:black!important}#buy label:after{content:attr(data-print);font-weight:bold}#stage{width:300px}#report{white-space:pre-wrap}header,footer{display:none!important}}
+</style><dialog id="catalogWindow" aria-label="Kitchen pricing"><button onclick="this.parentElement.close()">← Return to truck</button><iframe title="Equipment prices" src="public/kitchen-pricing.html"></iframe></dialog>
+<script>addEventListener('beforeprint',()=>{document.querySelectorAll('#buy label').forEach(l=>{let i=l.querySelector('input,select');if(i)l.dataset.print=' — '+(i.type==='checkbox'?(i.checked?'Confirmed':'Pending'):i.value||'Unknown')})});Promise.all(['DM Sans','Bebas Neue','IBM Plex Mono'].map(f=>document.fonts.load('16px "'+f+'"'))).then(()=>render())</script></html>
+
+

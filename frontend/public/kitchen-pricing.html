@@ -1,0 +1,268 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Apollo • Kitchen pricing</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;background:#0d0d0d;color:white;font:16px/1.45 "DM Sans",Arial,sans-serif;max-width:1210px;padding:18px}
+header,.row,.actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h1,h2,h3{font-family:"Bebas Neue",Impact,sans-serif;line-height:1.12;margin:9px 0;text-transform:uppercase}
+h1{font-size:clamp(32px,5vw,58px)}h2{font-size:30px}h3{font-size:23px}
+small,.money,output{font:14px/1.4 "IBM Plex Mono",monospace;color:#ec5b13}
+p,label,summary,li{font-size:14px;color:#ffffffcf}p{margin:8px 0}summary,a,button,select{cursor:pointer}a{color:white;text-underline-offset:4px}
+button,input,select,textarea{font:inherit;font-size:16px;min-height:44px;border:1px solid #ffffff45;color:white;background:#0d0d0d;border-radius:8px;padding:9px;max-width:100%}
+button:hover,button[aria-pressed=true],.focus{border-color:#ec5b13}
+.primary{background:#ec5b13;color:#0d0d0d;border-color:#ec5b13;font-weight:bold}
+label{display:block;min-width:0}input,select,textarea{display:block;width:100%;margin-top:4px}
+.panel,article,dialog{padding:16px;background:#181818;border:1px solid #ffffff27;border-radius:14px;margin:12px 0;color:white;min-width:0;overflow-wrap:anywhere}
+.grid,#cards,.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,178px),1fr));gap:12px;align-items:end}
+#cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));align-items:stretch}
+#cards article{margin:0;display:flex;flex-direction:column}article .actions{margin-top:auto;padding-top:10px;justify-content:flex-start}
+.money{font-size:21px;display:block;margin:10px 0}.tip{border-left:4px solid #ec5b13;padding:10px 15px;background:#ec5b1312;margin:16px 0}
+nav{display:flex;gap:6px;background:#0d0d0d;position:sticky;top:0;z-index:2;padding:8px 0}nav button{flex:1}
+dialog{margin:auto;width:min(680px,95vw);max-height:92dvh}dialog::backdrop{background:#000b}
+#matrix{overflow:auto}table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:left;vertical-align:top;padding:11px;border-bottom:1px solid #ffffff30;min-width:175px;overflow-wrap:anywhere}th:first-child{position:sticky;left:0;background:#181818;min-width:110px;max-width:120px}tr:last-child td{border:0}
+[hidden]{display:none!important}hr{border:0;border-bottom:1px solid #ffffff30}
+@media(max-width:600px){body{padding:10px}.grid,.pair{grid-template-columns:repeat(2,minmax(0,1fr))}nav button{padding:6px;font-size:14px}.panel,article{padding:12px}#searchLabel{grid-column:1/-1}}
+@media print{nav,button,dialog,header,.tip,#filters,#browse,#compare{display:none!important}body,article,.panel,small,.money,p,label,output,a{background:white!important;color:black!important}article{break-inside:avoid}}
+</style>
+<header><div><small>FOODTRUCK APOLLO &nbsp; / &nbsp; EQUIPMENT</small><h1>Kitchen pricing</h1></div><button id="add" class="primary">+ Local quote</button></header>
+<div class="row"><label>Budget currency<select id="currency"></select></label><div><small>BUILD · KNOWN COSTS</small><strong class="money" id="summary"></strong></div></div>
+<p id="fx"></p><p id="storage" role="status"></p>
+<nav><button id="browseBtn">Catalog</button><button id="compareBtn">Compare</button><button id="cartBtn">My kitchen</button></nav>
+<section id="browse">
+<div id="brief"></div>
+<div class="panel" id="filters"><div class="grid">
+<label id="searchLabel">Search items or sellers<input type="search" id="q" placeholder="e.g. Avantco or wok"></label>
+<label>Equipment<select id="group"></select></label>
+<label>Condition<select id="condition"><option>Any</option><option>New</option><option>Used</option><option>Refurbished</option></select></label>
+<label>Supplier market<select id="market"><option value="">All markets</option><option value="PH">Philippines</option><option value="US">United States</option><option value="Other">Other countries</option></select></label>
+<label>Search from<select id="city"></select></label>
+<label>Radius<select id="radius"><option value="">Any distance</option><option>5 km</option><option>10 km</option><option>25 km</option><option>50 km</option><option>100 km</option><option>250 km</option><option>500 km</option></select></label>
+<label>Order by<select id="sort"><option>Lowest known cost</option><option>Nearest</option><option>Longest warranty</option><option>Newest check</option></select></label>
+<label>Max per item<input type="number" min="0" step="any" id="max"></label>
+</div><div id="coords" class="pair" hidden><label>Latitude<input id="lat" type="number" step="any" min="-90" max="90"></label><label>Longitude<input id="lon" type="number" step="any" min="-180" max="180"></label></div>
+<p>Distances use approximate city or meeting-point centers, straight line. A radius excludes online and unlocated offers. Check the exact pickup address and availability with the seller.</p>
+<div class="row"><button id="locate">Use my location</button><button id="clear">Clear filters</button></div><p id="geo" role="status"></p></div>
+<div class="tip"><b>CHEF’S PRO TIP &nbsp; / &nbsp; Compare the coverage</b>
+<p>Match the model, capacity and power requirements first. Then ask how long parts and labor are covered, who pays for travel and whether the warranty covers mobile use in your country. Larger suppliers sometimes include a service agreement. Ask for the response time in writing. One missed lunch rush can wipe out the savings on a cheaper unit.</p></div>
+<div class="row"><h2 id="count"></h2><a id="external" target="_blank" rel="noopener noreferrer">Search area on Maps ↗</a></div>
+<p>Prices are dated snapshots. US listings are benchmarks. Import eligibility, stock and delivery are unconfirmed. Add an item’s extra costs before deciding.</p>
+<div id="cards"></div>
+</section>
+<section hidden id="compare"><h2>Side by side</h2>
+<div class="tip">Compare the same capacity and fuel type. Confirm warranty duration, labor, call-out charges and service response time. For used equipment, request a working demonstration, serial number, repair history and a written inspection estimate.</div>
+<p id="verdict"></p><div id="matrix"></div></section>
+<section hidden id="cart"><div class="row"><h2>My kitchen</h2><button id="export">Export CSV</button></div>
+<p>Prices follow the latest loaded catalog. Quantities multiply every per-unit cost. Use the project field for shared costs such as freight outside your per-unit entries.</p>
+<div class="pair"><label id="budgetLabel">Kitchen budget<input id="budget" type="number" min="0" step=".01"></label>
+<label>Shared costs<input id="shared" type="number" min="0" step=".01"></label></div>
+<div class="panel"><output id="totals"></output><p id="missing"></p></div>
+<div id="basket"></div>
+<div class="tip"><b>CHEF’S PRO TIP &nbsp; / &nbsp; Check the whole build</b><p>Allow room in the budget for ventilation, fire protection, electrical and gas work, plumbing, permits and installation. Verify fit, loaded weight, utilities and local requirements with your truck builder before ordering.</p></div>
+</section>
+<dialog id="editor"><form id="form">
+<div class="row"><h2 id="editing"></h2><button type="button" id="close">Cancel</button></div>
+<div id="manual"><label>Item and model<input id="name" maxlength="150"></label><div class="pair">
+<label>Supplier<input id="seller" maxlength="90"></label><label>Category<select id="type"></select></label>
+<label>Condition<select id="state"><option>New</option><option>Used</option><option>Refurbished</option></select></label>
+<label>Country / region<input id="country" maxlength="55" value="Philippines"></label>
+<label>Pickup area<select id="place"></select></label><label>City or neighborhood<input id="town" maxlength="65"></label>
+<label>Seller latitude<input id="slat" type="number" min="-90" max="90" step="any"></label><label>Seller longitude<input id="slon" type="number" min="-180" max="180" step="any"></label>
+<label>Quote currency<select id="unit"></select></label><label>Unit price<input id="amount" type="number" min=".01" step=".01" max="999999999"></label>
+</div><label>Listing link (optional)<input type="url" id="link" pattern="https://.+" maxlength="600"></label>
+<p>Use seller coordinates for a more exact location. They override the pickup area. Select an unknown location if the address is unconfirmed.</p></div>
+<p id="basis"></p><div class="pair" id="fees"></div>
+<label>Service agreement<select id="service"><option>Unknown</option><option>Included</option><option>Extra charge</option><option>None</option></select></label>
+<label>Coverage, condition and service notes<textarea id="notes" rows="3" maxlength="500"></textarea></label>
+<p>Leave unknown costs blank. Enter 0 only when confirmed free or inapplicable. Warranty 0 means no coverage.</p>
+<button class="primary">Save details</button></form></dialog>
+<script type="application/json" id="catalog">{"rows": [{"condition": "Used", "date": "2026-12-20", "currency": "PHP", "seller": "Carousell", "group": "Griddle", "city": "Cavite · NoMo", "id": "1463173290", "name": "Maruzen gas griddle with stand · well used", "price": 9000, "url": "https://www.carousell.ph/p/maruzen-commercial-gas-griddle-with-stainless-steel-stand-1463173290/"}, {"condition": "Used", "date": "2026-12-20", "currency": "PHP", "seller": "Carousell", "group": "Table", "city": "Cavite · Avida Settings", "id": "1464874334", "name": "Prep station + sink · 183 × 74 × 135 cm · hinges need repair", "price": 35700, "url": "https://www.carousell.ph/p/commercial-stainless-steel-kitchen-prep-station-with-sink-and-shelves-1464874334/"}, {"group": "Fryer", "url": "https://www.webstaurantstore.com/avantco-ff40-liquid-propane-40-lb-stainless-steel-floor-fryer-90-000-btu/177FF40L.html", "condition": "New", "date": "2026-12-20", "id": "177FF40L", "name": "Avantco FF40 Liquid Propane 40 lb. Stainless Steel Floor Fryer - 90,000 BTU", "price": 819.0, "currency": "USD", "seller": "WebstaurantStore", "city": "US online"}, {"group": "Fryer", "url": "https://www.webstaurantstore.com/floor-fryer-3-tube-40-lb-energy-star-lp/177FFES40L.html", "condition": "New", "date": "2026-12-20", "id": "177FFES40L", "name": "Avantco F3-ES-P 35-40 lb. Liquid Propane Stainless Steel Floor Fryer - 70,000 BTU", "price": 1029.0, "currency": "USD", "seller": "WebstaurantStore", "city": "US online"}, {"group": "Chiller", "url": "https://www.webstaurantstore.com/avantco-ss-uc-27r-hc-27-undercounter-refrigerator/178SSUC27RHC.html", "condition": "New", "date": "2026-12-20", "id": "178SSUC27RHC", "name": "Avantco SS-UC-27R-HC 27\" Undercounter Refrigerator", "price": 1199.0, "currency": "USD", "seller": "WebstaurantStore", "city": "US online"}, {"group": "Chiller", "url": "https://www.webstaurantstore.com/avantco-au-27r-27-undercounter-refrigerator/178AU27R.html", "condition": "New", "date": "2026-12-20", "id": "178AU27R", "name": "Avantco AU-27R 27\" Undercounter Refrigerator", "price": 959.0, "currency": "USD", "seller": "WebstaurantStore", "city": "US online"}, {"group": "Handwash", "url": "https://www.webstaurantstore.com/regency-17-x-15-wall-mounted-hand-sink-for-hands-free-faucet/600HS171H.html", "condition": "New", "date": "2026-12-20", "id": "600HS171H", "name": "Regency 17\" x 15\" Wall Mounted Hand Sink for Hands-Free Faucet", "price": 72.49, "currency": "USD", "seller": "WebstaurantStore", "city": "US online"}, {"group": "Handwash", "url": "https://www.webstaurantstore.com/regency-17-x-15-wall-mounted-hand-sink-for-gooseneck-faucet/600HS172H.html", "condition": "New", "date": "2026-12-20", "id": "600HS172H", "name": "Regency 17\" x 15\" Wall-Mounted Hand Sink for Gooseneck Faucet", "price": 72.49, "currency": "USD", "seller": "WebstaurantStore", "city": "US online"}, {"group": "Table", "url": "https://www.webstaurantstore.com/regency-24-x-36-18-gauge-304-stainless-steel-commercial-work-table-with-galvanized-legs-and-undershelf/600T2436G.html", "condition": "New", "date": "2026-12-20", "id": "600T2436G", "name": "Regency 24\" x 36\" 18-Gauge 304 Stainless Steel Commercial Work Table with Galvanized Legs and Undershelf", "price": 119.99, "currency": "USD", "seller": "WebstaurantStore", "city": "US online"}, {"group": "Table", "url": "https://www.webstaurantstore.com/regency-24-x-36-16-gauge-304-stainless-steel-commercial-open-base-work-table/600WT24X36SS.html", "condition": "New", "date": "2026-12-20", "id": "600WT24X36SS", "name": "Regency 24\" x 36\" 16-Gauge 304 Stainless Steel Commercial Open Base Work Table", "price": 166.99, "currency": "USD", "seller": "WebstaurantStore", "city": "US online"}, {"group": "Griddle", "url": "https://www.webstaurantstore.com/avantco-cag24mg-24-countertop-gas-griddle-with-manual-controls-60-000-btu/177CAG24MG.html", "condition": "New", "date": "2026-12-20", "id": "177CAG24MG", "name": "Avantco Chef Series CAG-24-MG 24\" Countertop Gas Griddle with Manual Controls - 60,000 BTU", "price": 449.99, "currency": "USD", "seller": "WebstaurantStore", "city": "US online"}, {"group": "Griddle", "url": "https://www.webstaurantstore.com/avantco-chef-series-cag24tg-24-countertop-gas-griddle-with-thermostatic-controls-70-000-btu/177CAG24TG.html", "condition": "New", "date": "2026-12-20", "id": "177CAG24TG", "name": "Avantco Chef Series CAG-24-TG 24\" Countertop Gas Griddle with Thermostatic Controls - 70,000 BTU", "price": 499.99, "currency": "USD", "seller": "WebstaurantStore", "city": "US online"}, {"group": "Burner", "url": "https://www.webstaurantstore.com/cooking-performance-group-hp212-2-burner-gas-countertop-hot-plate-44-000-btu/351RCPG12NL.html", "condition": "New", "date": "2026-12-20", "id": "351RCPG12NL", "name": "Cooking Performance Group R-CPG-12-NL 2 Burner Gas Countertop Range / Hot Plate - 44,000 BTU", "price": 449.0, "currency": "USD", "seller": "WebstaurantStore", "city": "US online"}, {"group": "Burner", "url": "https://www.webstaurantstore.com/imperial-range-ihpa-2-12-12-liquid-propane-2-burner-hot-plate-64-000-btu/974IHPA212L.html", "condition": "New", "date": "2026-12-20", "id": "974IHPA212L", "name": "Imperial Range IHPA-2-12 12\" Liquid Propane 2 Burner Hot Plate - 64,000 BTU", "price": 1775.0, "currency": "USD", "seller": "WebstaurantStore", "city": "US online"}, {"group": "Freezer", "url": "https://www.webstaurantstore.com/avantco-au-27f-27-undercounter-freezer/178AU27F.html", "condition": "New", "date": "2026-12-20", "id": "178AU27F", "name": "Avantco AU-27F 27\" Undercounter Freezer", "price": 1089.0, "currency": "USD", "seller": "WebstaurantStore", "city": "US online"}, {"group": "Dishwashing", "url": "https://www.webstaurantstore.com/regency-10-x-14-x-10-16-gauge-stainless-steel-three-compartment-drop-in-sink-with-10-faucet/600DI3101410.html", "condition": "New", "date": "2026-12-20", "id": "600DI3101410", "name": "Regency 10\" x 14\" x 10\" 16 Gauge Stainless Steel Three Compartment Drop-In Sink", "price": 285.29, "currency": "USD", "seller": "WebstaurantStore", "city": "US online"}, {"group": "Prep", "url": "https://www.webstaurantstore.com/avantco-ss-pt-48-hc-48-2-door-stainless-steel-refrigerated-sandwich-prep-table/178SSPT48HC.html", "condition": "New", "date": "2026-12-20", "id": "178SSPT48HC", "name": "Avantco SS-PT-48-HC 46 3/4\" 2 Door Stainless Steel Refrigerated Sandwich Prep Table", "price": 1729.0, "currency": "USD", "seller": "WebstaurantStore", "city": "US online"}, {"group": "Rice", "url": "https://www.webstaurantstore.com/main-street-equipment-541rc30-30-cup-15-cup-raw-electric-rice-cooker-warmer-120v-950w/541RC30.html", "condition": "New", "date": "2026-12-20", "id": "541RC30", "name": "MainStreet Equipment RC30 30 Cup (15 Cup Raw) Electric Rice Cooker / Warmer - 120V, 950W", "price": 40.99, "currency": "USD", "seller": "WebstaurantStore", "city": "US online"}, {"group": "Griddle", "url": "https://www.manilakitchens.com/products/griddle?variant=43814321225814", "condition": "New", "date": "2026-12-20", "id": "43814321225814", "name": "Griddle 750L", "seller": "Manila Kitchens", "city": "Pasig", "price": 91700.0, "currency": "PHP"}, {"group": "Griddle", "url": "https://www.manilakitchens.com/products/griddle-with-slatted-bottom-shelf?variant=42088831844438", "condition": "New", "date": "2026-12-20", "id": "42088831844438", "name": "Griddle 500", "seller": "Manila Kitchens", "city": "Pasig", "price": 80900.0, "currency": "PHP"}, {"group": "Table", "url": "https://www.manilakitchens.com/products/table-with-bottom-shelf-no-backsplash-750-series?variant=43836864430166", "condition": "New", "date": "2026-12-20", "id": "43836864430166", "name": "Table with Bottom Shelf No Backsplash (750 Series) · 600 mm Length", "seller": "Manila Kitchens", "city": "Pasig", "price": 18400.0, "currency": "PHP"}, {"group": "Table", "url": "https://www.manilakitchens.com/products/table-with-bottom-shelf-no-backsplash-750-series?variant=43816159739990", "condition": "New", "date": "2026-12-20", "id": "43816159739990", "name": "Table with Bottom Shelf No Backsplash (750 Series) · 1000 mm Length", "seller": "Manila Kitchens", "city": "Pasig", "price": 24600.0, "currency": "PHP"}, {"group": "Table", "url": "https://www.manilakitchens.com/products/table-with-bottom-shelf-no-backsplash-750-series?variant=43816159772758", "condition": "New", "date": "2026-12-20", "id": "43816159772758", "name": "Table with Bottom Shelf No Backsplash (750 Series) · 1200 mm Length", "seller": "Manila Kitchens", "city": "Pasig", "price": 27300.0, "currency": "PHP"}, {"group": "Table", "url": "https://www.manilakitchens.com/products/table-with-bottom-shelf-no-backsplash-750-series?variant=43816159805526", "condition": "New", "date": "2026-12-20", "id": "43816159805526", "name": "Table with Bottom Shelf No Backsplash (750 Series) · 1500 mm Length", "seller": "Manila Kitchens", "city": "Pasig", "price": 32800.0, "currency": "PHP"}, {"group": "Table", "url": "https://www.manilakitchens.com/products/table-with-bottom-shelf-no-backsplash-750-series?variant=43816159838294", "condition": "New", "date": "2026-12-20", "id": "43816159838294", "name": "Table with Bottom Shelf No Backsplash (750 Series) · 1800 mm Length", "seller": "Manila Kitchens", "city": "Pasig", "price": 33300.0, "currency": "PHP"}, {"group": "Table", "url": "https://www.manilakitchens.com/products/table-with-bottom-shelf-no-backsplash-750-series?variant=43816159871062", "condition": "New", "date": "2026-12-20", "id": "43816159871062", "name": "Table with Bottom Shelf No Backsplash (750 Series) · 2000 mm Length", "seller": "Manila Kitchens", "city": "Pasig", "price": 33300.0, "currency": "PHP"}, {"group": "Table", "url": "https://www.manilakitchens.com/products/table-with-bottom-shelf-no-backsplash-600-series?variant=43836855844950", "condition": "New", "date": "2026-12-20", "id": "43836855844950", "name": "Table with Bottom Shelf No Backsplash (600 Series) · 600 mm Length", "seller": "Manila Kitchens", "city": "Pasig", "price": 16300.0, "currency": "PHP"}, {"group": "Table", "url": "https://www.manilakitchens.com/products/table-with-bottom-shelf-no-backsplash-600-series?variant=43836855877718", "condition": "New", "date": "2026-12-20", "id": "43836855877718", "name": "Table with Bottom Shelf No Backsplash (600 Series) · 1000 mm Length", "seller": "Manila Kitchens", "city": "Pasig", "price": 21700.0, "currency": "PHP"}, {"group": "Table", "url": "https://www.manilakitchens.com/products/table-with-bottom-shelf-no-backsplash-600-series?variant=43836855910486", "condition": "New", "date": "2026-12-20", "id": "43836855910486", "name": "Table with Bottom Shelf No Backsplash (600 Series) · 1200 mm Length", "seller": "Manila Kitchens", "city": "Pasig", "price": 23100.0, "currency": "PHP"}, {"group": "Table", "url": "https://www.manilakitchens.com/products/table-with-bottom-shelf-no-backsplash-600-series?variant=43836855943254", "condition": "New", "date": "2026-12-20", "id": "43836855943254", "name": "Table with Bottom Shelf No Backsplash (600 Series) · 1500 mm Length", "seller": "Manila Kitchens", "city": "Pasig", "price": 25400.0, "currency": "PHP"}, {"group": "Table", "url": "https://www.manilakitchens.com/products/table-with-bottom-shelf-no-backsplash-600-series?variant=43836855976022", "condition": "New", "date": "2026-12-20", "id": "43836855976022", "name": "Table with Bottom Shelf No Backsplash (600 Series) · 1800 mm Length", "seller": "Manila Kitchens", "city": "Pasig", "price": 25800.0, "currency": "PHP"}, {"group": "Table", "url": "https://www.manilakitchens.com/products/table-with-bottom-shelf-no-backsplash-600-series?variant=43836856008790", "condition": "New", "date": "2026-12-20", "id": "43836856008790", "name": "Table with Bottom Shelf No Backsplash (600 Series) · 2000 mm Length", "seller": "Manila Kitchens", "city": "Pasig", "price": 27500.0, "currency": "PHP"}, {"group": "Handwash", "url": "https://www.manilakitchens.com/products/single-handwashing-sink?variant=43816271282262", "condition": "New", "date": "2026-12-20", "id": "43816271282262", "name": "Single Handwashing Sink", "seller": "Manila Kitchens", "city": "Pasig", "price": 18500.0, "currency": "PHP"}, {"group": "Chiller", "url": "https://www.manilakitchens.com/products/sofia-primary-line-undercounter-chiller-freezer?variant=44151515643990", "condition": "New", "date": "2026-12-20", "id": "44151515643990", "name": "Sofia 1 Door Undercounter Chiller (SOFUC-60)", "seller": "Manila Kitchens", "city": "Pasig", "price": 93000.0, "currency": "PHP"}, {"group": "Freezer", "url": "https://www.manilakitchens.com/products/sofia-primary-line-undercounter-chiller-freezer-16?variant=44151719755862", "condition": "New", "date": "2026-12-20", "id": "44151719755862", "name": "Sofia 3 Door Undercounter Freezer (SOFUC-190 FE)", "seller": "Manila Kitchens", "city": "Pasig", "price": 254500.0, "currency": "PHP"}, {"group": "Dishwashing", "url": "https://www.manilakitchens.com/products/3-compartment-sink-700-series?variant=43837399924822", "condition": "New", "date": "2026-12-20", "id": "43837399924822", "name": "3-Compartment Sink · 600mm Width", "seller": "Manila Kitchens", "city": "Pasig", "price": 56300.0, "currency": "PHP"}, {"group": "Dishwashing", "url": "https://www.manilakitchens.com/products/3-compartment-sink-700-series?variant=43837399957590", "condition": "New", "date": "2026-12-20", "id": "43837399957590", "name": "3-Compartment Sink · 700mm Width", "seller": "Manila Kitchens", "city": "Pasig", "price": 56300.0, "currency": "PHP"}, {"group": "Dishwashing", "url": "https://www.manilakitchens.com/products/3-compartment-sink-700-series?variant=43837399990358", "condition": "New", "date": "2026-12-20", "id": "43837399990358", "name": "3-Compartment Sink · 750mm Width", "seller": "Manila Kitchens", "city": "Pasig", "price": 56300.0, "currency": "PHP"}, {"group": "Fryer", "url": "https://www.manilakitchens.com/products/1-vat-deep-fryer?variant=42084792729686", "condition": "New", "date": "2026-12-20", "id": "42084792729686", "name": "1 Basket - 1 Vat Deep Fryer", "seller": "Manila Kitchens", "city": "Pasig", "price": 117000.0, "currency": "PHP"}, {"group": "Burner", "url": "https://www.manilakitchens.com/products/2-top-burner-with-bottom-shelf?variant=42084820746326", "condition": "New", "date": "2026-12-20", "id": "42084820746326", "name": "2-Top Low-Pressure Burner with Bottom Shelf", "seller": "Manila Kitchens", "city": "Pasig", "price": 51300.0, "currency": "PHP"}, {"group": "Wok", "url": "https://www.manilakitchens.com/products/2-top-wok-burner?variant=43815770226774", "condition": "New", "date": "2026-12-20", "id": "43815770226774", "name": "2 Top Wok Burner (CE-WK-2)", "seller": "Manila Kitchens", "city": "Pasig", "price": 82100.0, "currency": "PHP"}, {"group": "Ice", "url": "https://www.manilakitchens.com/products/hoshizaki-self-contained-ice-machine-cube-type-28-x-28-x-32-undercounter-type-1?variant=44073080422486", "condition": "New", "date": "2026-12-20", "id": "44073080422486", "name": "Hoshizaki Self Contained Ice Machine (IM-45NE, 44-32KG PER 24hr, 18 KG Storage, Cube-ice)", "seller": "Manila Kitchens", "city": "Pasig", "price": 151607.0, "currency": "PHP"}, {"group": "Ice", "url": "https://www.manilakitchens.com/products/hoshizaki-self-contained-ice-machine-cube-type-28-x-28-x-32-undercounter-type-2?variant=44079610822742", "condition": "New", "date": "2026-12-20", "id": "44079610822742", "name": "Hoshizaki Self Contained Ice Machine (IM- 45CNS,36-29KG PER 24hr, 15 KG Storage, Cube-ice)", "seller": "Manila Kitchens", "city": "Pasig", "price": 153750.0, "currency": "PHP"}, {"group": "Grill", "url": "https://www.manilakitchens.com/products/japanese-style-lava-rock-grill-tabletop?variant=43886097203286", "condition": "New", "date": "2026-12-20", "id": "43886097203286", "name": "Japanese Style Lava Rock Grill (Tabletop)", "seller": "Manila Kitchens", "city": "Pasig", "price": 40000.0, "currency": "PHP"}, {"group": "Grill", "url": "https://www.manilakitchens.com/products/kayu-hibachi-binchotan-grill?variant=43834927710294", "condition": "New", "date": "2026-12-20", "id": "43834927710294", "name": "KAYU GRILLS - HIBACHI (KAYU-HB-BCH) (Tabletop)", "seller": "Manila Kitchens", "city": "Pasig", "price": 72000.0, "currency": "PHP"}], "fx": {"date": "2026-12-18", "rates": {"USD": 1.0704, "JPY": 172.87, "CZK": 24.5, "DKK": 7.4756, "GBP": 0.83648, "HUF": 365.7, "PLN": 4.4383, "RON": 5.3497, "SEK": 11.283, "CHF": 0.9293, "ISK": 136.4, "NOK": 10.7, "TRY": 55.0372, "AUD": 1.6548, "BRL": 6.0752, "CAD": 1.5453, "CNY": 7.1757, "HKD": 8.3868, "IDR": 19717.36, "ILS": 3.5508, "INR": 98.813, "KRW": 1439.74, "MXN": 21.3959, "MYR": 4.4807, "NZD": 1.9989, "PHP": 68.66, "SGD": 1.3933, "THB": 36.608, "ZAR": 18.9676, "EUR": 1}}}</script><script>
+'use strict';
+const $=id=>document.getElementById(id),val=id=>$(id).value.trim();
+const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const {rows,fx}=JSON.parse($('catalog').textContent);
+const cities={Manila:[14.5995,120.9842],Pasig:[14.574,121.059],'Quezon City':[14.676,121.044],Makati:[14.5547,121.0244],Bacoor:[14.46,120.94],'Cavite · NoMo':[14.436,120.969],'Cavite · Avida Settings':[14.33,120.94],'Cebu City':[10.316,123.885],Davao:[7.073,125.612],Iloilo:[10.72,122.56],Baguio:[16.403,120.596],Clark:[15.18,120.55],Singapore:[1.29,103.85],Bangkok:[13.76,100.5],Sydney:[-33.87,151.21],'Los Angeles':[34.05,-118.24],'New York':[40.71,-74.01],Knoxville:[35.96,-83.92],London:[51.507,-.128]};
+const costs=['Freight','Tax & duty','Installation','Repairs','Service fee'];
+const groups=[...new Set([...rows.map(r=>r.group),'Ventilation','Plumbing','Power','Fire protection','Other'])].sort();
+const opt=(id,values)=>$(id).replaceChildren(...values.map(v=>new Option(v,v)));
+opt('group',['All equipment',...groups]);opt('type',groups);
+opt('city',[...Object.keys(cities),'Coordinates']);opt('place',['Unknown',...Object.keys(cities)]);
+for(const id of ['unit','currency'])opt(id,Object.keys(fx.rates).sort());
+$('fees').innerHTML=[...costs,'Warranty months'].map((label,i)=>'<label>'+label+'<input id="f'+i+'" type="number" min="0" max="'+(i===5?600:999999999)+'" step="'+(i===5?1:.01)+'"></label>').join('');
+const key='apollo.kitchen.prices.1';
+let db={currency:'PHP',mine:[],details:{},cart:{},compare:[],budget:null,shared:null};
+try{Object.assign(db,JSON.parse(localStorage.getItem(key)))}catch{}
+$('currency').value=db.currency;
+const all=()=>[...db.mine,...rows],find=id=>all().find(r=>r.id===id),info=r=>db.details[r.id]||{};
+const fmt=(n,c=db.currency)=>new Intl.NumberFormat('en-PH',{style:'currency',currency:c,maximumFractionDigits:2}).format(n);
+const convert=(n,c)=>n*fx.rates[db.currency]/fx.rates[c];
+const unitCost=r=>convert(r.price+(info(r).fees||[]).reduce((a,b)=>a+(b||0),0),r.currency);
+const complete=r=>info(r).fees?.length===5&&info(r).fees.every(v=>v!==null);
+const cold=r=>['Chiller','Freezer','Prep'].includes(r.group)||/refrigerat|freezer|chiller/i.test(r.name);
+const warning=r=>cold(r)&&(r.condition!=='New'||!(info(r).months>0));
+const coldTip='<div class="tip"><b>CHEF’S PRO TIP · BUY NEW</b><p>Buy refrigerators and freezers new with a written warranty. A breakdown can cost you your inventory and shut down service. Confirm parts, labor and local repair coverage for mobile use before you buy.</p></div>';
+const warranty=r=>info(r).months==null?'Unconfirmed':info(r).months===0?'No warranty':info(r).months+' months';
+const service=r=>info(r).service||'Unknown';
+const point=r=>r.coords||cities[r.place||r.city];
+const pair=(a,b)=>val(a)&&val(b)&&$(a).validity.valid&&$(b).validity.valid?[+val(a),+val(b)]:null;
+const origin=()=>cities[val('city')]||pair('lat','lon');
+function km(r){
+ const a=origin(),b=point(r);if(!a||!Array.isArray(b))return Infinity;
+ const rad=Math.PI/180;
+ return 12742*Math.asin(Math.sqrt(Math.min(1,Math.sin((a[0]-b[0])*rad/2)**2+Math.cos(a[0]*rad)*Math.cos(b[0]*rad)*Math.sin((a[1]-b[1])*rad/2)**2)));
+}
+const distance=r=>Number.isFinite(km(r))?'~'+km(r).toFixed(1)+' km':'Distance unknown';
+const market=r=>r.country?(/^(philippines|ph)$/i.test(r.country)?'PH':/^(us|usa|united states)$/i.test(r.country)?'US':'Other'):r.currency==='PHP'?'PH':'US';
+function save(){try{localStorage.setItem(key,JSON.stringify(db))}catch{$('storage').textContent='Session only. Export your kitchen before closing.'}}
+const action=(r,a,label,active=false)=>'<button data-act="'+a+'" data-id="'+safe(r.id)+'" aria-pressed="'+active+'">'+safe(label)+'</button>';
+const source=r=>r.url&&/^https:\/\//i.test(r.url)?'<a target="_blank" rel="noopener noreferrer" href="'+safe(r.url)+'">View listing ↗</a>':'Local quote';
+const stamp=r=>(r.stale?'Refresh failed · ':'')+(r.country?'Entered ':'Checked ')+r.date;
+const actions=r=>'<div class="actions">'+action(r,'edit','Costs & coverage')+action(r,'compare',db.compare.includes(r.id)?'✓ Selected':'Compare',db.compare.includes(r.id))+action(r,'cart',db.cart[r.id]?'In kitchen ✓':'+ Kitchen',!!db.cart[r.id])+(r.country?action(r,'delete','Delete quote'):'')+'</div>';
+const facts=r=>'<p>'+safe(r.seller)+' · '+safe(r.city)+(r.country?' · '+safe(r.country):'')+' · '+distance(r)+'</p><p>'+source(r)+' · '+stamp(r)+'</p>';
+function browse(){
+ const radius=parseInt(val('radius'))||Infinity;
+ $('coords').hidden=val('city')!=='Coordinates';
+ const data=all().filter(r=>(!val('market')||val('market')===market(r))&&(!val('max')||unitCost(r)<=+val('max'))&&
+ (val('condition')==='Any'||r.condition===val('condition'))&&(!Number.isFinite(radius)||km(r)<=radius)&&
+ (val('group')==='All equipment'||r.group===val('group'))&&
+ val('q').toLowerCase().split(/\s+/).every(s=>[r.group,r.name,r.seller,r.id,r.city,r.country].join(' ').toLowerCase().includes(s)));
+ const sort=$('sort').selectedIndex;
+ data.sort((a,b)=>(sort===1?km(a)-km(b):sort===2?(info(b).months??-1)-(info(a).months??-1):sort===3?b.date.localeCompare(a.date):0)||unitCost(a)-unitCost(b));
+ $('count').textContent=data.length+' offers';
+ $('external').href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent('restaurant equipment '+(val('group')==='All equipment'?'':val('group'))+' '+val('q')+' near '+(origin()?.join(',')||'me'));
+ $('cards').innerHTML=data.map(r=>'<article>'+(/^178|^541/.test(r.id)?'<p class="tip">US electrical benchmark • blocked in PH review. Verify local voltage, frequency and warranty.</p>':'')+'<small>'+safe(r.group.toUpperCase())+' · '+r.condition+(r.stale?' · STALE':'')+'</small><h3>'+safe(r.name)+'</h3>'+facts(r)+
+ '<strong class="money">'+fmt(unitCost(r))+'</strong><p>List '+fmt(r.price,r.currency)+(r.previous?' · Previously '+fmt(r.previous,r.currency)+' on '+r.previousDate:'')+'</p><p>'+(complete(r)?'All cost fields entered':'Partial cost · extras unknown')+'</p><p>Warranty · '+warranty(r)+'<br>Service · '+service(r)+'</p>'+(cold(r)?coldTip:'')+actions(r)+'</article>').join('')||'<div class="panel">No matching offers. Expand the radius, clear filters or add a local quote. The catalog covers selected suppliers only.</div>';
+}
+function comparison(){
+ const list=db.compare.map(find).filter(Boolean);
+ $('verdict').textContent=list.length<2?'Select two to four offers in the catalog.':new Set(list.map(r=>r.group)).size>1?'Different equipment types. Compare individual specifications.':list.some(r=>!complete(r)||r.stale)?'Some costs or prices are unconfirmed. Fill in all cost fields before comparing totals.':'Lowest entered total · '+fmt(Math.min(...list.map(unitCost)))+' per unit. Confirm matching specifications and coverage.';
+ const columns=[
+ ['Item',r=>safe(r.name)+'<br>'+r.condition+facts(r)],['List price',r=>fmt(r.price,r.currency)],
+ ...costs.map((name,i)=>[name,r=>info(r).fees?.[i]==null?'Unknown':fmt(convert(info(r).fees[i],r.currency))]),
+ ['Known cost',r=>fmt(unitCost(r))+(complete(r)?'':' · partial')],['Warranty',warranty],['Service',service],['Notes',r=>safe(info(r).notes||'None entered')],['Actions',actions]];
+ $('matrix').innerHTML=list.length?(list.some(cold)?coldTip:'')+'<table>'+columns.map(([label,fn])=>'<tr><th>'+label+'</th>'+list.map(r=>'<td>'+fn(r)+'</td>').join('')+'</tr>').join('')+'</table>':'';
+}
+const basket=()=>all().filter(r=>db.cart[r.id]);
+function totals(){
+ if(parent!==window&&typeof parent.receiveBill==='function'){
+ const selected=basket(),alerts=[];
+ if(selected.some(r=>!complete(r))||(selected.length&&db.shared==null))alerts.push('Complete equipment extras and shared freight, including confirmed zeroes.');
+ if(selected.some(r=>r.stale)||Object.keys(db.cart).some(id=>!find(id)))alerts.push('Requote missing or stale equipment.');
+ if(selected.some(warning))alerts.push('Choose new cooling equipment with written warranty.');
+ if(selected.some(r=>/^178|^541/.test(r.id)))alerts.push('US electrical benchmark blocked. Substitute a locally compatible model.');
+ const peso=n=>n*fx.rates.PHP/fx.rates[db.currency];
+ parent.receiveBill({list:selected.map(r=>db.cart[r.id]+' × '+r.name+' · '+r.seller+' · '+fmt(peso(unitCost(r)*db.cart[r.id]),'PHP')+' · '+warranty(r)+' · '+service(r)),total:peso(selected.reduce((s,r)=>s+unitCost(r)*db.cart[r.id],0)+(db.shared||0)),alerts,hot:selected.some(r=>['Fryer','Grill','Griddle','Burner','Wok'].includes(r.group))});
+ }
+
+ const list=basket(),base=list.reduce((s,r)=>s+convert(r.price,r.currency)*db.cart[r.id],0),sum=list.reduce((s,r)=>s+unitCost(r)*db.cart[r.id],0),total=sum+(db.shared||0);
+ const unknown=list.filter(r=>!complete(r)).length;
+ $('summary').textContent=fmt(total);
+ $('totals').textContent='Equipment '+fmt(base)+' · Extras '+fmt(sum-base)+' · Shared '+(db.shared==null?'unknown':fmt(db.shared))+' · Known total '+fmt(total)+(db.budget!=null?' · '+(db.budget<total?'Over budget ':'Remaining before unknowns ')+fmt(Math.abs(db.budget-total)):'');
+ $('missing').textContent=[unknown?unknown+' lines have unpriced extras.':'',list.some(warning)?'Cooling alert — choose new equipment with confirmed warranty coverage.':'',list.some(r=>r.stale)?'Refresh failed on one or more items.':'',Object.keys(db.cart).some(id=>!find(id))?'A saved listing is unavailable and excluded. Requote it.':''].join(' ');
+}
+function cart(){
+ $('basket').innerHTML=basket().map(r=>'<article><small>'+r.condition+' · '+safe(r.group)+'</small><h3>'+safe(r.name)+'</h3>'+facts(r)+'<p>'+fmt(unitCost(r))+' each · '+warranty(r)+' · Service '+service(r)+'</p><p>'+safe(info(r).notes)+'</p><div class="row"><div>'+action(r,'minus','−')+' '+db.cart[r.id]+' '+action(r,'plus','+')+'</div><strong class="money">'+fmt(unitCost(r)*db.cart[r.id])+'</strong></div>'+(warning(r)?coldTip:'')+action(r,'edit','Costs & coverage')+action(r,'remove','Remove')+'</article>').join('')||'<p>Add equipment from the catalog to build your estimate.</p>';
+ totals();
+}
+let tab='browse';
+function render(){
+ $('fx').innerHTML='Exchange estimates · <a href="https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml" target="_blank" rel="noopener">ECB '+fx.date+'</a> · US$1 ≈ '+fmt(convert(1,'USD'))+'. Confirm your bank rate.';
+ for(const name of ['browse','compare','cart']){$(name).hidden=name!==tab;$(name+'Btn').setAttribute('aria-pressed',name===tab)}
+ $('compareBtn').textContent='Compare ('+db.compare.length+')';
+ $('cartBtn').textContent='My kitchen ('+basket().length+')';
+ $('budget').value=db.budget??'';$('shared').value=db.shared??'';
+ totals();({browse,compare:comparison,cart})[tab]();
+}
+function go(t){tab=t;render();window.scrollTo(0,0)}
+for(const t of ['browse','compare','cart'])$(t+'Btn').onclick=()=>go(t);
+let current;
+function edit(r){
+ current=r;$('form').reset();
+ const manual=!r||!!r.country;
+ $('manual').hidden=!manual;
+ for(const el of $('manual').querySelectorAll('input,select'))el.disabled=!manual;
+ for(const k of ['name','seller','country','amount'])$(k).required=manual;
+ $('editing').textContent=r?.name||'Add local quote';
+ if(manual){
+ const vals={name:r?.name,seller:r?.seller,type:r?.group||($('group').selectedIndex?val('group'):groups[0]),state:r?.condition||'New',country:r?.country||'Philippines',place:r?.place||'Unknown',town:r?.town,slat:r?.coords?.[0],slon:r?.coords?.[1],unit:r?.currency||db.currency,amount:r?.price,link:r?.url};
+ for(const [id,v] of Object.entries(vals))$(id).value=v??'';
+ }
+ const d=r?info(r):{};
+ costs.forEach((_,i)=>$('f'+i).value=d.fees?.[i]??'');
+ $('f5').value=d.months??'';$('service').value=d.service||'Unknown';$('notes').value=d.notes||'';
+ $('unit').onchange=()=>$('basis').textContent='Per-unit additions in '+(manual?val('unit'):r.currency)+' · include service for the same period across offers.';
+ $('unit').onchange();$('editor').showModal();$('editor').scrollTop=0;
+}
+$('close').onclick=()=>$('editor').close();$('add').onclick=()=>edit();
+const number=id=>val(id)===''?null:+val(id);
+$('form').onsubmit=e=>{
+ e.preventDefault();
+ const id=current?.id||'local'+Date.now();
+ if(!current||current.country){
+ const coords=pair('slat','slon');
+ if((val('slat')||val('slon'))&&!coords)return alert('Enter both coordinates.');
+ if(!val('name')||!val('seller')||!val('country'))return alert('Enter an item, supplier and country.');
+ if(val('link')&&new URL(val('link')).protocol!=='https:')return;
+ const r={id,name:val('name'),group:val('type'),seller:val('seller'),country:val('country'),city:val('town')||val('place'),place:val('place'),town:val('town'),coords:coords||null,condition:val('state'),price:+val('amount'),currency:val('unit'),url:val('link'),date:new Date().toISOString().slice(0,10)};
+ if(current&&current.currency===r.currency&&current.price!==r.price){r.previous=current.price;r.previousDate=current.date}
+ db.mine=[r,...db.mine.filter(x=>x.id!==id)];
+ }
+ db.details[id]={fees:costs.map((_,i)=>number('f'+i)),months:number('f5'),service:val('service'),notes:val('notes')};
+ $('editor').close();save();
+ if(!current){clearFilters();$('q').value=db.mine[0].name;go('browse')}else render();
+};
+document.addEventListener('click',e=>{
+ const {act,id}=e.target.dataset;if(!act)return;
+ const r=find(id);
+ if(act==='edit')return edit(r);
+ if(act==='compare'){
+ if(db.compare.includes(id))db.compare=db.compare.filter(x=>x!==id);
+ else if(db.compare.length<4)db.compare.push(id);else return alert('Remove one comparison first.');
+ }
+ if(act==='cart'){if(db.cart[id])return go('cart');db.cart[id]=1}
+ if(act==='plus')db.cart[id]=Math.min(999,db.cart[id]+1);
+ if(act==='minus')db.cart[id]=Math.max(1,db.cart[id]-1);
+ if(act==='remove')delete db.cart[id];
+ if(act==='delete'&&confirm('Delete this quote and remove it from the kitchen?')){
+ db.mine=db.mine.filter(x=>x.id!==id);delete db.cart[id];delete db.details[id];db.compare=db.compare.filter(x=>x!==id)
+ }
+ save();render();
+});
+function clearFilters(){
+ for(const el of $('filters').querySelectorAll('input,select'))if(el.tagName==='SELECT')el.selectedIndex=0;else el.value='';
+ $('geo').textContent='';
+}
+$('clear').onclick=()=>{clearFilters();browse()};
+$('filters').oninput=browse;
+$('locate').onclick=()=>{
+ $('geo').textContent='Locating…';
+ const fail=()=>$('geo').textContent='Location unavailable. Select a city or enter coordinates.';
+ if(!navigator.geolocation)return fail();
+ navigator.geolocation.getCurrentPosition(({coords})=>{
+ $('city').value='Coordinates';$('lat').value=coords.latitude.toFixed(4);$('lon').value=coords.longitude.toFixed(4);
+ $('geo').textContent='Location ready. Choose a radius. Maps opens an external search.';browse();
+ },fail,{timeout:8000})
+};
+$('currency').onchange=()=>{
+ const next=val('currency');
+ for(const k of ['shared','budget'])if(db[k]!=null)db[k]=+(db[k]*fx.rates[next]/fx.rates[db.currency]).toFixed(2);
+ db.currency=next;$('max').value='';save();render();
+};
+for(const id of ['shared','budget'])$(id).oninput=()=>{db[id]=$(id).validity.valid?number(id):null;save();totals()};
+$('export').onclick=()=>{
+ const list=basket();if(!list.length)return alert('Add equipment before exporting.');
+ const out=[['Item','Source','Link','Condition','Checked','Currency','List',...costs,'Warranty months','Service','Notes','Qty','Budget currency','Known subtotal','Status']];
+ for(const r of list)out.push([r.name,r.seller,r.url,r.condition,r.date,r.currency,r.price,...costs.map((_,i)=>info(r).fees?.[i]??'Unknown'),info(r).months??'Unknown',service(r),info(r).notes,db.cart[r.id],db.currency,(unitCost(r)*db.cart[r.id]).toFixed(2),complete(r)?'Entered':'Partial']);
+ out.push(['FX date',fx.date],[$('totals').textContent],[$('missing').textContent]);
+ const cell=x=>'"'+String(x??'').replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"';
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+out.map(line=>line.map(cell).join(',')).join('\r\n')],{type:'text/csv'}));a.download='Apollo-kitchen.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+};
+const items=new URLSearchParams(location.search).getAll('item').slice(0,80);
+if(items.length){
+ $('brief').innerHTML='<h3>From your layout</h3><p>Pick an item to find alternatives. Confirm measurements and utility requirements before ordering.</p>';
+ for(const item of new Set(items)){
+ const b=document.createElement('button');b.textContent=items.filter(i=>i===item).length+' × '+item;
+ b.onclick=()=>{clearFilters();const g=Object.entries({griddle:'Griddle',fryer:'Fryer',fridge:'Chiller',freezer:'Freezer','hand wash':'Handwash','3-compartment':'Dishwashing','work table':'Table',range:'Burner',sandwich:'Prep'}).find(([key])=>item.toLowerCase().includes(key));if(g)$('group').value=g[1];else $('q').value=item;browse()};
+ $('brief').append(b);
+ }
+}
+db.compare=db.compare.filter(find);render();
+</script></html>
