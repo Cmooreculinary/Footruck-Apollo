@@ -53,14 +53,6 @@ class TestCustomerProfiles:
         assert data["age_range"] == payload["age_range"]
         assert data["income_level"] == payload["income_level"]
         print(f"✓ Customer profile created with ID: {data['id']}")
-    
-    def test_get_customer_profiles(self):
-        """Verify customer profiles can be retrieved"""
-        response = requests.get(f"{BASE_URL}/api/customer-profiles")
-        assert response.status_code == 200
-        data = response.json()
-        assert isinstance(data, list)
-        print(f"✓ Retrieved {len(data)} customer profiles")
 
 
 class TestAssessments:
@@ -94,14 +86,6 @@ class TestAssessments:
         assert data["progress"] == 50
         assert data["answers"]["q1"] == "yes"
         print("✓ Assessment with answers created")
-    
-    def test_get_assessments(self):
-        """Verify assessments can be retrieved"""
-        response = requests.get(f"{BASE_URL}/api/assessments")
-        assert response.status_code == 200
-        data = response.json()
-        assert isinstance(data, list)
-        print(f"✓ Retrieved {len(data)} assessments")
 
 
 class TestScaledBatches:
@@ -131,20 +115,10 @@ class TestScaledBatches:
         assert data["cost_per_unit"] == 7.02
         assert len(data["ingredients"]) == 2
         print(f"✓ Scaled batch created with ID: {data['id']}")
-    
-    def test_get_scaled_batches(self):
-        """Verify scaled batches can be retrieved"""
-        response = requests.get(f"{BASE_URL}/api/scaled-batches")
-        assert response.status_code == 200
-        data = response.json()
-        assert isinstance(data, list)
-        print(f"✓ Retrieved {len(data)} scaled batches")
 
 
-@pytest.mark.skipif(not os.environ.get("TEST_SESSION_TOKEN"), reason="Payroll API tests require a signed-in session.")
 class TestPayrollPlans:
-    def test_create_and_load_payroll_plan(self):
-        headers = {"Authorization": f"Bearer {os.environ['TEST_SESSION_TOKEN']}"}
+    def test_create_and_load_payroll_plan(self, signed_in_headers):
         payload = {
             "location": "API test truck",
             "crew_schedule": [
@@ -152,7 +126,7 @@ class TestPayrollPlans:
             ],
         }
         url = f"{BASE_URL}/api/payroll-plans"
-        response = requests.post(url, json=payload, headers=headers, timeout=10)
+        response = requests.post(url, json=payload, headers=signed_in_headers, timeout=10)
         assert response.status_code == 200
         saved = response.json()
         assert saved["schema_version"] == 2
@@ -160,7 +134,7 @@ class TestPayrollPlans:
         assert saved["crew_schedule"] == payload["crew_schedule"]
         assert saved["weekly_minutes"] == 510
         assert saved["base_wages_cents"] == 15300
-        latest = requests.get(f"{url}/latest", headers=headers, timeout=10)
+        latest = requests.get(f"{url}/latest", headers=signed_in_headers, timeout=10)
         assert latest.status_code == 200
         assert latest.json() == saved
 
@@ -198,14 +172,6 @@ class TestTrainingProgress:
         data = response.json()
         assert data["completed"] == False
         print("✓ Training progress (incomplete) created")
-    
-    def test_get_training_progress(self):
-        """Verify training progress can be retrieved"""
-        response = requests.get(f"{BASE_URL}/api/training-progress")
-        assert response.status_code == 200
-        data = response.json()
-        assert isinstance(data, list)
-        print(f"✓ Retrieved {len(data)} training progress records")
 
 
 class TestSimulationProgress:
@@ -250,14 +216,6 @@ class TestSimulationProgress:
         data = response.json()
         assert data["is_correct"] == False
         print("✓ Simulation progress (incorrect answer) created")
-    
-    def test_get_simulation_progress(self):
-        """Verify simulation progress can be retrieved"""
-        response = requests.get(f"{BASE_URL}/api/simulation-progress")
-        assert response.status_code == 200
-        data = response.json()
-        assert isinstance(data, list)
-        print(f"✓ Retrieved {len(data)} simulation progress records")
 
 
 class TestPermits:
@@ -299,14 +257,25 @@ class TestPermits:
         assert data["status"] == "in_progress"
         assert data["due_date"] == "2025-02-15"
         print("✓ Permit with inspection scheduled created")
-    
-    def test_get_permits(self):
-        """Verify permits can be retrieved"""
-        response = requests.get(f"{BASE_URL}/api/permits")
-        assert response.status_code == 200
-        data = response.json()
-        assert isinstance(data, list)
-        print(f"✓ Retrieved {len(data)} permits")
+
+
+@pytest.mark.parametrize(
+    "resource",
+    [
+        "customer-profiles",
+        "assessments",
+        "scaled-batches",
+        "training-progress",
+        "simulation-progress",
+        "permits",
+    ],
+)
+def test_saved_records_require_sign_in(resource, signed_in_headers):
+    url = f"{BASE_URL}/api/{resource}"
+    assert requests.get(url, timeout=10).status_code == 401
+    response = requests.get(url, headers=signed_in_headers, timeout=10)
+    assert response.status_code == 200
+    assert isinstance(response.json(), list)
 
 
 class TestExistingEndpoints:
