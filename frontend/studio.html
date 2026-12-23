@@ -109,7 +109,15 @@ const snapshot=()=>[index,...inputs.map(el=>el.value),JSON.stringify(boxes)];
 const key='apollo.ph.studio.2';
 function restore(s){
  if(!Array.isArray(s)||s.length!==inputs.length+2||!Number.isInteger(s[0])||!fleet[s[0]])return;
- boxes=JSON.parse(s.at(-1)); index=s[0]; inputs.forEach((el,i)=>el.value=s[i+1]);
+ // A corrupted sign layout must not prevent the rest of the plan from opening.
+ let layout;
+ try{layout=JSON.parse(s.at(-1))}catch{layout=null}
+ const valid=Array.isArray(layout)&&layout.length===fleet.length&&layout.every(b=>
+   Array.isArray(b)&&b.length===4&&b.every(Number.isFinite)&&
+   b[0]>=0&&b[1]>=0&&b[2]>0&&b[3]>0&&b[0]+b[2]<=300&&b[1]+b[3]<=200);
+ boxes=valid?layout:fleet.map(t=>t.slice(2));
+ index=s[0]; inputs.forEach((el,i)=>el.value=s[i+1]);
+ if(!valid)$('notice').textContent='Sign placement was unreadable. Default positions restored. Review before printing.';
 }
 try{
  const saved=JSON.parse(localStorage.getItem(key));
