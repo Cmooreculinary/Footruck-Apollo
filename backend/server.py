@@ -6,8 +6,8 @@ from contextlib import asynccontextmanager
 import os
 import logging
 from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List, Literal, Optional, Dict, Any
+from pydantic import BaseModel, Field, ConfigDict, StringConstraints
+from typing import Annotated, List, Literal, Optional, Dict, Any
 import uuid
 from urllib.parse import urlsplit
 from datetime import datetime, timezone, timedelta
@@ -375,20 +375,37 @@ class ScaledBatchCreate(BaseModel):
     ingredients: List[Dict[str, Any]]
 
 
-class PayrollPlan(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    location: str
-    projected_labor_cost: float
-    total_weekly_labor: float
-    crew_schedule: List[Dict[str, Any]]
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+PAYROLL_PLAN_VERSION = 2
+DailyMinutes = Annotated[int, Field(strict=True, ge=0, le=1440)]
+
+
+class PayrollCrewMember(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    hourly_rate_cents: int = Field(strict=True, ge=0, le=999_999)
+    daily_minutes: List[DailyMinutes] = Field(min_length=7, max_length=7)
+
+    def weekly_minutes(self) -> int:
+        return sum(self.daily_minutes)
+
+    def base_wages_cents(self) -> int:
+        # Round to the nearest cent per crew member, with half cents rounded up.
+        return (self.weekly_minutes() * self.hourly_rate_cents + 30) // 60
+
 
 class PayrollPlanCreate(BaseModel):
-    location: str
-    projected_labor_cost: float
-    total_weekly_labor: float
-    crew_schedule: List[Dict[str, Any]]
+    model_config = ConfigDict(extra="forbid")
+    location: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    crew_schedule: List[PayrollCrewMember] = Field(max_length=50)
+
+
+class PayrollPlan(PayrollPlanCreate):
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    schema_version: Literal[2] = PAYROLL_PLAN_VERSION
+    weekly_minutes: int
+    base_wages_cents: int
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
 class TrainingProgress(BaseModel):
@@ -1174,25 +1191,32 @@ async def get_latest_scaled_batch(request: Request):
 # Payroll Plan endpoints
 @api_router.post("/payroll-plans", response_model=PayrollPlan)
 async def create_payroll_plan(input: PayrollPlanCreate, request: Request):
-    plan_obj = PayrollPlan(**input.model_dump())
-    doc = serialize_doc(plan_obj.model_dump())
-    user = await get_current_user(request)
-    if user:
-        doc["user_id"] = user.user_id
-    await db.payroll_plans.insert_one(doc)
-    return plan_obj
+    owner = owner_query(await get_current_user(request))
+    plan = PayrollPlan(
+        location=input.location,
+        crew_schedule=input.crew_schedule,
+        weekly_minutes=sum(member.weekly_minutes() for member in input.crew_schedule),
+        base_wages_cents=sum(member.base_wages_cents() for member in input.crew_schedule),
+    )
+    await db.payroll_plans.insert_one({**serialize_doc(plan.model_dump()), **owner})
+    return plan
+
+
+def payroll_plan_query(user: Optional[User]) -> Dict[str, Any]:
+    # The previous UI saved sample crew and totals. Only load explicitly entered plans.
+    return {**owner_query(user), "schema_version": PAYROLL_PLAN_VERSION}
+
 
 @api_router.get("/payroll-plans", response_model=List[PayrollPlan])
 async def get_payroll_plans(request: Request):
-    user = await get_current_user(request)
-    query = owner_query(user)
+    query = payroll_plan_query(await get_current_user(request))
     plans = await db.payroll_plans.find(query, {"_id": 0}).to_list(100)
     return [deserialize_doc(p) for p in plans]
 
+
 @api_router.get("/payroll-plans/latest", response_model=Optional[PayrollPlan])
 async def get_latest_payroll_plan(request: Request):
-    user = await get_current_user(request)
-    query = owner_query(user)
+    query = payroll_plan_query(await get_current_user(request))
     plan = await db.payroll_plans.find_one(query, {"_id": 0}, sort=[("created_at", -1)])
     return deserialize_doc(plan) if plan else None
 

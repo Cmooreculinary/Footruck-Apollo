@@ -141,38 +141,28 @@ class TestScaledBatches:
         print(f"✓ Retrieved {len(data)} scaled batches")
 
 
+@pytest.mark.skipif(not os.environ.get("TEST_SESSION_TOKEN"), reason="Payroll API tests require a signed-in session.")
 class TestPayrollPlans:
-    """Payroll Plan CRUD tests - Payroll Planning page"""
-    
-    def test_create_payroll_plan(self):
-        """Test Save Plan button saves payroll configuration"""
+    def test_create_and_load_payroll_plan(self):
+        headers = {"Authorization": f"Bearer {os.environ['TEST_SESSION_TOKEN']}"}
         payload = {
-            "location": "California (San Francisco)",
-            "projected_labor_cost": 4250.00,
-            "total_weekly_labor": 5825.50,
+            "location": "API test truck",
             "crew_schedule": [
-                {"initials": "MA", "name": "Marco A.", "shifts": ["08:00", "08:00", "OFF"], "total": "44:00"},
-                {"initials": "SL", "name": "Sarah L.", "shifts": ["OFF", "06:00", "06:00"], "total": "36:00"}
-            ]
+                {"name": "Test crew", "hourly_rate_cents": 1800, "daily_minutes": [480, 0, 0, 0, 0, 0, 30]},
+            ],
         }
-        response = requests.post(f"{BASE_URL}/api/payroll-plans", json=payload)
-        assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
-        
-        data = response.json()
-        assert "id" in data
-        assert data["location"] == payload["location"]
-        assert data["projected_labor_cost"] == 4250.00
-        assert data["total_weekly_labor"] == 5825.50
-        assert len(data["crew_schedule"]) == 2
-        print(f"✓ Payroll plan created with ID: {data['id']}")
-    
-    def test_get_payroll_plans(self):
-        """Verify payroll plans can be retrieved"""
-        response = requests.get(f"{BASE_URL}/api/payroll-plans")
+        url = f"{BASE_URL}/api/payroll-plans"
+        response = requests.post(url, json=payload, headers=headers, timeout=10)
         assert response.status_code == 200
-        data = response.json()
-        assert isinstance(data, list)
-        print(f"✓ Retrieved {len(data)} payroll plans")
+        saved = response.json()
+        assert saved["schema_version"] == 2
+        assert saved["location"] == payload["location"]
+        assert saved["crew_schedule"] == payload["crew_schedule"]
+        assert saved["weekly_minutes"] == 510
+        assert saved["base_wages_cents"] == 15300
+        latest = requests.get(f"{url}/latest", headers=headers, timeout=10)
+        assert latest.status_code == 200
+        assert latest.json() == saved
 
 
 class TestTrainingProgress:

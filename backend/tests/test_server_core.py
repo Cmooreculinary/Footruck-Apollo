@@ -275,17 +275,8 @@ def test_authenticated_truck_designs_are_upserted_and_filtered_by_user(client, f
 
 
 def test_latest_recipe_and_payroll_are_filtered_by_user(client, fake_db):
-    user_one_headers = seed_user(
-        fake_db,
-        token="latest_one",
-        user_id="latest_user_one",
-    )
-    user_two_headers = seed_user(
-        fake_db,
-        token="latest_two",
-        user_id="latest_user_two",
-    )
-
+    owner_headers = seed_user(fake_db, token="latest_one", user_id="latest_user_one")
+    other_headers = seed_user(fake_db, token="latest_two", user_id="latest_user_two")
     recipe = {
         "name": "Owner One Tacos",
         "prep_time": 20,
@@ -295,35 +286,89 @@ def test_latest_recipe_and_payroll_are_filtered_by_user(client, fake_db):
         "ingredients": [],
         "steps": [],
     }
-    payroll = {
-        "location": "California (San Francisco)",
-        "projected_labor_cost": 4250.0,
+    assert client.post("/api/recipes", json=recipe, headers=owner_headers).status_code == 200
+    assert client.get("/api/recipes/latest", headers=owner_headers).json()["name"] == recipe["name"]
+    assert client.get("/api/recipes/latest", headers=other_headers).json() is None
+
+    fake_db.payroll_plans.docs.append({
+        "user_id": "latest_user_one",
+        "location": "Legacy demo",
+        "created_at": "2100-01-01T00:00:00+00:00",
+        "crew_schedule": [{"name": "Sample", "shifts": ["08:00"]}],
+    })
+    url = "/api/payroll-plans"
+    assert client.get(f"{url}/latest", headers=owner_headers).json() is None
+    assert client.get(url, headers=owner_headers).json() == []
+    crew = [
+        {"name": "  Prep cook  ", "hourly_rate_cents": 1875, "daily_minutes": [510, 480, 0, 495, 0, 450, 245]},
+        {"name": "Support A", "hourly_rate_cents": 30, "daily_minutes": [0, 0, 1, 0, 0, 0, 0]},
+        {"name": "Support B", "hourly_rate_cents": 30, "daily_minutes": [0, 0, 1, 0, 0, 0, 0]},
+    ]
+    payroll = {"location": "  Event truck  ", "crew_schedule": crew}
+    assert client.post(url, json=payroll).status_code == 401
+    assert client.get(url).status_code == 401
+    assert client.get(f"{url}/latest").status_code == 401
+
+    created = client.post(url, json=payroll, headers=owner_headers)
+    assert created.status_code == 200
+    saved = created.json()
+    assert saved["schema_version"] == 2
+    assert saved["location"] == "Event truck"
+    assert saved["weekly_minutes"] == 2182
+    assert saved["base_wages_cents"] == 68127
+    assert saved["crew_schedule"] == [{**crew[0], "name": "Prep cook"}, *crew[1:]]
+    assert client.get(f"{url}/latest", headers=owner_headers).json() == saved
+    assert client.get(url, headers=owner_headers).json() == [saved]
+    assert client.get(f"{url}/latest", headers=other_headers).json() is None
+    assert client.get(url, headers=other_headers).json() == []
+
+    cleared = client.post(url, json={**payroll, "crew_schedule": []}, headers=owner_headers).json()
+    assert cleared["weekly_minutes"] == cleared["base_wages_cents"] == 0
+    assert client.get(f"{url}/latest", headers=owner_headers).json() == cleared
+
+
+@pytest.mark.parametrize("update", [
+    {"name": " "},
+    {"name": "x" * 81},
+    {"hourly_rate_cents": -1},
+    {"hourly_rate_cents": 1_000_000},
+    {"hourly_rate_cents": 1100.5},
+    {"hourly_rate_cents": True},
+    {"daily_minutes": [480] * 6},
+    {"daily_minutes": [480] * 8},
+    {"daily_minutes": [1441] * 7},
+    {"daily_minutes": [-1] * 7},
+    {"daily_minutes": ["60"] * 7},
+])
+def test_payroll_rejects_invalid_crew_data(client, fake_db, update):
+    headers = seed_user(fake_db)
+    crew = {"name": "Cook", "hourly_rate_cents": 1100, "daily_minutes": [480] * 7, **update}
+    response = client.post("/api/payroll-plans", json={"location": "Truck", "crew_schedule": [crew]}, headers=headers)
+    assert response.status_code == 422
+    assert not fake_db.payroll_plans.docs
+
+
+def test_payroll_rejects_client_supplied_totals_and_legacy_payloads(client, fake_db):
+    headers = seed_user(fake_db)
+    url = "/api/payroll-plans"
+    crew = {"name": "Cook", "hourly_rate_cents": 999_999, "daily_minutes": [1440] * 7}
+    payload = {"location": "Truck", "crew_schedule": [crew]}
+    assert client.post(url, json={**payload, "base_wages_cents": 0}, headers=headers).status_code == 422
+    assert client.post(url, json={**payload, "crew_schedule": [crew] * 51}, headers=headers).status_code == 422
+    assert client.post(url, json={**payload, "location": " "}, headers=headers).status_code == 422
+    legacy = {
+        "location": "Demo truck",
+        "projected_labor_cost": 4250,
         "total_weekly_labor": 5825.5,
-        "crew_schedule": [],
+        "crew_schedule": [{"name": "Sample", "shifts": ["08:00"]}],
     }
+    assert client.post(url, json=legacy, headers=headers).status_code == 422
+    assert not fake_db.payroll_plans.docs
 
-    assert (
-        client.post("/api/recipes", json=recipe, headers=user_one_headers).status_code
-        == 200
-    )
-    assert (
-        client.post(
-            "/api/payroll-plans",
-            json=payroll,
-            headers=user_one_headers,
-        ).status_code
-        == 200
-    )
-
-    recipe_response = client.get("/api/recipes/latest", headers=user_one_headers)
-    payroll_response = client.get("/api/payroll-plans/latest", headers=user_one_headers)
-    assert recipe_response.status_code == 200
-    assert recipe_response.json()["name"] == "Owner One Tacos"
-    assert payroll_response.status_code == 200
-    assert payroll_response.json()["location"] == "California (San Francisco)"
-
-    assert client.get("/api/recipes/latest", headers=user_two_headers).json() is None
-    assert client.get("/api/payroll-plans/latest", headers=user_two_headers).json() is None
+    created = client.post(url, json={**payload, "crew_schedule": [crew] * 50}, headers=headers)
+    assert created.status_code == 200
+    assert created.json()["weekly_minutes"] == 1440 * 7 * 50
+    assert created.json()["base_wages_cents"] == 999_999 * 24 * 7 * 50
 
 
 def test_subscription_trial_flow_validates_auth_plan_and_expiration(client, fake_db):
