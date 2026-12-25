@@ -866,7 +866,7 @@ const KitchenOutfitter = () => {
       });
       toast.success("Build saved!", { description: `${selList.length} items totaling $${total.toLocaleString()}` });
     } catch (error) {
-      toast.error("Failed to save", { description: "Please try again." });
+      toast.error("Failed to save", { description: error.message });
     } finally {
       setIsSaving(false);
     }

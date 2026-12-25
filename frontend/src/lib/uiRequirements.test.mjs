@@ -196,3 +196,28 @@ test("VehiclePicker uses brand font tokens, readable orange contrast, and tab ro
   );
   assert.ok(picker.includes('role="tablist"'));
 });
+
+test("planning screens show no invented results, approvals or records", () => {
+  const invented = {
+    "ScalingPrepCalculator.jsx": ["842.12", "Efficiency: 92%", "Live Inventory Sync", "x4.8", "added to your inventory"],
+    "PaperTrailPermits.jsx": ["12/15/2024", "2/2 Complete", "1,240", "65%", "inspection has been scheduled"],
+    "RecipeBuilder.jsx": ["Autosave Active", "Last saved: Just now", "const batchYield = 24"],
+    "DayOneSimulator.jsx": ["1420.50", "by 40%", "07:12"],
+    "CrewQuartersTraining.jsx": ["12 Signed", "8 Active", "googleusercontent", "completed: true,\n    image"],
+    "DreamKitchen.jsx": ["analyze your culinary background", "Food Truck Founder", "© 2024"],
+    "BreakEvenAnalyzer.jsx": ["JD\n", "projectedSales + 300"],
+    "PricingPage.jsx": ["backed up regularly", "upgrade or downgrade your plan at any time"],
+  };
+  for (const [page, phrases] of Object.entries(invented)) {
+    const source = readSource("src", "pages", page);
+    for (const phrase of phrases) assert.equal(source.includes(phrase), false, `${page} still shows "${phrase}"`);
+  }
+});
+
+test("a kitchen layout is saved as a layout and loaded back", () => {
+  const builder = readSource("src", "pages", "KitchenBuilder.jsx");
+
+  assert.equal(builder.includes("saveScaledBatch"), false);
+  assert.match(builder, /saveKitchenLayout/);
+  assert.match(builder, /getLatestKitchenLayout/);
+});

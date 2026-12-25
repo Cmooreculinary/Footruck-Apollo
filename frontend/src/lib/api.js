@@ -28,7 +28,8 @@ class ApiClient {
         let message = `HTTP error ${response.status}`;
         try {
           const errData = await response.json();
-          if (errData.detail) message = errData.detail;
+          if (typeof errData.detail === 'string') message = errData.detail;
+          else if (Array.isArray(errData.detail)) message = errData.detail.map((item) => item.msg).join('. ');
         } catch {}
         const requestError = new Error(message);
         requestError.status = response.status;
@@ -43,18 +44,6 @@ class ApiClient {
       }
       throw error;
     }
-  }
-
-  // Status endpoints
-  async getStatus() {
-    return this.request('/api/status');
-  }
-
-  async createStatus(clientName) {
-    return this.request('/api/status', {
-      method: 'POST',
-      body: JSON.stringify({ client_name: clientName }),
-    });
   }
 
   // Truck Design endpoints
@@ -149,6 +138,22 @@ class ApiClient {
     return this.request(`/api/permits/${permitId}?status=${status}`, {
       method: 'PATCH',
     });
+  }
+
+  async deletePermit(permitId) {
+    return this.request(`/api/permits/${permitId}`, { method: 'DELETE' });
+  }
+
+  // Kitchen Layout endpoints
+  async saveKitchenLayout(layout) {
+    return this.request('/api/kitchen-layouts', {
+      method: 'POST',
+      body: JSON.stringify(layout),
+    });
+  }
+
+  async getLatestKitchenLayout() {
+    return this.request('/api/kitchen-layouts/latest');
   }
 
   // Scaled Batch endpoints

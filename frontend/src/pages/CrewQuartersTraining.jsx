@@ -1,35 +1,17 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { Truck, Box, Thermometer, Users, AlertTriangle, Shield, Award, Upload, Lock, CheckCircle, PlayCircle, Loader2, FileText, Trash2, Download, X } from "lucide-react";
+import { Truck, Box, Thermometer, Users, AlertTriangle, Upload, CheckCircle, Loader2, FileText, Trash2, Download, X } from "lucide-react";
 import { toast } from "sonner";
 import SEO from "@/components/SEO";
+import SupportLink from "@/components/SupportLink";
 import { apiClient } from "@/lib/api";
 
+// Topics to train on. The lessons themselves are not written yet, so nothing here claims a video or a course.
 const trainingModules = [
-  {
-    id: 1,
-    title: "HACCP Temperature Controls",
-    description: "Standard operating procedures for checking and logging cold storage temperatures.",
-    duration: "8:24",
-    type: "VIDEO",
-    completed: false,
-    stepsRemaining: 5,
-    image: "https://lh3.googleusercontent.com/aida-public/AB6AXuBqocXVd2FwCfjTp-SxKX3Su71nja_by5mQ_pOCT1xAS9rZY1lTJaXQnTcdNPDypvW9gaBNE7xJhEX_h5CV0w9rEqL6wzqW-5SP1266IbKr4xg-O5I2qB0Rf6K0nlHbhbMk4S21ROquoghJqvddOFlel-ENWLxC_u6Y8VLXVK4NuVTH4D9LCpXFdXRLTt5MLbECmGgQUYkD796JiaR6Cdiuh74GPcmOCu2ZpXEBEtF-HskG7Qvb44QLgZ1RlMLQQPDPq5Z_RfMVl8R1"
-  },
-  {
-    id: 2,
-    title: "Sanitization Protocol 101",
-    description: "Detailed guide on chemical mixtures and surface sterilization timing.",
-    duration: "12:15",
-    type: "VIDEO",
-    completed: true,
-    image: "https://lh3.googleusercontent.com/aida-public/AB6AXuCHwL4-zo28smYPL2lJcROHbIFut13DW1SYmZTHnGa7C0YsJTGGJWge7FKh3xEdXtLq1GLIMWPCE4gte9nFpbNbuqQmQJFVgvwQrqGWZ0QLtrCumS6wxqeXS13b_BLbyDBmX75CO_A7M3QQPYewGLNU7CdtiFGrCX0nw8XToZHtmEZAusaPlhBBnE_TG1k3ZrhSM80s8VDtV_RITdZHTyNqluoTpoyhcstTbnPoaFJWcx2p-d2h-_HimqTVsyHY-fzVO-glIfhqWeDk"
-  }
-];
-
-const customerServiceModules = [
-  { title: "The 'Wow' Greeting Formula", subtitle: "Standardized arrival script", format: "PDF GUIDE", time: "15 mins", action: "View Material" },
-  { title: "Conflict Resolution Matrix", subtitle: "Handling unhappy customers", format: "INTERACTIVE", time: "30 mins", action: "Start Lesson" }
+  { id: 1, title: "Cold storage temperature checks", description: "Show each crew member how, when and where to check and log cold storage temperatures." },
+  { id: 2, title: "Cleaning and sanitizing", description: "Show each crew member your cleaning schedule and how to mix sanitizer from the product label." },
+  { id: 3, title: "Greeting customers", description: "Agree on how the window greets people and takes an order." },
+  { id: 4, title: "Unhappy customers", description: "Agree on who decides about remakes and refunds." },
 ];
 
 const CrewQuartersTraining = () => {
@@ -51,6 +33,12 @@ const CrewQuartersTraining = () => {
       }
     };
     loadDocs();
+    apiClient.getTrainingProgress()
+      .then((saved) => {
+        const done = new Set(saved.filter((item) => item.completed).map((item) => item.module_id));
+        setTrainingModulesState((current) => current.map((item) => ({ ...item, completed: done.has(item.id) })));
+      })
+      .catch((error) => { if (error.status !== 401) console.error("Failed to load training progress", error); });
   }, []);
 
   const handleMarkAsTrained = async (moduleId) => {
@@ -67,7 +55,7 @@ const CrewQuartersTraining = () => {
       );
       toast.success("Training completed!", { description: `${module?.title} has been marked as completed.` });
     } catch (error) {
-      toast.error("Failed to save", { description: "Please try again." });
+      toast.error("Failed to save", { description: error.message });
     } finally {
       setSavingModuleId(null);
     }
@@ -120,10 +108,6 @@ const CrewQuartersTraining = () => {
     document.body.removeChild(a);
   };
 
-  const handleOpenEmergencyManual = () => {
-    toast.info("Opening manual...", { description: "Emergency manual viewer is in development." });
-  };
-
   const formatBytes = (bytes) => {
     if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -134,11 +118,11 @@ const CrewQuartersTraining = () => {
     <div className="relative flex h-auto min-h-screen w-full flex-col overflow-x-hidden bg-[#1a1614] font-lexend text-slate-100">
       <SEO 
         title="Crew Quarters - Training Bible"
-        description="Industrial-grade training resources for your food truck team. HACCP protocols, customer service standards, emergency procedures, and documentation vault."
+        description="Keep track of crew training for your food truck. Training checklist and a private place for your crew documents."
         url="/crew-quarters"
       />
       {/* Header */}
-      <header className="flex items-center justify-between border-b border-industrial bg-[#1a1614] px-10 py-4 sticky top-0 z-50">
+      <header className="flex items-center justify-between border-b border-industrial bg-[#1a1614] px-4 lg:px-10 py-4 sticky top-0 z-50">
         <div className="flex items-center gap-8">
           <div className="flex items-center gap-3 text-primary">
             <Truck className="w-7 h-7" />
@@ -155,7 +139,7 @@ const CrewQuartersTraining = () => {
       </header>
 
       {/* Main */}
-      <main className="flex flex-1 flex-col px-10 py-8 max-w-7xl mx-auto w-full">
+      <main className="flex flex-1 flex-col px-4 lg:px-10 py-8 max-w-7xl mx-auto w-full">
         {/* Title */}
         <div className="mb-10 flex flex-col gap-2">
           <div className="flex items-center gap-2 text-primary text-sm font-bold tracking-widest uppercase">
@@ -164,14 +148,14 @@ const CrewQuartersTraining = () => {
           </div>
           <h1 className="text-slate-100 text-5xl font-black leading-tight tracking-tighter">Training & Operations Bible</h1>
           <p className="text-slate-400 text-lg max-w-2xl font-light">
-            Industrial-grade training resources and secure documentation storage for your food truck fleet.
+            A training checklist and a private place to keep your crew documents.
           </p>
         </div>
 
         {/* Content Grid */}
-        <div className="grid grid-cols-12 gap-8">
+        <div className="grid lg:grid-cols-12 gap-8">
           {/* Left Sidebar */}
-          <aside className="col-span-3 flex flex-col gap-6">
+          <aside className="lg:col-span-3 flex flex-col gap-6">
             {/* Categories */}
             <div className="bg-industrial/50 rounded-xl p-6 border border-steel/20">
               <h3 className="text-slate-100 text-xs font-bold uppercase tracking-widest mb-4 border-b border-steel/30 pb-2">Training Categories</h3>
@@ -216,28 +200,6 @@ const CrewQuartersTraining = () => {
                 <span className="text-[10px] text-primary normal-case tracking-normal">{documents.length} files</span>
               </h3>
               <div className="flex flex-col gap-3" data-testid="doc-vault">
-                {/* Static system docs */}
-                <div className="flex items-center justify-between p-3 bg-background-dark rounded border border-steel/30">
-                  <div className="flex items-center gap-2">
-                    <Shield className="w-5 h-5 text-primary" />
-                    <div className="text-xs">
-                      <p className="text-slate-200 font-medium">Employee Handbook</p>
-                      <p className="text-slate-500">12 Signed</p>
-                    </div>
-                  </div>
-                  <Lock className="w-4 h-4 text-slate-500" />
-                </div>
-                <div className="flex items-center justify-between p-3 bg-background-dark rounded border border-steel/30">
-                  <div className="flex items-center gap-2">
-                    <Award className="w-5 h-5 text-primary" />
-                    <div className="text-xs">
-                      <p className="text-slate-200 font-medium">Certifications</p>
-                      <p className="text-slate-500">8 Active</p>
-                    </div>
-                  </div>
-                  <Lock className="w-4 h-4 text-slate-500" />
-                </div>
-
                 {/* User uploaded docs */}
                 {documents.map((doc) => (
                   <div 
@@ -300,35 +262,19 @@ const CrewQuartersTraining = () => {
           </aside>
 
           {/* Main Content */}
-          <section className="col-span-9 space-y-8">
-            {/* Food Safety & Prep */}
+          <section className="lg:col-span-9 space-y-8">
+            {/* Crew training checklist */}
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-slate-100 text-2xl font-bold flex items-center gap-2">
-                  <Thermometer className="w-6 h-6 text-primary" />
-                  Food Safety & Prep
+                  <Users className="w-6 h-6 text-primary" />
+                  Crew Training Checklist
                 </h2>
-                <span className="text-slate-500 text-sm">4 modules available</span>
-              </div>
-              <div className="grid grid-cols-2 gap-4" data-testid="training-modules">
+                </div>
+              <p className="text-slate-400 text-sm">Teach these topics yourself, then mark them off. Lessons and videos are not included yet, and this is not a food safety certificate.</p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4" data-testid="training-modules">
                 {trainingModulesState.map((module) => (
                   <div key={module.id} className="bg-industrial/40 border border-steel/20 rounded-xl overflow-hidden flex flex-col">
-                    <div 
-                      className="h-32 bg-slate-800 relative group overflow-hidden"
-                      style={{
-                        backgroundImage: `linear-gradient(rgba(0,0,0,0.4), rgba(0,0,0,0.4)), url('${module.image}')`,
-                        backgroundSize: 'cover',
-                        backgroundPosition: 'center'
-                      }}
-                    >
-                      <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/50">
-                        <PlayCircle className="w-12 h-12 text-white" />
-                      </div>
-                      <div className="absolute bottom-3 left-4 flex items-center gap-2">
-                        <span className="bg-primary text-[#0D0D0D] text-[10px] font-bold px-2 py-0.5 rounded">{module.type}</span>
-                        <span className="text-white text-xs font-medium">{module.duration}</span>
-                      </div>
-                    </div>
                     <div className="p-5 flex flex-col flex-1">
                       <h4 className="text-slate-100 font-bold text-lg mb-2">{module.title}</h4>
                       <p className="text-slate-400 text-sm mb-4 flex-1">{module.description}</p>
@@ -337,18 +283,12 @@ const CrewQuartersTraining = () => {
                           <>
                             <div className="flex items-center gap-2 text-xs text-green-500">
                               <CheckCircle className="w-4 h-4" />
-                              <span>Completed</span>
+                              <span>Marked as trained</span>
                             </div>
-                            <button className="bg-steel/40 text-slate-400 text-xs font-bold uppercase tracking-wider px-4 py-2 rounded-lg cursor-not-allowed">
-                              Already Trained
-                            </button>
                           </>
                         ) : (
                           <>
-                            <div className="flex items-center gap-2 text-xs text-slate-500">
-                              <CheckCircle className="w-4 h-4" />
-                              {module.stepsRemaining} Steps Remaining
-                            </div>
+                            <span className="text-xs text-slate-400">Not marked yet</span>
                             <button 
                               onClick={() => handleMarkAsTrained(module.id)}
                               disabled={savingModuleId === module.id}
@@ -367,53 +307,8 @@ const CrewQuartersTraining = () => {
               </div>
             </div>
 
-            {/* Customer Service Standards */}
-            <div className="space-y-4">
-              <h2 className="text-slate-100 text-2xl font-bold flex items-center gap-2">
-                <Users className="w-6 h-6 text-primary" />
-                Customer Service Standards
-              </h2>
-              <div className="bg-industrial/20 border border-steel/10 rounded-xl p-2">
-                <table className="w-full text-left">
-                  <thead>
-                    <tr className="text-[10px] uppercase tracking-widest text-slate-500 border-b border-steel/20">
-                      <th className="px-6 py-4 font-bold">Module Title</th>
-                      <th className="px-6 py-4 font-bold">Format</th>
-                      <th className="px-6 py-4 font-bold">Estimated Time</th>
-                      <th className="px-6 py-4 font-bold text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-steel/10">
-                    {customerServiceModules.map((module, index) => (
-                      <tr key={index} className="hover:bg-steel/5 transition-colors">
-                        <td className="px-6 py-4">
-                          <div className="flex flex-col">
-                            <span className="text-slate-200 font-medium">{module.title}</span>
-                            <span className="text-slate-500 text-xs">{module.subtitle}</span>
-                          </div>
-                        </td>
-                        <td className="px-6 py-4">
-                          <span className={`text-[10px] font-bold px-2 py-1 rounded border ${
-                            module.format === "PDF GUIDE" 
-                              ? "bg-blue-500/10 text-blue-400 border-blue-500/30" 
-                              : "bg-primary/10 text-[#F4793B] border-primary/30"
-                          }`}>
-                            {module.format}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 text-slate-400 text-sm">{module.time}</td>
-                        <td className="px-6 py-4 text-right">
-                          <button className="text-primary text-xs font-bold uppercase hover:underline">{module.action}</button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
             {/* Emergency Procedures */}
-            <div className="bg-red-500/5 border border-red-500/20 rounded-xl p-8 flex items-center justify-between" data-testid="emergency-section">
+            <div className="bg-red-500/5 border border-red-500/20 rounded-xl p-6 lg:p-8 flex flex-col lg:flex-row gap-4 lg:items-center justify-between" data-testid="emergency-section">
               <div className="flex items-center gap-6">
                 <div className="bg-red-500/20 p-4 rounded-full">
                   <AlertTriangle className="w-10 h-10 text-red-500" />
@@ -421,15 +316,15 @@ const CrewQuartersTraining = () => {
                 <div>
                   <h3 className="text-red-500 text-xl font-bold">Emergency Procedures</h3>
                   <p className="text-slate-400 text-sm max-w-md">
-                    Immediate actions for fire, gas leaks, and vehicle malfunctions. All crew must review quarterly.
+                    Keep your own plan for fire, gas leaks and breakdowns here, and go over it with your crew.
                   </p>
                 </div>
               </div>
               <button 
-                onClick={handleOpenEmergencyManual}
+                onClick={() => { setActiveCategory("emergency"); handleUploadDoc(); }}
                 className="bg-red-500 text-white font-bold px-6 py-3 rounded-lg hover:bg-red-600 transition-colors uppercase tracking-widest text-sm shadow-lg shadow-red-500/10"
               >
-                Open Emergency Manual
+                Upload Your Plan
               </button>
             </div>
           </section>
@@ -437,14 +332,12 @@ const CrewQuartersTraining = () => {
       </main>
 
       {/* Footer */}
-      <footer className="mt-auto px-10 py-6 border-t border-industrial bg-[#1a1614] text-slate-500 text-sm flex justify-between items-center">
+      <footer className="mt-auto px-4 lg:px-10 py-6 border-t border-industrial bg-[#1a1614] text-slate-500 text-sm flex justify-between items-center">
         <div className="flex items-center gap-2">
           © {new Date().getFullYear()} Foodtruck Apollo - Phase 6: Crew Quarters
         </div>
         <div className="flex gap-6">
-          <button className="hover:text-primary transition-colors" onClick={() => toast.info("Privacy Policy coming soon")}>Privacy Policy</button>
-          <button className="hover:text-primary transition-colors" onClick={() => toast.info("Support Center coming soon")}>Support Center</button>
-          <button className="hover:text-primary transition-colors" onClick={() => toast.info("System Status coming soon")}>System Status</button>
+          <SupportLink />
         </div>
       </footer>
 

@@ -1,5 +1,6 @@
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
+import { formatMinutes, lineTotal } from './recipeMath.mjs';
 
 // Generate PDF from an element
 export const exportToPDF = async (elementId, filename, options = {}) => {
@@ -100,10 +101,10 @@ export const exportRecipeToPDF = (recipe) => {
   pdf.setFont('helvetica', 'normal');
   
   const stats = [
-    `Prep: ${recipe.prep_time || 45} mins`,
-    `Cook: ${Math.floor((recipe.cook_time || 720) / 60)} hours`,
-    `Yield: ${recipe.batch_yield || 24} servings`,
-    `Cost: $${recipe.cost_per_serving || '5.17'}/serving`
+    `Prep: ${recipe.prep_time ?? 0} mins`,
+    `Cook: ${formatMinutes(recipe.cook_time)}`,
+    `Yield: ${recipe.batch_yield} servings`,
+    `Cost: $${Number(recipe.cost_per_serving || 0).toFixed(2)}/serving`
   ];
   pdf.text(stats.join('  •  '), margin, y);
   y += 15;
@@ -120,7 +121,7 @@ export const exportRecipeToPDF = (recipe) => {
   pdf.setFont('helvetica', 'normal');
 
   (recipe.ingredients || []).forEach((ing) => {
-    const line = `• ${ing.name} - ${ing.qty} ${ing.unit} ($${ing.total?.toFixed(2) || '0.00'})`;
+    const line = `• ${ing.name} - ${ing.qty} ${ing.unit} ($${lineTotal(ing).toFixed(2)})`;
     pdf.text(line, margin, y);
     y += 6;
   });

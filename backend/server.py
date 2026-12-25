@@ -246,16 +246,18 @@ class Recipe(BaseModel):
     cost_per_serving: float
     ingredients: List[Dict[str, Any]]
     steps: List[Dict[str, Any]]
+    waste_percent: float = 5
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class RecipeCreate(BaseModel):
     name: str
-    prep_time: int
-    cook_time: int
-    batch_yield: int
-    cost_per_serving: float
+    prep_time: int = Field(ge=0)
+    cook_time: int = Field(ge=0)
+    batch_yield: int = Field(ge=1)
+    cost_per_serving: float = Field(ge=0)
     ingredients: List[Dict[str, Any]]
     steps: List[Dict[str, Any]]
+    waste_percent: float = Field(default=5, ge=0, le=100)
 
 
 class CustomerProfile(BaseModel):
@@ -313,7 +315,7 @@ class BreakEvenScenario(BaseModel):
     avg_cost_per_plate: float
     operating_days: int
     avg_customers_per_day: int
-    break_even_units: int
+    break_even_units: Optional[int] = None  # None: price does not cover plate cost
     projected_sales: int
     net_profit: float
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
@@ -325,7 +327,7 @@ class BreakEvenScenarioCreate(BaseModel):
     avg_cost_per_plate: float
     operating_days: int
     avg_customers_per_day: int
-    break_even_units: int
+    break_even_units: Optional[int] = None  # None: price does not cover plate cost
     projected_sales: int
     net_profit: float
 
@@ -334,7 +336,7 @@ class Permit(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     name: str
-    category: str  # federal, health, city, county
+    category: str  # federal, state, health, fire, city, county
     status: str  # pending, in_progress, complete
     due_date: Optional[str] = None
     notes: str = ""
@@ -342,10 +344,29 @@ class Permit(BaseModel):
 
 class PermitCreate(BaseModel):
     name: str
-    category: Literal["federal", "health", "city", "county"]
+    category: Literal["federal", "state", "health", "fire", "city", "county"]
     status: Literal["pending", "in_progress", "complete"] = "pending"
     due_date: Optional[str] = None
     notes: str = ""
+
+
+class PlacedEquipment(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(max_length=120)
+    equipmentId: str = Field(max_length=80)
+    x: float
+    y: float
+    rotation: int = 0
+
+
+class KitchenLayoutCreate(BaseModel):
+    truck_model: str = Field(min_length=1, max_length=80)
+    equipment: List[PlacedEquipment] = Field(max_length=200)
+
+
+class KitchenLayout(KitchenLayoutCreate):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
 class ScaledBatch(BaseModel):
@@ -1145,7 +1166,7 @@ async def create_recipe(input: RecipeCreate, request: Request):
 async def get_recipes(request: Request):
     user = await get_current_user(request)
     query = owner_query(user)
-    recipes = await db.recipes.find(query, {"_id": 0}).to_list(100)
+    recipes = await db.recipes.find(query, {"_id": 0}).sort("created_at", -1).to_list(100)
     return [deserialize_doc(r) for r in recipes]
 
 @api_router.get("/recipes/latest", response_model=Optional[Recipe])
@@ -1238,7 +1259,7 @@ async def create_break_even_scenario(input: BreakEvenScenarioCreate, request: Re
 async def get_break_even_scenarios(request: Request):
     user = await get_current_user(request)
     query = owner_query(user)
-    scenarios = await db.break_even_scenarios.find(query, {"_id": 0}).to_list(100)
+    scenarios = await db.break_even_scenarios.find(query, {"_id": 0}).sort("created_at", -1).to_list(100)
     return [deserialize_doc(s) for s in scenarios]
 
 @api_router.get("/break-even/latest", response_model=Optional[BreakEvenScenario])
@@ -1262,7 +1283,7 @@ async def create_permit(input: PermitCreate, request: Request):
 async def get_permits(request: Request):
     user = await get_current_user(request)
     query = owner_query(user)
-    permits = await db.permits.find(query, {"_id": 0}).to_list(100)
+    permits = await db.permits.find(query, {"_id": 0}).sort("created_at", -1).to_list(100)
     return [deserialize_doc(p) for p in permits]
 
 @api_router.patch("/permits/{permit_id}")
@@ -1278,6 +1299,31 @@ async def update_permit(permit_id: str, status: Literal["pending", "in_progress"
     return {"message": "Permit updated"}
 
 
+@api_router.delete("/permits/{permit_id}")
+async def delete_permit(permit_id: str, request: Request):
+    user = await get_current_user(request)
+    result = await db.permits.delete_one({"id": permit_id, **owner_query(user)})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Permit not found")
+    return {"deleted": True}
+
+
+# Kitchen Layout endpoints
+@api_router.post("/kitchen-layouts", response_model=KitchenLayout)
+async def create_kitchen_layout(input: KitchenLayoutCreate, request: Request):
+    layout = KitchenLayout(**input.model_dump())
+    doc = serialize_doc(layout.model_dump())
+    doc.update(owner_query(await get_current_user(request)))
+    await db.kitchen_layouts.insert_one(doc)
+    return layout
+
+@api_router.get("/kitchen-layouts/latest", response_model=Optional[KitchenLayout])
+async def get_latest_kitchen_layout(request: Request):
+    user = await get_current_user(request)
+    layout = await db.kitchen_layouts.find_one(owner_query(user), {"_id": 0}, sort=[("created_at", -1)])
+    return deserialize_doc(layout) if layout else None
+
+
 # Scaled Batch endpoints
 @api_router.post("/scaled-batches", response_model=ScaledBatch)
 async def create_scaled_batch(input: ScaledBatchCreate, request: Request):
@@ -1291,7 +1337,7 @@ async def create_scaled_batch(input: ScaledBatchCreate, request: Request):
 async def get_scaled_batches(request: Request):
     user = await get_current_user(request)
     query = owner_query(user)
-    batches = await db.scaled_batches.find(query, {"_id": 0}).to_list(100)
+    batches = await db.scaled_batches.find(query, {"_id": 0}).sort("created_at", -1).to_list(100)
     return [deserialize_doc(b) for b in batches]
 
 @api_router.get("/scaled-batches/latest", response_model=Optional[ScaledBatch])
@@ -1350,7 +1396,7 @@ async def create_training_progress(input: TrainingProgressCreate, request: Reque
 async def get_training_progress(request: Request):
     user = await get_current_user(request)
     query = owner_query(user)
-    progress = await db.training_progress.find(query, {"_id": 0}).to_list(100)
+    progress = await db.training_progress.find(query, {"_id": 0}).sort("created_at", -1).to_list(100)
     return [deserialize_doc(p) for p in progress]
 
 

@@ -56,6 +56,11 @@ const plans = [
   },
 ];
 
+const formatDate = (value) => {
+  const date = new Date(value);
+  return value && !Number.isNaN(date.getTime()) ? date.toLocaleDateString(undefined, { dateStyle: "long" }) : "the end of your paid month";
+};
+
 const PricingPage = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -156,6 +161,12 @@ const PricingPage = () => {
     try {
       const response = await apiClient.startTrial(planId);
       
+      if (response.subscription?.status !== "trial" || response.subscription?.plan_id !== planId
+        || response.message.startsWith("Trial already")) {
+        setSubscription(response.subscription);
+        toast.info("Your free trial has already been used", { description: "Choose Subscribe to continue." });
+        return;
+      }
       const plan = plans.find(p => p.id === planId);
       toast.success(`${plan.name} Trial Started!`, { 
         description: "Your 24-hour free trial is now active. Enjoy full access!",
@@ -201,16 +212,23 @@ const PricingPage = () => {
   };
 
   const handleCancelSubscription = async () => {
-    if (!confirm("Are you sure you want to cancel your subscription?")) return;
+    if (!confirm("Stop your plan from renewing? You keep the time you have already paid for.")) return;
     
     try {
-      await apiClient.cancelSubscription();
-      toast.success("Subscription cancelled");
-      setSubscription({ ...subscription, status: "cancelled" });
+      const result = await apiClient.cancelSubscription();
+      setSubscription({ ...subscription, ...result });
+      toast.success(result.message, {
+        description: result.cancel_at_period_end
+          ? `You keep access until ${formatDate(result.current_period_end)}. Your card will not be charged again.`
+          : "Your card will not be charged again.",
+        duration: 8000,
+      });
     } catch (error) {
-      toast.error("Failed to cancel", { description: error.message });
+      toast.error("Not cancelled", { description: error.message, duration: 10000 });
     }
   };
+
+  const hasPaidPlan = ["active", "past_due"].includes(subscription?.status);
 
   return (
     <div className="min-h-screen bg-[#0a0d14] text-white">
@@ -314,19 +332,33 @@ const PricingPage = () => {
               </div>
 
               {/* CTA Buttons */}
-              {subscription?.status === "active" && subscription?.plan_id === plan.id ? (
+              {hasPaidPlan && subscription?.plan_id === plan.id ? (
                 <div className="space-y-2">
                   <div className="w-full py-4 rounded-xl bg-green-500/20 border border-green-500/50 text-green-400 font-bold text-lg flex items-center justify-center gap-2">
                     <CheckCircle className="w-5 h-5" />
                     Current Plan
                   </div>
-                  <button
-                    onClick={handleCancelSubscription}
-                    className="w-full py-2 text-slate-500 hover:text-red-400 text-sm transition-colors"
-                  >
-                    Cancel Subscription
-                  </button>
+                  {subscription.status === "past_due" && (
+                    <p role="status" className="text-sm text-red-400 text-center">Your last payment did not go through.</p>
+                  )}
+                  {subscription.cancel_at_period_end ? (
+                    <p role="status" className="text-sm text-slate-300 text-center" data-testid="plan-ending">
+                      Will not renew. You have access until {formatDate(subscription.current_period_end)}.
+                    </p>
+                  ) : (
+                    <button
+                      onClick={handleCancelSubscription}
+                      className="w-full py-2 text-slate-400 hover:text-red-400 text-sm transition-colors"
+                      data-testid="cancel-subscription-btn"
+                    >
+                      Cancel Subscription
+                    </button>
+                  )}
                 </div>
+              ) : hasPaidPlan ? (
+                <p className="text-sm text-slate-400 text-center py-4">
+                  You already have a plan. To switch, contact support so you are not charged twice.
+                </p>
               ) : subscription?.status === "trial" && subscription?.plan_id === plan.id ? (
                 <div className="space-y-2">
                   <div className="w-full py-4 rounded-xl bg-blue-500/20 border border-blue-500/50 text-blue-400 font-bold text-lg flex items-center justify-center gap-2">
@@ -448,7 +480,7 @@ const PricingPage = () => {
               },
               {
                 q: "Can I switch plans later?",
-                a: "Yes! You can upgrade or downgrade your plan at any time. Changes take effect on your next billing cycle."
+                a: "Yes. Contact support and we will switch it for you, so you are never charged for two plans."
               },
               {
                 q: "What happens after the first month?",
@@ -456,7 +488,7 @@ const PricingPage = () => {
               },
               {
                 q: "Is my data safe?",
-                a: "Absolutely. All your designs, recipes, and business plans are securely stored in the cloud and backed up regularly."
+                a: "Your designs, recipes, and plans are stored with your account, and only you can open them after signing in."
               },
             ].map((faq, i) => (
               <div key={i} className="bg-slate-800/30 rounded-xl p-5 border border-slate-700">
