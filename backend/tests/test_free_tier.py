@@ -123,7 +123,7 @@ def shop_open(monkeypatch):
 
 
 def test_nothing_is_on_sale_until_the_prices_are_approved(client, fake_stripe):
-    assert wallet(client)["items"] == []
+    assert client.get("/api/shop").json() == {"items": []}
     assert checkout(client).status_code == 403
     assert fake_stripe.calls == []
 

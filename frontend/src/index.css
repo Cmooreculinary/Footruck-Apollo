@@ -164,3 +164,11 @@ input[type="range"]::-webkit-slider-thumb {
         display: contents !important;
     }
 }
+
+/* The business plan prints as a plain white document. */
+@media print {
+  html, body, #root, .startup-budget, .startup-budget > div { background: #fff !important; }
+  .startup-budget h1, .startup-budget h1 + p { display: none; }
+  .startup-budget main { max-width: none; padding: 0; }
+  [data-sonner-toaster] { display: none; }
+}

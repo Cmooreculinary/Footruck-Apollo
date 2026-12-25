@@ -919,13 +919,16 @@ def wallet_view(wallet: Dict[str, Any]) -> Dict[str, Any]:
             for key, item in TRUCK_UPGRADES.items()
         ],
         "history": wallet["history"][::-1],
-        "shop_enabled": shop_enabled(),
-        # Prices stay hidden until they are approved.
-        "items": [
-            {"id": key, "name": item.name, "description": item.description, "price_cents": item.price_cents}
-            for key, item in SHOP_ITEMS.items()
-        ] if shop_enabled() else [],
     }
+
+
+@api_router.get("/shop")
+async def read_shop():
+    """What is on sale. Prices stay hidden until they are approved."""
+    return {"items": [
+        {"id": key, "name": item.name, "description": item.description, "price_cents": item.price_cents}
+        for key, item in SHOP_ITEMS.items()
+    ] if shop_enabled() else []}
 
 
 @api_router.get("/wallet")

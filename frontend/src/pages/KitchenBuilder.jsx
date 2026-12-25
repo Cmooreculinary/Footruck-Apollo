@@ -10,6 +10,9 @@ import { toast } from "sonner";
 import SEO from "@/components/SEO";
 import EquipmentPlanDiagram from "@/components/EquipmentPlanDiagram";
 import { useAuth } from "@/contexts/AuthContext";
+import TruckPicker from "@/components/TruckPicker";
+import { useWallet } from "@/hooks/useWallet";
+import { useTrucks } from "@/hooks/useTrucks";
 import { apiClient } from "@/lib/api";
 import {
   clampPlacement,
@@ -109,6 +112,10 @@ const truckInteriors = {
 // ============================================================================
 const KitchenBuilder = () => {
   const { user } = useAuth();
+  const { wallet } = useWallet();
+  const truckChoice = useTrucks();
+  const { truckId, ready: trucksReady } = truckChoice;
+  const [unsaved, setUnsaved] = useState(false);
   const [truckModel, setTruckModel] = useState("step_van_classic");
   const [placedEquipment, setPlacedEquipment] = useState([]);
   const [selectedItem, setSelectedItem] = useState(null);
@@ -127,6 +134,7 @@ const KitchenBuilder = () => {
   const placementCounterRef = useRef(0);
   const placedEquipmentRef = useRef([]);
   const suppressClickRef = useRef(false);
+  const loadedTruckRef = useRef(undefined);
   const interior = truckInteriors[truckModel];
   const GRID_SIZE = 6; // 6-inch grid
 
@@ -141,24 +149,33 @@ const KitchenBuilder = () => {
       : nextValue;
     placedEquipmentRef.current = next;
     setPlacedEquipment(next);
+    setUnsaved(true);
   };
 
   // Restore the last saved layout for signed-in owners
   useEffect(() => {
-    if (!user) return undefined;
+    if (!user || !trucksReady) return undefined;
     let current = true;
-    apiClient.getLatestKitchenLayout()
+    if (loadedTruckRef.current !== undefined && loadedTruckRef.current !== truckId) {
+      // Another truck was chosen: clear the floor before loading its own kitchen.
+      commitPlacedEquipment([]);
+      setSelectedItem(null);
+      setUnsaved(false);
+    }
+    loadedTruckRef.current = truckId;
+    apiClient.getLatestKitchenLayout(truckId)
       .then((layout) => {
         // Never replace equipment the owner has already started placing.
         if (!current || !layout || !truckInteriors[layout.truck_model] || placedEquipmentRef.current.length) return;
         setTruckModel(layout.truck_model);
         commitPlacedEquipment(layout.equipment.filter((item) => equipmentById[item.equipmentId]));
+        setUnsaved(false);
         toast.success("Layout loaded", { description: "Your saved kitchen has been restored." });
       })
       .catch((error) => { if (current) toast.error("Saved layout not loaded", { description: error.message }); });
     return () => { current = false; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
+  }, [user, truckId, trucksReady]);
 
   // Calculate total cost
   const totalCost = placedEquipment.reduce((sum, item) => {
@@ -359,7 +376,10 @@ const KitchenBuilder = () => {
   const handleSave = async () => {
     setIsSaving(true);
     try {
-      await apiClient.saveKitchenLayout({ truck_model: truckModel, equipment: placedEquipment });
+      await apiClient.saveKitchenLayout(
+        { truck_model: truckModel, equipment: placedEquipment, estimated_cost: totalCost }, truckId,
+      );
+      setUnsaved(false);
       toast.success("Layout saved!", { description: "Your kitchen configuration has been saved." });
     } catch (error) {
       toast.error("Failed to save", { description: error.message });
@@ -444,6 +464,9 @@ const KitchenBuilder = () => {
           </div>
         </div>
       </header>
+      {(wallet?.pro || truckChoice.trucks.length > 1) && (
+        <div className="border-b border-white/5 px-4 lg:px-6 py-2"><TruckPicker {...truckChoice} hasUnsavedWork={unsaved && placedEquipment.length > 0} /></div>
+      )}
 
       <div className="flex flex-col lg:flex-row max-w-[1800px] mx-auto">
         {/* Left Panel - Equipment Catalog */}
@@ -534,6 +557,7 @@ const KitchenBuilder = () => {
                 aria-label="Truck size"
                 value={truckModel}
                 onChange={(e) => {
+                  if (placedEquipment.length && !window.confirm("Changing the truck size clears the equipment on the floor plan. Continue?")) return;
                   setTruckModel(e.target.value);
                   commitPlacedEquipment([]);
                   setSelectedItem(null);

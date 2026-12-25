@@ -8,13 +8,24 @@ const currentDirectory = dirname(fileURLToPath(import.meta.url));
 const frontendRoot = join(currentDirectory, "..", "..");
 const readSource = (...parts) => readFileSync(join(frontendRoot, ...parts), "utf8");
 
-test("Paint Shop Level Up cards are BETA-only with no prices", () => {
+test("no screen sells or shows something that does not exist", () => {
   const paintShop = readSource("src", "pages", "PaintShop.jsx");
-  const section = paintShop.match(/\{\/\* Level Up Your Build \*\/\}([\s\S]*?)\{\/\* Sticky Save Bar \*\/\}/)?.[1];
+  const showroom = readSource("src", "pages", "TruckShowroom.jsx");
+  const pricing = readSource("src", "pages", "PricingPage.jsx");
 
-  assert.ok(section, "Level Up Your Build section must exist.");
-  assert.equal(section.includes("$"), false, "Level Up cards must not expose dollar pricing.");
-  assert.ok((section.match(/BETA/g) || []).length >= 3, "Every Level Up card must be marked BETA.");
+  assert.equal(/BETA|Share link copied/.test(paintShop), false);
+  assert.equal(/\$\d|Showroom Pass|locked/.test(showroom), false);
+  assert.equal(/\$[1-9]|price_cents:/.test(pricing), false, "Prices must come from the server.");
+  assert.equal(/free trial|startTrial|createCheckout/i.test(pricing), false);
+  assert.match(pricing, /cancelSubscription/);
+});
+
+test("the chef panel is labelled as simulated and never vouches for food safety", () => {
+  const panel = readSource("src", "pages", "ChefPanel.jsx");
+  assert.match(panel, /This panel is simulated/);
+  assert.match(panel, /No real chefs take part/);
+  assert.match(panel, /cannot tell you that food is safe/);
+  assert.match(panel, /sent to Anthropic/);
 });
 
 test("Paint Shop offers 20 vehicles, each with a real local photo", () => {

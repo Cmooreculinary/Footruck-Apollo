@@ -197,19 +197,13 @@ export default function VehiclePicker({ models = {}, selectedId, onSelect }) {
                   : "border-[#2a2a2a] hover:border-neutral-600",
               ].join(" ")}
             >
-              {model.popular && (
-                <span className="absolute top-2 left-2 z-10 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-[#EC5B13] text-[#0D0D0D] pointer-events-none">
-                  ⭐ Most Popular
-                </span>
-              )}
-
               <div className="relative">
                 {/* Photo / Coming Soon Tile */}
                 <VehicleImage
                   src={model.photo}
                   alt={model.name}
                 />
-                {/* Status badges sit bottom-right of the photo so they never collide with the Most Popular pill */}
+                {/* Status badges sit bottom-right of the photo */}
                 <div className="pointer-events-none absolute bottom-2 right-2 z-10 flex items-center gap-1.5">
                   {isLocked && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-[#EC5B13] px-2 py-0.5 font-sans text-[11px] font-semibold leading-4 text-[#0D0D0D]">

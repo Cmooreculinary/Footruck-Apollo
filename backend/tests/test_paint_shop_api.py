@@ -1,6 +1,7 @@
 """
 Paint Shop API Tests - Testing truck design endpoints with full state persistence
 Tests: POST /api/truck-designs, GET /api/truck-designs/latest
+The signed-in test account needs Pro, because these designs use every truck upgrade.
 Focus: All new fields (lettering_x, lettering_y, lettering_font, awning_color, lights_color, racing_stripe_color, etc.)
 """
 import pytest
