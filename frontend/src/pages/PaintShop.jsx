@@ -3,6 +3,7 @@ import { useNavigate, Link } from "react-router-dom";
 import { ChevronLeft, ChevronRight, Palette, Layers, Type, Upload, Settings, Camera, RotateCcw, Save, Download, Share2, ZoomIn, ZoomOut, Maximize2, X, Check } from "lucide-react";
 import { toast } from "sonner";
 import api from "../lib/api";
+import VehiclePicker from "@/components/VehiclePicker";
 import {
   APP_IMAGES,
   PAINT_CATALOG,
@@ -20,37 +21,44 @@ const TRUCK_MODELS = {
     id: "truck_01",
     name: "Classic Step Van",
     description: "Street food, BBQ, comfort food",
-    photo: "/trucks/truck_01.webp"
+    photo: "/trucks/truck_01.webp",
+    category: "Trucks & Vans",
+    popular: true
   },
   truck_02: {
     id: "truck_02", 
     name: "Modern Step Van",
     description: "Coffee, juice, health food, desserts",
-    photo: "/trucks/truck_02.webp"
+    photo: "/trucks/truck_02.webp",
+    category: "Trucks & Vans"
   },
   truck_03: {
     id: "truck_03",
     name: "Large Box Truck", 
     description: "High-volume, catering, events",
-    photo: "/trucks/truck_03.webp"
+    photo: "/trucks/truck_03.webp",
+    category: "Trucks & Vans"
   },
   truck_04: {
     id: "truck_04",
     name: "Compact Truck",
     description: "Urban tight spaces, lunch rush", 
-    photo: "/trucks/truck_04.webp"
+    photo: "/trucks/truck_04.webp",
+    category: "Trucks & Vans"
   },
   truck_05: {
     id: "truck_05",
     name: "Retro Trailer",
     description: "Premium, wine, artisan, brunch",
-    photo: "/trucks/truck_05.webp"
+    photo: "/trucks/truck_05.webp",
+    category: "Trailers"
   },
   truck_06: {
     id: "truck_06",
     name: "Open-Air Trailer",
     description: "Farmers markets, festivals",
-    photo: "/trucks/truck_06.webp"
+    photo: "/trucks/truck_06.webp",
+    category: "Trailers"
   },
   // Additional foodservice formats. These have a white base photo only —
   // no pre-rendered 30-color panel yet (see hasPaintCatalogPanel).
@@ -58,85 +66,99 @@ const TRUCK_MODELS = {
     id: "concession_trailer",
     name: "Concession Trailer",
     description: "Fairs, events, towable full kitchen",
-    photo: "/trucks/formats/concession_trailer.webp"
+    photo: "/trucks/formats/concession_trailer.webp",
+    category: "Trailers"
   },
   euro_street_trailer: {
     id: "euro_street_trailer",
     name: "Street-Food Trailer",
     description: "Markets, crepes, coffee, festivals",
-    photo: "/trucks/formats/euro_street_trailer.webp"
+    photo: "/trucks/formats/euro_street_trailer.webp",
+    category: "Trailers"
   },
   taqueria_trailer: {
     id: "taqueria_trailer",
     name: "Taqueria Trailer",
     description: "Tacos, grills, street corners",
-    photo: "/trucks/formats/taqueria_trailer.webp"
+    photo: "/trucks/formats/taqueria_trailer.webp",
+    category: "Trailers"
   },
   kei_kitchen_car: {
     id: "kei_kitchen_car",
     name: "Kei Kitchen Car",
     description: "Compact menus, narrow streets",
-    photo: "/trucks/formats/kei_kitchen_car.webp"
+    photo: "/trucks/formats/kei_kitchen_car.webp",
+    category: "Trucks & Vans"
   },
   three_wheel_micro_truck: {
     id: "three_wheel_micro_truck",
     name: "Three-Wheel Micro Truck",
     description: "Espresso, gelato, small events",
-    photo: "/trucks/formats/three_wheel_micro_truck.webp"
+    photo: "/trucks/formats/three_wheel_micro_truck.webp",
+    category: "Carts & Trikes"
   },
   food_trike: {
     id: "food_trike",
     name: "Food Trike",
     description: "Street food, markets, tight streets",
-    photo: "/trucks/formats/food_trike.webp"
+    photo: "/trucks/formats/food_trike.webp",
+    category: "Carts & Trikes"
   },
   food_cart: {
     id: "food_cart",
     name: "Mobile Food Cart",
     description: "Street food, snacks, sidewalks",
-    photo: "/trucks/formats/food_cart.webp"
+    photo: "/trucks/formats/food_cart.webp",
+    category: "Carts & Trikes"
   },
   solar_ecargo_cart: {
     id: "solar_ecargo_cart",
     name: "Solar E-Cargo Cart",
     description: "Coffee, snacks, pedestrian areas",
-    photo: "/trucks/formats/solar_ecargo_cart.webp"
+    photo: "/trucks/formats/solar_ecargo_cart.webp",
+    category: "Carts & Trikes"
   },
   open_kiosk: {
     id: "open_kiosk",
     name: "Open Kiosk",
     description: "Home-style meals, counter service",
-    photo: "/trucks/formats/open_kiosk.webp"
+    photo: "/trucks/formats/open_kiosk.webp",
+    category: "Kiosks & Pods"
   },
   prefab_kiosk_pod: {
     id: "prefab_kiosk_pod",
     name: "Prefab Kiosk Pod",
     description: "Fixed spots, food parks, walk-up",
-    photo: "/trucks/formats/prefab_kiosk_pod.webp"
+    photo: "/trucks/formats/prefab_kiosk_pod.webp",
+    category: "Kiosks & Pods"
   },
   event_pod: {
     id: "event_pod",
     name: "Event Pod",
     description: "Hot climates, premium events",
-    photo: "/trucks/formats/event_pod.webp"
+    photo: "/trucks/formats/event_pod.webp",
+    category: "Kiosks & Pods"
   },
   self_service_pod: {
     id: "self_service_pod",
     name: "Self-Service Pod",
     description: "Grab-and-go, campuses, offices",
-    photo: "/trucks/formats/self_service_pod.webp"
+    photo: "/trucks/formats/self_service_pod.webp",
+    category: "Kiosks & Pods"
   },
   container_20ft: {
     id: "container_20ft",
     name: "20ft Container Kitchen",
     description: "Food parks, semi-permanent sites",
-    photo: "/trucks/formats/container_20ft.webp"
+    photo: "/trucks/formats/container_20ft.webp",
+    category: "Containers"
   },
   container_40ft: {
     id: "container_40ft",
     name: "40ft Container Hub",
     description: "Multi-window, high-volume sites",
-    photo: "/trucks/formats/container_40ft.webp"
+    photo: "/trucks/formats/container_40ft.webp",
+    category: "Containers"
   }
 };
 
@@ -1249,40 +1271,7 @@ const PaintShop = () => {
             </div>
           )}
 
-          {/* Truck Model Selector — Gallery */}
-          <div className="mt-5">
-            <label className="block text-xs font-bold uppercase tracking-[0.1em] text-zinc-400 mb-3">Select Chassis</label>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {Object.values(TRUCK_MODELS).map((model, idx) => (
-                <button
-                  key={model.id}
-                  onClick={() => updateState({ truckModel: model.id })}
-                  className={`relative rounded-2xl border transition-all text-left overflow-hidden
-                    ${truckState.truckModel === model.id
-                      ? "border-[#EC5B13] bg-[#EC5B13]/10 shadow-[0_0_0_1px_#EC5B13]"
-                      : "border-[#2a2a2a] bg-[#1a1a1a] hover:border-white/20"}`}
-                  title={model.description}
-                >
-                  {idx === 0 && (
-                    <span className="absolute top-2 left-2 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-[#EC5B13] text-[#0D0D0D] z-10">
-                      ⭐ Most Popular
-                    </span>
-                  )}
-                  <div className="h-28 flex items-center justify-center bg-[#0D0D0D] px-2 pt-2">
-                    <img
-                      src={model.photo}
-                      alt={model.name}
-                      className="h-full w-full object-contain"
-                    />
-                  </div>
-                  <div className="p-2.5">
-                    <p className="text-xs font-bold text-white leading-tight">{model.name}</p>
-                    <p className="text-[10px] text-zinc-500 mt-0.5">Best for: {model.description}</p>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
+          <div className="mt-5"><VehiclePicker models={TRUCK_MODELS} selectedId={truckState.truckModel} onSelect={(id) => updateState({ truckModel: id })} /></div>
         </div>
         
         {/* Right: Control Panel */}
