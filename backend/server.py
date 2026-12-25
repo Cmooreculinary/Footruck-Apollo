@@ -1,16 +1,21 @@
 from fastapi import FastAPI, APIRouter, HTTPException, Request, Response
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
+from starlette.responses import JSONResponse
 from sqlite_motor import AsyncSQLiteClient
+import chef_panel
 from contextlib import asynccontextmanager
 import asyncio
+import hashlib
+import hmac
 import os
 import logging
 import re
+import secrets
 import time
 from pathlib import Path
-from pydantic import BaseModel, EmailStr, Field, ConfigDict, StringConstraints, field_validator
-from typing import Annotated, List, Literal, Optional, Dict, Any
+from pydantic import AfterValidator, BaseModel, EmailStr, Field, ConfigDict, StringConstraints
+from typing import Annotated, List, Literal, NamedTuple, Optional, Dict, Any
 import uuid
 from urllib.parse import urlsplit
 from datetime import datetime, timezone, timedelta
@@ -52,6 +57,7 @@ class User(BaseModel):
     email: str
     name: str
     picture: Optional[str] = None
+    has_recovery_code: bool = False
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
@@ -100,10 +106,11 @@ async def get_current_user(request: Request) -> Optional[User]:
         return None
 
     user_doc = await db.users.find_one({"user_id": user_id}, {"_id": 0})
-    if not user_doc:
+    # Signing out everywhere raises the stored version, which ends every older session.
+    if not user_doc or payload.get("ver", 0) != user_doc.get("session_version", 0):
         return None
 
-    return User(**user_doc)
+    return User(**user_doc, has_recovery_code=bool(user_doc.get("recovery_code_hash")))
 
 
 # ==================== STRIPE SUBSCRIPTION MODELS ====================
@@ -362,9 +369,41 @@ class PlacedEquipment(BaseModel):
 class KitchenLayoutCreate(BaseModel):
     truck_model: str = Field(min_length=1, max_length=80)
     equipment: List[PlacedEquipment] = Field(max_length=200)
+    estimated_cost: Optional[float] = Field(default=None, ge=0)
 
 
 class KitchenLayout(KitchenLayoutCreate):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class BudgetLine(BaseModel):
+    label: str = Field(max_length=120)
+    amount: float = Field(ge=0, le=100_000_000, allow_inf_nan=False)
+
+
+class PlanNotes(BaseModel):
+    """What only the owner can say. Printed in the business plan exactly as written."""
+    business_name: str = Field(default="", max_length=120)
+    concept: str = Field(default="", max_length=2000)
+    owner_background: str = Field(default="", max_length=2000)
+    locations: str = Field(default="", max_length=2000)
+    marketing: str = Field(default="", max_length=2000)
+
+
+class StartupBudgetCreate(BaseModel):
+    notes: PlanNotes = Field(default_factory=PlanNotes)
+    one_time: List[BudgetLine] = Field(max_length=60)
+    monthly: List[BudgetLine] = Field(max_length=60)
+    contingency_percent: float = Field(ge=0, le=100, allow_inf_nan=False)
+    reserve_months: float = Field(ge=0, le=24, allow_inf_nan=False)
+    own_cash: float = Field(ge=0, le=100_000_000, allow_inf_nan=False)
+    loan_amount: float = Field(ge=0, le=100_000_000, allow_inf_nan=False)
+    loan_rate_percent: float = Field(ge=0, le=100, allow_inf_nan=False)
+    loan_months: int = Field(ge=0, le=600)
+
+
+class StartupBudget(StartupBudgetCreate):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
@@ -546,29 +585,59 @@ def record_failed_login(email: str) -> None:
     _failed_logins.setdefault(email, []).append(time.monotonic())
 
 
+def check_new_password(value: str) -> str:
+    if len(value) < MIN_PASSWORD_LENGTH:
+        raise ValueError(f"Password must be at least {MIN_PASSWORD_LENGTH} characters")
+    if len(value.encode("utf-8")) > MAX_PASSWORD_BYTES:
+        raise ValueError("Password is too long")
+    return value
+
+
+NewPassword = Annotated[str, AfterValidator(check_new_password)]
+
+
 class RegisterRequest(BaseModel):
     email: EmailStr
-    password: str
+    password: NewPassword
     name: str = Field(max_length=120)
-
-    @field_validator("password")
-    @classmethod
-    def check_password(cls, value: str) -> str:
-        if len(value) < MIN_PASSWORD_LENGTH:
-            raise ValueError(f"Password must be at least {MIN_PASSWORD_LENGTH} characters")
-        if len(value.encode("utf-8")) > MAX_PASSWORD_BYTES:
-            raise ValueError("Password is too long")
-        return value
 
 class LoginRequest(BaseModel):
     email: str
     password: str
 
-def create_session_token(user_id: str) -> str:
+class PasswordConfirmation(BaseModel):
+    password: str
+
+class ChangePasswordRequest(BaseModel):
+    password: str
+    new_password: NewPassword
+
+class ResetPasswordRequest(BaseModel):
+    email: str
+    recovery_code: str = Field(max_length=100)
+    new_password: NewPassword
+
+
+# No 0, 1, I or O: people copy this code by hand.
+RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def new_recovery_code() -> str:
+    """100 random bits, shown to the owner once. Only its hash is stored."""
+    return "-".join("".join(secrets.choice(RECOVERY_ALPHABET) for _ in range(5)) for _ in range(4))
+
+
+def hash_recovery_code(code: str) -> str:
+    # A plain hash is enough because the code is random, unlike a password.
+    return hashlib.sha256(re.sub(r"[\s-]", "", code).upper().encode("utf-8")).hexdigest()
+
+
+def create_session_token(user_id: str, session_version: int = 0) -> str:
     from jose import jwt
     secret = jwt_secret()
     payload = {
         "user_id": user_id,
+        "ver": session_version,
         "exp": datetime.now(timezone.utc) + timedelta(days=7)
     }
     return jwt.encode(payload, secret, algorithm="HS256")
@@ -599,16 +668,18 @@ async def register(body: RegisterRequest, response: Response):
     if await find_user_by_email(email):
         raise HTTPException(status_code=400, detail="Email already registered")
     user_id = f"user_{uuid.uuid4().hex[:12]}"
+    recovery_code = new_recovery_code()
     await db.users.insert_one({
         "user_id": user_id,
         "email": email,
         "name": body.name,
         "password_hash": bcrypt.hash(body.password),
+        "recovery_code_hash": hash_recovery_code(recovery_code),
         "created_at": datetime.now(timezone.utc).isoformat()
     })
     session_token = create_session_token(user_id)
     set_session_cookie(response, session_token)
-    return {"user_id": user_id, "email": email, "name": body.name}
+    return {"user_id": user_id, "email": email, "name": body.name, "recovery_code": recovery_code}
 
 @api_router.post("/auth/login")
 async def login(body: LoginRequest, response: Response):
@@ -623,7 +694,7 @@ async def login(body: LoginRequest, response: Response):
         record_failed_login(email)
         raise HTTPException(status_code=401, detail="Invalid email or password")
     _failed_logins.pop(email, None)
-    session_token = create_session_token(user["user_id"])
+    session_token = create_session_token(user["user_id"], user.get("session_version", 0))
     set_session_cookie(response, session_token)
     return {"user_id": user["user_id"], "email": user["email"], "name": user.get("name")}
 
@@ -651,6 +722,512 @@ async def logout(response: Response):
         samesite="none" if secure else "lax",
     )
     return {"message": "Logged out successfully"}
+
+
+async def confirm_password(request: Request, password: str) -> Dict[str, Any]:
+    """The signed-in account, once its password is typed again. Required before risky changes."""
+    from passlib.hash import bcrypt
+    user = await get_current_user(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    email = normalize_email(user.email)
+    if len(recent_failed_logins(email)) >= MAX_FAILED_LOGINS:
+        raise HTTPException(status_code=429, detail="Too many wrong passwords. Wait 15 minutes and try again.")
+    account = await db.users.find_one({"user_id": user.user_id}, {"_id": 0})
+    if not account.get("password_hash") or not bcrypt.verify(password, account["password_hash"]):
+        record_failed_login(email)
+        raise HTTPException(status_code=403, detail="That password is not right")
+    return account
+
+
+async def end_other_sessions(account: Dict[str, Any], response: Response, **changes: Any) -> None:
+    """Sign out every device, then give this one a fresh session."""
+    version = account.get("session_version", 0) + 1
+    await db.users.update_one(
+        {"user_id": account["user_id"]}, {"$set": {**changes, "session_version": version}}
+    )
+    set_session_cookie(response, create_session_token(account["user_id"], version))
+
+
+@api_router.post("/auth/reset-password")
+async def reset_password(body: ResetPasswordRequest, response: Response):
+    """Set a new password with the recovery code. The code works once and is replaced."""
+    from passlib.hash import bcrypt
+    attempts_key = f"recovery:{normalize_email(body.email)}"
+    if len(recent_failed_logins(attempts_key)) >= MAX_FAILED_LOGINS:
+        raise HTTPException(status_code=429, detail="Too many tries. Wait 15 minutes and try again.")
+    account = await find_user_by_email(body.email)
+    stored = (account or {}).get("recovery_code_hash") or ""
+    if not hmac.compare_digest(stored, hash_recovery_code(body.recovery_code)):
+        record_failed_login(attempts_key)
+        raise HTTPException(status_code=401, detail="That email and recovery code do not match")
+    recovery_code = new_recovery_code()
+    await end_other_sessions(
+        account, response,
+        password_hash=bcrypt.hash(body.new_password),
+        recovery_code_hash=hash_recovery_code(recovery_code),
+    )
+    _failed_logins.pop(attempts_key, None)
+    _failed_logins.pop(normalize_email(body.email), None)
+    return {
+        "user_id": account["user_id"], "email": account["email"], "name": account.get("name"),
+        "recovery_code": recovery_code,
+    }
+
+
+@api_router.post("/auth/recovery-code")
+async def replace_recovery_code(body: PasswordConfirmation, request: Request):
+    account = await confirm_password(request, body.password)
+    recovery_code = new_recovery_code()
+    await db.users.update_one(
+        {"user_id": account["user_id"]}, {"$set": {"recovery_code_hash": hash_recovery_code(recovery_code)}}
+    )
+    return {"recovery_code": recovery_code}
+
+
+@api_router.post("/auth/change-password")
+async def change_password(body: ChangePasswordRequest, request: Request, response: Response):
+    from passlib.hash import bcrypt
+    account = await confirm_password(request, body.password)
+    await end_other_sessions(account, response, password_hash=bcrypt.hash(body.new_password))
+    return {"message": "Password changed. Your other devices are signed out."}
+
+
+@api_router.post("/auth/sign-out-everywhere")
+async def sign_out_everywhere(body: PasswordConfirmation, request: Request, response: Response):
+    await end_other_sessions(await confirm_password(request, body.password), response)
+    return {"message": "Your other devices are signed out."}
+
+
+# Everything an owner creates. Account export and deletion both use this list.
+OWNED_COLLECTIONS = (
+    "truck_designs", "recipes", "customer_profiles", "dishes", "assessments", "break_even_scenarios",
+    "permits", "kitchen_layouts", "scaled_batches", "payroll_plans", "startup_budgets",
+    "training_progress", "training_documents", "simulation_progress",
+    "subscriptions", "payment_transactions", "wallets", "purchases",
+    "panel_reviews", "trucks",
+)
+
+
+@api_router.get("/auth/export")
+async def export_account(request: Request):
+    """Everything stored about the signed-in owner, except password and recovery hashes."""
+    user = await get_current_user(request)
+    owner = owner_query(user)
+    records = {name: await db[name].find(owner, {"_id": 0}).to_list(None) for name in OWNED_COLLECTIONS}
+    return {"account": user.model_dump(), "exported_at": now_iso(), **records}
+
+
+@api_router.post("/auth/delete-account")
+async def delete_account(body: PasswordConfirmation, request: Request, response: Response):
+    """End Stripe billing first, then erase the owner's records, then the account itself."""
+    account = await confirm_password(request, body.password)
+    owner = {"user_id": account["user_id"]}
+    record = await db.subscriptions.find_one(owner) or {}
+    if record.get("stripe_subscription_id") or await db.payment_transactions.find_one(owner):
+        configure_stripe()
+        try:
+            for subscription in await live_stripe_subscriptions(account["user_id"], expire_open_checkouts=True):
+                await asyncio.to_thread(stripe.Subscription.cancel, subscription["id"])
+        except stripe.error.StripeError as e:
+            logging.error(f"Account deletion stopped, Stripe unavailable for user {account['user_id']}: {e}")
+            raise HTTPException(
+                status_code=502,
+                detail="We could not reach the payment service to stop your plan, so nothing was deleted. Please try again.",
+            )
+    await close_open_payment_pages(owner)
+    for name in OWNED_COLLECTIONS:
+        await db[name].delete_many(owner)
+    await db.users.delete_one(owner)
+    await logout(response)
+    return {"message": "Your account and saved work are deleted."}
+
+
+# ==================== SIMULATED CAPITAL ====================
+
+# Pretend money for planning. It has no cash value and is never paid out.
+STARTING_CAPITAL = 10_000
+
+# Every upgrade here works in the Paint Shop. "used" says whether a design includes it.
+TRUCK_UPGRADES = {
+    "lettering": {"name": "Truck lettering", "cost": 2_000, "used": lambda design: design.lettering_font},
+    "logo": {"name": "Logo placement", "cost": 2_000, "used": lambda design: design.logo_url},
+    "stripe": {"name": "Racing stripe", "cost": 1_500, "used": lambda design: "racing_stripe" in (design.accessories or [])},
+    "awning": {"name": "Awning", "cost": 2_500, "used": lambda design: design.awning},
+    "underglow": {"name": "LED underglow", "cost": 2_500, "used": lambda design: "led_underglow" in (design.accessories or [])},
+    "sign": {"name": "Roof sign", "cost": 3_500, "used": lambda design: "roof_signage" in (design.accessories or [])},
+    "wrap": {"name": "Pattern wrap", "cost": 6_000, "used": lambda design: design.wrap_id not in (None, "", "none")},
+}
+
+FREE_PANEL_REVIEWS = 1
+MAX_TRUCKS = 10
+
+
+class ShopItem(NamedTuple):
+    name: str
+    description: str
+    price_cents: int
+    reviews: int = 0
+    pro: bool = False
+
+
+# PROPOSED prices. Nothing can be bought until the owner approves them and sets SHOP_ENABLED=1.
+# Every item is a one-time payment. Simulated capital is never sold.
+SHOP_ITEMS = {
+    "reviews_5": ShopItem("5 chef panel reviews", "Five more reviews from the simulated chef panel.", 500, reviews=5),
+    "pro": ShopItem(
+        "Foodtruck Apollo Pro",
+        "Your own real budget, up to 10 trucks, every truck upgrade, and a business plan to take to a lender.",
+        3900, pro=True,
+    ),
+}
+
+
+def shop_enabled() -> bool:
+    return os.environ.get("SHOP_ENABLED") == "1"
+
+
+class UpgradePurchase(BaseModel):
+    upgrade_id: str = Field(max_length=40)
+
+
+class ShopCheckout(BaseModel):
+    item_id: str = Field(max_length=40)
+    origin_url: str
+
+
+async def get_wallet(user_id: str) -> Dict[str, Any]:
+    """Simulated capital, panel reviews and Pro for one owner. Opened with the free amounts on first use."""
+    await db.wallets.update_one({"user_id": user_id}, {"$setOnInsert": {
+        "balance": STARTING_CAPITAL,
+        "owned": {},
+        "reviews": FREE_PANEL_REVIEWS,
+        "pro": False,
+        "history": [{"at": now_iso(), "label": "Free starting capital", "amount": STARTING_CAPITAL}],
+    }}, upsert=True)
+    return await db.wallets.find_one({"user_id": user_id}, {"_id": 0})
+
+
+def wallet_view(wallet: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "balance": wallet["balance"],
+        "starting_capital": STARTING_CAPITAL,
+        "reviews": max(0, wallet["reviews"]),
+        "pro": wallet["pro"],
+        "upgrades": [
+            {"id": key, "name": item["name"], "cost": item["cost"], "owned": wallet["pro"] or key in wallet["owned"]}
+            for key, item in TRUCK_UPGRADES.items()
+        ],
+        "history": wallet["history"][::-1],
+        "shop_enabled": shop_enabled(),
+        # Prices stay hidden until they are approved.
+        "items": [
+            {"id": key, "name": item.name, "description": item.description, "price_cents": item.price_cents}
+            for key, item in SHOP_ITEMS.items()
+        ] if shop_enabled() else [],
+    }
+
+
+@api_router.get("/wallet")
+async def read_wallet(request: Request):
+    owner = owner_query(await get_current_user(request))
+    return wallet_view(await get_wallet(owner["user_id"]))
+
+
+@api_router.post("/wallet/upgrades")
+async def buy_upgrade(body: UpgradePurchase, request: Request):
+    owner = owner_query(await get_current_user(request))
+    upgrade = TRUCK_UPGRADES.get(body.upgrade_id)
+    if not upgrade:
+        raise HTTPException(status_code=404, detail="That upgrade does not exist")
+    wallet = await get_wallet(owner["user_id"])
+    if wallet["pro"] or body.upgrade_id in wallet["owned"]:
+        return wallet_view(wallet)
+    # The balance check and the spend are one step, so two quick taps cannot overspend.
+    result = await db.wallets.update_one(
+        {**owner, "balance": {"$gte": upgrade["cost"]}, f"owned.{body.upgrade_id}": {"$exists": False}},
+        {
+            "$inc": {"balance": -upgrade["cost"]},
+            "$set": {f"owned.{body.upgrade_id}": upgrade["cost"]},
+            "$push": {"history": {"at": now_iso(), "label": upgrade["name"], "amount": -upgrade["cost"]}},
+        },
+    )
+    wallet = await get_wallet(owner["user_id"])
+    if not result.modified_count and body.upgrade_id not in wallet["owned"]:
+        short = upgrade["cost"] - wallet["balance"]
+        raise HTTPException(status_code=409, detail=f"You need {short:,} more simulated capital for this upgrade")
+    return wallet_view(wallet)
+
+
+async def refuse_unowned_upgrades(user_id: str, design: "TruckDesignCreate") -> None:
+    used = [key for key, item in TRUCK_UPGRADES.items() if item["used"](design)]
+    if not used:
+        return
+    wallet = await get_wallet(user_id)
+    missing = [TRUCK_UPGRADES[key]["name"] for key in used if key not in wallet["owned"]]
+    if missing and not wallet["pro"]:
+        raise HTTPException(status_code=403, detail=f"Buy these upgrades before saving them: {', '.join(missing)}")
+
+
+async def require_pro(request: Request) -> Dict[str, Any]:
+    owner = owner_query(await get_current_user(request))
+    if not (await get_wallet(owner["user_id"]))["pro"]:
+        raise HTTPException(status_code=403, detail="This is part of Foodtruck Apollo Pro")
+    return owner
+
+
+@api_router.post("/shop/checkout")
+async def buy_item(body: ShopCheckout, request: Request):
+    """A one-time card payment. Never a subscription."""
+    if not shop_enabled():
+        raise HTTPException(status_code=403, detail="This is not on sale yet")
+    user = await get_current_user(request)
+    owner = owner_query(user)
+    item = SHOP_ITEMS.get(body.item_id)
+    if not item:
+        raise HTTPException(status_code=400, detail="Invalid item")
+    origin = allowed_origin(body.origin_url)
+    if not origin:
+        raise HTTPException(status_code=400, detail="Invalid origin URL")
+    configure_stripe()
+    if item.pro:
+        if (await get_wallet(user.user_id))["pro"]:
+            raise HTTPException(status_code=409, detail="You already have Pro")
+        # Two open payment pages could both be paid.
+        await close_open_payment_pages({**owner, "item_id": body.item_id})
+    metadata = {"kind": "shop", "user_id": user.user_id}
+    try:
+        session = await asyncio.to_thread(
+            stripe.checkout.Session.create,
+            mode="payment",
+            line_items=[{"quantity": 1, "price_data": {
+                "currency": "usd",
+                "unit_amount": item.price_cents,
+                "product_data": {"name": item.name, "description": item.description},
+            }}],
+            success_url=f"{origin}/pricing?purchase={{CHECKOUT_SESSION_ID}}",
+            cancel_url=f"{origin}/pricing",
+            customer_email=user.email,
+            metadata=metadata,
+            payment_intent_data={"metadata": metadata},
+        )
+    except stripe.error.StripeError as e:
+        logging.error(f"Shop checkout failed for user {user.user_id}: {e}")
+        raise HTTPException(status_code=502, detail="We could not reach the payment service. You were not charged.")
+    await db.purchases.insert_one({
+        **owner, "session_id": session.id, "item_id": body.item_id, "price_cents": item.price_cents,
+        "status": "pending", "created_at": now_iso(),
+    })
+    return {"url": session.url}
+
+
+async def close_open_payment_pages(query: Dict[str, str]) -> None:
+    pending = await db.purchases.find({**query, "status": "pending"}).to_list(None)
+    if not pending:
+        return
+    configure_stripe()
+    try:
+        for purchase in pending:
+            session = await asyncio.to_thread(stripe.checkout.Session.retrieve, purchase["session_id"])
+            if session.get("status") == "open":
+                await asyncio.to_thread(stripe.checkout.Session.expire, purchase["session_id"])
+    except stripe.error.StripeError as e:
+        logging.error(f"Could not close a payment page: {e}")
+        raise HTTPException(
+            status_code=502,
+            detail="We could not reach the payment service, so nothing was changed. Please try again.",
+        )
+
+
+async def change_wallet(purchase: Dict[str, Any], direction: int) -> None:
+    item = SHOP_ITEMS[purchase["item_id"]]
+    await get_wallet(purchase["user_id"])
+    changes: Dict[str, Any] = {"$inc": {"reviews": direction * item.reviews}}
+    if item.pro:
+        changes["$set"] = {"pro": direction > 0}
+    await db.wallets.update_one({"user_id": purchase["user_id"]}, changes)
+
+
+async def deliver_purchase(session: Any) -> None:
+    """Hand over what was bought exactly once, however often Stripe or the browser reports the payment."""
+    if session.get("payment_status") != "paid":
+        return
+    result = await db.purchases.update_one(
+        {"session_id": session["id"], "status": "pending"},
+        {"$set": {"status": "paid", "payment_intent": session.get("payment_intent"), "paid_at": now_iso()}},
+    )
+    purchase = await db.purchases.find_one({"session_id": session["id"]})
+    if not purchase:
+        logging.error(f"Payment without a purchase record: {session['id']}")
+    elif result.modified_count:
+        await change_wallet(purchase, 1)
+
+
+async def _handle_charge_refunded(data: dict):
+    """A full refund takes back what was bought."""
+    if not data.get("refunded") or not data.get("payment_intent"):
+        return
+    refunded = {"payment_intent": data["payment_intent"], "status": "paid"}
+    purchase = await db.purchases.find_one(refunded)
+    result = await db.purchases.update_one(refunded, {"$set": {"status": "refunded"}})
+    if purchase and result.modified_count:
+        await change_wallet(purchase, -1)
+
+
+@api_router.get("/shop/checkout/{session_id}")
+async def get_purchase(session_id: str, request: Request):
+    """Confirms the payment when the buyer returns, in case Stripe's own message is late."""
+    owner = owner_query(await get_current_user(request))
+    if not await db.purchases.find_one({"session_id": session_id, **owner}):
+        raise HTTPException(status_code=404, detail="Purchase not found")
+    configure_stripe()
+    try:
+        await deliver_purchase(await asyncio.to_thread(stripe.checkout.Session.retrieve, session_id))
+    except stripe.error.StripeError as e:
+        logging.error(f"Purchase status error: {e}")
+        raise HTTPException(status_code=502, detail="We could not confirm this payment yet. It will appear shortly.")
+    purchase = await db.purchases.find_one({"session_id": session_id, **owner})
+    return {"status": purchase["status"], "item": SHOP_ITEMS[purchase["item_id"]].name}
+
+
+# ==================== CHEF PANEL ====================
+
+# Each review costs real AI fees, so the whole app stops at this many a day.
+PANEL_DAILY_LIMIT = 100
+
+
+async def panel_facts(owner: Dict[str, str]) -> Dict[str, Any]:
+    """What the owner is offering, taken only from their own saved work."""
+    async def latest(collection: str) -> Optional[Dict[str, Any]]:
+        return await db[collection].find_one(owner, {"_id": 0}, sort=[("created_at", -1)])
+
+    recipes = await db.recipes.find(owner, {"_id": 0}).sort("created_at", -1).to_list(None)
+    return chef_panel.build_facts(
+        recipes=recipes,
+        dish=await latest("dishes"),
+        customers=await latest("customer_profiles"),
+        break_even=await latest("break_even_scenarios"),
+    )
+
+
+async def take_daily_panel_slot() -> bool:
+    today = datetime.now(timezone.utc).date().isoformat()
+    await db.panel_usage.update_one({"id": today}, {"$setOnInsert": {"count": 0}}, upsert=True)
+    result = await db.panel_usage.update_one(
+        {"id": today, "count": {"$lt": PANEL_DAILY_LIMIT}}, {"$inc": {"count": 1}}
+    )
+    return bool(result.modified_count)
+
+
+@api_router.get("/panel")
+async def read_panel(request: Request):
+    owner = owner_query(await get_current_user(request))
+    facts = await panel_facts(owner)
+    reviews = await db.panel_reviews.find(owner, {"_id": 0}).sort("created_at", -1).to_list(20)
+    return {
+        "available": chef_panel.is_configured(),
+        "ready": chef_panel.has_menu(facts),
+        "reviews_left": max(0, (await get_wallet(owner["user_id"]))["reviews"]),
+        "facts": facts,
+        "reviews": reviews,
+    }
+
+
+@api_router.post("/panel/reviews")
+async def request_panel_review(request: Request):
+    owner = owner_query(await get_current_user(request))
+    if not chef_panel.is_configured():
+        raise HTTPException(status_code=503, detail="The chef panel is not open yet")
+    facts = await panel_facts(owner)
+    if not chef_panel.has_menu(facts):
+        raise HTTPException(status_code=409, detail="Save a recipe or a signature dish first, so the panel has something to review")
+    await get_wallet(owner["user_id"])
+    spent = await db.wallets.update_one({**owner, "reviews": {"$gte": 1}}, {"$inc": {"reviews": -1}})
+    if not spent.modified_count:
+        raise HTTPException(status_code=402, detail="You have used all your panel reviews")
+    try:
+        if not await take_daily_panel_slot():
+            raise HTTPException(status_code=503, detail="The panel is full for today. Your review was not used. Try again tomorrow.")
+        result = await chef_panel.review(facts)
+    except Exception as e:
+        # Never charge for a review the owner did not get.
+        await db.wallets.update_one(owner, {"$inc": {"reviews": 1}})
+        if isinstance(e, HTTPException):
+            raise
+        logging.error(f"Panel review failed: {type(e).__name__}: {e}")
+        raise HTTPException(status_code=502, detail="The panel could not finish. Your review was not used. Please try again.")
+    review = {"id": str(uuid.uuid4()), "created_at": now_iso(), **result}
+    await db.panel_reviews.insert_one({**review, **owner})
+    return review
+
+
+# ==================== PRO: SEVERAL TRUCKS AND THE BUSINESS PLAN ====================
+
+class TruckCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+
+
+def truck_query(owner: Dict[str, str], truck_id: Optional[str]) -> Dict[str, Any]:
+    """The first truck carries no id, so work saved before several trucks existed still belongs to it."""
+    return {**owner, "truck_id": truck_id or {"$exists": False}}
+
+
+async def check_truck(owner: Dict[str, str], truck_id: Optional[str]) -> Dict[str, str]:
+    """Fields to store with a truck's work, once the truck is known to belong to this owner."""
+    if not truck_id:
+        return owner
+    if not await db.trucks.find_one({"id": truck_id, **owner}):
+        raise HTTPException(status_code=404, detail="Truck not found")
+    return {**owner, "truck_id": truck_id}
+
+
+@api_router.get("/trucks")
+async def list_trucks(request: Request):
+    owner = owner_query(await get_current_user(request))
+    trucks = await db.trucks.find(owner, {"_id": 0, "user_id": 0}).sort("created_at", 1).to_list(None)
+    return [{"id": None, "name": "My first truck"}, *trucks]
+
+
+@api_router.post("/trucks")
+async def create_truck(body: TruckCreate, request: Request):
+    owner = await require_pro(request)
+    if await db.trucks.count_documents(owner) + 1 >= MAX_TRUCKS:
+        raise HTTPException(status_code=409, detail=f"You can keep {MAX_TRUCKS} trucks. Delete one to add another.")
+    truck = {"id": str(uuid.uuid4()), "name": body.name.strip() or "New truck", "created_at": now_iso()}
+    await db.trucks.insert_one({**truck, **owner})
+    return truck
+
+
+@api_router.delete("/trucks/{truck_id}")
+async def delete_truck(truck_id: str, request: Request):
+    owner = await check_truck(owner_query(await get_current_user(request)), truck_id)
+    for name in ("truck_designs", "kitchen_layouts", "startup_budgets"):
+        await db[name].delete_many(owner)
+    await db.trucks.delete_one({"id": truck_id, "user_id": owner["user_id"]})
+    return {"deleted": True}
+
+
+@api_router.get("/business-plan")
+async def get_business_plan(request: Request, truck_id: Optional[str] = None):
+    """Everything the lender document needs, taken from the owner's saved work."""
+    owner = await require_pro(request)
+    await check_truck(owner, truck_id)
+
+    async def latest(collection: str, query: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        return await db[collection].find_one(query, {"_id": 0, "user_id": 0}, sort=[("created_at", -1)])
+
+    truck = truck_query(owner, truck_id)
+    return {
+        "design": await latest("truck_designs", truck),
+        "kitchen": await latest("kitchen_layouts", truck),
+        "budget": await latest("startup_budgets", truck),
+        "break_even": await latest("break_even_scenarios", owner),
+        "customers": await latest("customer_profiles", owner),
+        "dish": await latest("dishes", owner),
+        "payroll": await latest("payroll_plans", owner),
+        "recipes": await db.recipes.find(owner, {"_id": 0, "user_id": 0}).sort("created_at", -1).to_list(None),
+        "permits": await db.permits.find(owner, {"_id": 0, "user_id": 0}).to_list(None),
+    }
 
 
 # ==================== SUBSCRIPTION ENDPOINTS ====================
@@ -854,6 +1431,10 @@ def invoice_subscription_id(invoice: Any) -> Optional[str]:
 
 
 async def activate_subscription(user_id: str, plan_id: str, subscription_id: Optional[str]) -> None:
+    if not await db.users.find_one({"user_id": user_id}):
+        # A late Stripe event must not bring back records of a deleted account.
+        logging.error(f"Payment event for unknown user {user_id}, subscription {subscription_id}")
+        return
     current = await db.subscriptions.find_one({"user_id": user_id}, {"_id": 0})
     if subscription_id and current and current.get("stripe_subscription_id") == subscription_id:
         # Stripe repeats events. A repeat must not undo a later cancellation.
@@ -961,6 +1542,9 @@ async def _handle_checkout_completed(data: dict):
     session_id = data.get("id")
     subscription_id = data.get("subscription")
     metadata = data.get("metadata") or {}
+    if metadata.get("kind") == "shop":
+        await deliver_purchase(data)
+        return
 
     await db.payment_transactions.update_one(
         {"session_id": session_id},
@@ -1016,6 +1600,8 @@ _WEBHOOK_HANDLERS = {
     "customer.subscription.updated": _handle_subscription_updated,
     "customer.subscription.deleted": _handle_subscription_cancelled,
     "customer.subscription.canceled": _handle_subscription_cancelled,
+    "checkout.session.async_payment_succeeded": _handle_checkout_completed,
+    "charge.refunded": _handle_charge_refunded,
 }
 
 
@@ -1127,13 +1713,14 @@ async def cancel_subscription(request: Request):
 
 # Truck Design endpoints
 @api_router.post("/truck-designs", response_model=TruckDesign)
-async def create_truck_design(input: TruckDesignCreate, request: Request):
+async def create_truck_design(input: TruckDesignCreate, request: Request, truck_id: Optional[str] = None):
     design_obj = TruckDesign(**input.model_dump())
     doc = serialize_doc(design_obj.model_dump())
     
-    # One design per account: update it, or create it on the first save.
-    owner = owner_query(await get_current_user(request))
-    await db.truck_designs.update_one(owner, {"$set": {**doc, **owner}}, upsert=True)
+    # One design per truck: update it, or create it on the first save.
+    owner = await check_truck(owner_query(await get_current_user(request)), truck_id)
+    await refuse_unowned_upgrades(owner["user_id"], input)
+    await db.truck_designs.update_one(truck_query(owner, truck_id), {"$set": {**doc, **owner}}, upsert=True)
     
     return design_obj
 
@@ -1146,9 +1733,9 @@ async def get_truck_designs(request: Request):
     return [deserialize_doc(d) for d in designs]
 
 @api_router.get("/truck-designs/latest", response_model=Optional[TruckDesign])
-async def get_latest_truck_design(request: Request):
+async def get_latest_truck_design(request: Request, truck_id: Optional[str] = None):
     user = await get_current_user(request)
-    query = owner_query(user)
+    query = truck_query(owner_query(user), truck_id)
     design = await db.truck_designs.find_one(query, {"_id": 0}, sort=[("created_at", -1)])
     return deserialize_doc(design) if design else None
 
@@ -1310,18 +1897,35 @@ async def delete_permit(permit_id: str, request: Request):
 
 # Kitchen Layout endpoints
 @api_router.post("/kitchen-layouts", response_model=KitchenLayout)
-async def create_kitchen_layout(input: KitchenLayoutCreate, request: Request):
+async def create_kitchen_layout(input: KitchenLayoutCreate, request: Request, truck_id: Optional[str] = None):
     layout = KitchenLayout(**input.model_dump())
     doc = serialize_doc(layout.model_dump())
-    doc.update(owner_query(await get_current_user(request)))
+    doc.update(await check_truck(owner_query(await get_current_user(request)), truck_id))
     await db.kitchen_layouts.insert_one(doc)
     return layout
 
 @api_router.get("/kitchen-layouts/latest", response_model=Optional[KitchenLayout])
-async def get_latest_kitchen_layout(request: Request):
+async def get_latest_kitchen_layout(request: Request, truck_id: Optional[str] = None):
     user = await get_current_user(request)
-    layout = await db.kitchen_layouts.find_one(owner_query(user), {"_id": 0}, sort=[("created_at", -1)])
+    layout = await db.kitchen_layouts.find_one(truck_query(owner_query(user), truck_id), {"_id": 0}, sort=[("created_at", -1)])
     return deserialize_doc(layout) if layout else None
+
+
+# Startup budget endpoints
+@api_router.post("/startup-budgets", response_model=StartupBudget)
+async def create_startup_budget(input: StartupBudgetCreate, request: Request, truck_id: Optional[str] = None):
+    owner = await check_truck(await require_pro(request), truck_id)
+    budget = StartupBudget(**input.model_dump())
+    doc = serialize_doc(budget.model_dump())
+    doc.update(owner)
+    await db.startup_budgets.insert_one(doc)
+    return budget
+
+@api_router.get("/startup-budgets/latest", response_model=Optional[StartupBudget])
+async def get_latest_startup_budget(request: Request, truck_id: Optional[str] = None):
+    owner = await require_pro(request)
+    budget = await db.startup_budgets.find_one(truck_query(owner, truck_id), {"_id": 0}, sort=[("created_at", -1)])
+    return deserialize_doc(budget) if budget else None
 
 
 # Scaled Batch endpoints
@@ -1418,14 +2022,25 @@ async def get_simulation_progress(request: Request):
 
 
 # Training Document endpoints
+# Every account shares one small server disk.
+MAX_TRAINING_DOCUMENTS = 25
+MAX_TRAINING_STORAGE = 14_000_000  # characters of base64, about 10 MB of files
+
+
 @api_router.post("/training-documents", response_model=TrainingDocument)
 async def create_training_document(input: TrainingDocumentCreate, request: Request):
+    owner = owner_query(await get_current_user(request))
     # Limit per-document payload to ~2.5MB of base64 to prevent abuse
     if len(input.data_url) > 3_500_000:
         raise HTTPException(status_code=413, detail="File too large. Max 2MB.")
+    stored = await db.training_documents.find(owner).to_list(None)
+    if len(stored) >= MAX_TRAINING_DOCUMENTS or (
+        sum(len(doc["data_url"]) for doc in stored) + len(input.data_url) > MAX_TRAINING_STORAGE
+    ):
+        raise HTTPException(status_code=413, detail="Your document space is full. Delete a file, then upload this one.")
     doc_obj = TrainingDocument(**input.model_dump())
     doc = serialize_doc(doc_obj.model_dump())
-    doc.update(owner_query(await get_current_user(request)))
+    doc.update(owner)
     await db.training_documents.insert_one(doc)
     return doc_obj
 
@@ -1485,6 +2100,28 @@ def allowed_origin(candidate: Any) -> Optional[str]:
 
 
 cors_origins = parse_cors_origins()
+
+# Uploads carry files. Nothing else the app saves comes near the smaller limit.
+MAX_BODY_BYTES = 512_000
+MAX_UPLOAD_BYTES = 4_000_000
+UPLOAD_PATHS = {"/api/training-documents", "/api/truck-designs"}
+
+
+@app.middleware("http")
+async def guard_changes(request: Request, call_next):
+    """Refuse oversized requests, and changes sent from other websites with an owner's cookie."""
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+        origin = request.headers.get("origin")
+        if origin is not None and not allowed_origin(origin):
+            return JSONResponse({"detail": "This website is not allowed to make changes"}, status_code=403)
+        length = request.headers.get("content-length")
+        if length is None and "transfer-encoding" in request.headers:
+            return JSONResponse({"detail": "Content-Length required"}, status_code=411)
+        limit = MAX_UPLOAD_BYTES if request.url.path in UPLOAD_PATHS else MAX_BODY_BYTES
+        if length is not None and int(length) > limit:
+            return JSONResponse({"detail": "That is too large to save"}, status_code=413)
+    return await call_next(request)
+
 
 app.add_middleware(
     CORSMiddleware,

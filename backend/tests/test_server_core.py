@@ -76,7 +76,7 @@ class FakeCollection:
                 return SimpleNamespace(modified_count=1 if doc != before else 0)
 
         if upsert:
-            doc = deepcopy(query)
+            doc = {key: deepcopy(value) for key, value in query.items() if not isinstance(value, dict)}
             self._apply_update(doc, update)
             doc.setdefault("_id", f"fake_{len(self.docs) + 1}")
             self.docs.append(doc)
@@ -93,7 +93,10 @@ class FakeCollection:
 
     @staticmethod
     def _matches(doc, query):
-        return all(doc.get(key) == value for key, value in query.items())
+        return all(
+            (key in doc) == value["$exists"] if isinstance(value, dict) else doc.get(key) == value
+            for key, value in query.items()
+        )
 
     @staticmethod
     def _project(doc, projection):
@@ -467,6 +470,7 @@ def test_stripe_checkout_webhook_activates_subscription(client, fake_db, monkeyp
         "construct_event",
         lambda body, signature, secret: json.loads(body),
     )
+    fake_db.users.docs.append({"user_id": "paid_user"})
     fake_db.payment_transactions.docs.append(
         {
             "session_id": "cs_test_123",
