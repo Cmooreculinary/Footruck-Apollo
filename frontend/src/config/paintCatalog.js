@@ -61,5 +61,11 @@ export const getPaintIdByHex = (hex) => {
   return PAINT_CATALOG.find((paint) => paint.hex === normalized)?.id || 2;
 };
 
+// Only the six original chassis have pre-rendered color panels. Callers must
+// check this before showing a panel so a different vehicle is never displayed
+// in place of the one the user selected.
+export const hasPaintCatalogPanel = (truckModel) =>
+  Object.prototype.hasOwnProperty.call(PAINT_CATALOG_PANELS, truckModel);
+
 export const getPaintCatalogPanel = (truckModel) =>
   PAINT_CATALOG_PANELS[truckModel] || PAINT_CATALOG_PANELS.truck_01;
