@@ -145,7 +145,7 @@ export default function VehiclePicker({ models = {}, selectedId, onSelect }) {
               type="button"
               role="tab"
               aria-selected={isActive}
-              aria-controls={`chassis-panel-${index}`}
+              aria-controls={isActive ? `chassis-panel-${index}` : undefined}
               tabIndex={isActive ? 0 : -1}
               onClick={() => setActiveCategory(category)}
               onKeyDown={(e) => handleTabKeyDown(e, index)}
@@ -203,29 +203,30 @@ export default function VehiclePicker({ models = {}, selectedId, onSelect }) {
                 </span>
               )}
 
-              {/* Status Badges */}
-              <div className="pointer-events-none absolute top-2 right-2 z-10 flex items-center gap-1.5">
-                {isLocked && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#EC5B13] px-2 py-0.5 font-sans text-[11px] font-semibold leading-4 text-[#0D0D0D]">
-                    <Lock className="h-3 w-3" aria-hidden="true" />
-                    Add-On
-                  </span>
-                )}
-                {isSelected && (
-                  <span
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#EC5B13] text-[#0D0D0D]"
-                    aria-label="Selected"
-                  >
-                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                  </span>
-                )}
+              <div className="relative">
+                {/* Photo / Coming Soon Tile */}
+                <VehicleImage
+                  src={model.photo}
+                  alt={model.name}
+                />
+                {/* Status badges sit bottom-right of the photo so they never collide with the Most Popular pill */}
+                <div className="pointer-events-none absolute bottom-2 right-2 z-10 flex items-center gap-1.5">
+                  {isLocked && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#EC5B13] px-2 py-0.5 font-sans text-[11px] font-semibold leading-4 text-[#0D0D0D]">
+                      <Lock className="h-3 w-3" aria-hidden="true" />
+                      Add-On
+                    </span>
+                  )}
+                  {isSelected && (
+                    <span
+                      className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#EC5B13] text-[#0D0D0D]"
+                      aria-label="Selected"
+                    >
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    </span>
+                  )}
+                </div>
               </div>
-
-              {/* Photo / Coming Soon Tile */}
-              <VehicleImage
-                src={model.photo}
-                alt={model.name}
-              />
 
               {/* Text Body */}
               <div className="flex flex-1 flex-col gap-0.5 border-t border-[#2a2a2a] p-3">
