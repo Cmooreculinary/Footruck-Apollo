@@ -111,7 +111,7 @@ class TestUserSpecificDataPersistence:
     """Tests for saving data with user_id association"""
     
     def test_save_truck_design_unauthenticated(self):
-        """Save design without auth - should not have user_id"""
+        """A design saved without an account could never be loaded again, so it is refused."""
         payload = {
             "primary_color": "#FF0000",
             "accent_color": "#000000",
@@ -119,13 +119,7 @@ class TestUserSpecificDataPersistence:
             "business_name": "TEST_Anon Design"
         }
         response = requests.post(f"{BASE_URL}/api/truck-designs", json=payload)
-        assert response.status_code == 200, f"Expected 200, got {response.status_code}"
-        
-        data = response.json()
-        assert "id" in data
-        assert data["business_name"] == "TEST_Anon Design"
-        # Unauthenticated request won't have user_id in response
-        print(f"✓ Unauthenticated truck design saved with ID: {data['id']}")
+        assert response.status_code == 401, f"Expected 401, got {response.status_code}"
     
     def test_save_truck_design_authenticated(self):
         """Save design with auth - should have user_id associated"""

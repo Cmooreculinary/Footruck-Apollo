@@ -63,12 +63,12 @@ class TestPaintShopAPI:
         assert data["status"] == "healthy"
         print("✓ API health check passed")
     
-    def test_create_truck_design_with_all_fields(self):
+    def test_create_truck_design_with_all_fields(self, signed_in_headers):
         """Test POST /api/truck-designs with full payload including all new fields"""
         response = requests.post(
             f"{BASE_URL}/api/truck-designs",
             json=self.test_design,
-            headers={"Content-Type": "application/json"}
+            headers=signed_in_headers
         )
         
         assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
@@ -148,7 +148,7 @@ class TestPaintShopAPI:
         assert isinstance(designs, list)
         assert any(design["id"] == saved_id for design in designs)
 
-    def test_create_design_with_minimal_fields(self):
+    def test_create_design_with_minimal_fields(self, signed_in_headers):
         """Test POST /api/truck-designs with only required fields"""
         minimal_design = {
             "primary_color": "#FFFFFF",
@@ -160,7 +160,7 @@ class TestPaintShopAPI:
         response = requests.post(
             f"{BASE_URL}/api/truck-designs",
             json=minimal_design,
-            headers={"Content-Type": "application/json"}
+            headers=signed_in_headers
         )
         
         assert response.status_code == 200
@@ -169,7 +169,7 @@ class TestPaintShopAPI:
         assert data["business_name"] == minimal_design["business_name"]
         print("✓ Create design with minimal fields passed")
     
-    def test_create_design_with_lettering_position(self):
+    def test_create_design_with_lettering_position(self, signed_in_headers):
         """Test that lettering_x and lettering_y are properly persisted"""
         design_with_position = {
             "primary_color": "#FF0000",
@@ -186,7 +186,7 @@ class TestPaintShopAPI:
         response = requests.post(
             f"{BASE_URL}/api/truck-designs",
             json=design_with_position,
-            headers={"Content-Type": "application/json"}
+            headers=signed_in_headers
         )
         
         assert response.status_code == 200
@@ -197,7 +197,7 @@ class TestPaintShopAPI:
         assert data["lettering_color"] == "#FFD700"
         print("✓ Create design with lettering position passed")
     
-    def test_create_design_with_racing_stripe(self):
+    def test_create_design_with_racing_stripe(self, signed_in_headers):
         """Test racing stripe fields are properly persisted"""
         design_with_stripe = {
             "primary_color": "#000000",
@@ -212,7 +212,7 @@ class TestPaintShopAPI:
         response = requests.post(
             f"{BASE_URL}/api/truck-designs",
             json=design_with_stripe,
-            headers={"Content-Type": "application/json"}
+            headers=signed_in_headers
         )
         
         assert response.status_code == 200
@@ -222,7 +222,7 @@ class TestPaintShopAPI:
         assert "racing_stripe" in data["accessories"]
         print("✓ Create design with racing stripe passed")
     
-    def test_create_design_with_all_accessories(self):
+    def test_create_design_with_all_accessories(self, signed_in_headers):
         """Test all accessory fields are properly persisted"""
         design_with_accessories = {
             "primary_color": "#EC5B13",
@@ -239,7 +239,7 @@ class TestPaintShopAPI:
         response = requests.post(
             f"{BASE_URL}/api/truck-designs",
             json=design_with_accessories,
-            headers={"Content-Type": "application/json"}
+            headers=signed_in_headers
         )
         
         assert response.status_code == 200

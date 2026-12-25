@@ -15,6 +15,10 @@ from typing import Any
 
 _MISSING = object()
 
+# Fields that identify one customer's records. Looking these up through an index keeps
+# one request from loading every customer's documents into memory.
+INDEXED_FIELDS = ("user_id", "email", "stripe_subscription_id", "session_id", "id")
+
 
 @dataclass
 class InsertOneResult:
@@ -303,6 +307,13 @@ class AsyncSQLiteClient:
                 ON documents (database_name, collection_name)
                 """
             )
+            for field in INDEXED_FIELDS:
+                self._connection.execute(
+                    f"""
+                    CREATE INDEX IF NOT EXISTS idx_documents_{field}
+                    ON documents (database_name, collection_name, json_extract(document_json, '$.{field}'))
+                    """
+                )
             self._connection.commit()
 
     async def _run(self, func):
@@ -345,46 +356,53 @@ class AsyncSQLiteCollection:
         self.database_name = database_name
         self.collection_name = collection_name
 
-    async def _load_documents(self) -> list[dict[str, Any]]:
-        def load():
-            rows = self.client._connection.execute(
-                """
-                SELECT document_json FROM documents
-                WHERE database_name = ? AND collection_name = ?
-                """,
-                (self.database_name, self.collection_name),
-            ).fetchall()
-            return [json.loads(row["document_json"]) for row in rows]
+    def _read(self, query: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        """Read candidate documents. Call only while holding the client lock."""
+        where = "database_name = ? AND collection_name = ?"
+        params = [self.database_name, self.collection_name]
+        for field in INDEXED_FIELDS:
+            value = (query or {}).get(field)
+            if isinstance(value, str):
+                where += f" AND json_extract(document_json, '$.{field}') = ?"
+                params.append(value)
+        rows = self.client._connection.execute(
+            f"SELECT document_json FROM documents WHERE {where}", params
+        ).fetchall()
+        return [json.loads(row["document_json"]) for row in rows]
 
-        return await self.client._run(load)
-
-    async def _save_document(self, document: dict[str, Any]) -> str:
+    def _write(self, document: dict[str, Any]) -> dict[str, Any]:
+        """Store one document without committing. Call only while holding the client lock."""
         stored = _clone_document(document)
         document_key = str(stored.get("_id") or stored.get("id") or uuid.uuid4())
         stored.setdefault("_id", document_key)
-        payload = json.dumps(stored, sort_keys=True, separators=(",", ":"))
+        self.client._connection.execute(
+            """
+            INSERT OR REPLACE INTO documents
+            (database_name, collection_name, document_key, document_json, updated_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                self.database_name,
+                self.collection_name,
+                document_key,
+                json.dumps(stored, sort_keys=True, separators=(",", ":")),
+                datetime.utcnow().isoformat(),
+            ),
+        )
+        return stored
 
+    async def _load_documents(self, query: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        return await self.client._run(lambda: self._read(query))
+
+    async def _save_document(self, document: dict[str, Any]) -> str:
         def save():
-            self.client._connection.execute(
-                """
-                INSERT OR REPLACE INTO documents
-                (database_name, collection_name, document_key, document_json, updated_at)
-                VALUES (?, ?, ?, ?, ?)
-                """,
-                (
-                    self.database_name,
-                    self.collection_name,
-                    document_key,
-                    payload,
-                    datetime.utcnow().isoformat(),
-                ),
-            )
-            self.client._connection.commit()
+            with self.client._connection:
+                return self._write(document)
 
-        await self.client._run(save)
+        stored = await self.client._run(save)
         document.clear()
         document.update(stored)
-        return document_key
+        return str(stored["_id"])
 
     async def insert_one(self, document: dict[str, Any]) -> InsertOneResult:
         document_key = await self._save_document(document)
@@ -419,23 +437,26 @@ class AsyncSQLiteCollection:
         return await self._update(query, update, upsert=upsert, multi=True)
 
     async def _update(self, query: dict[str, Any], update: dict[str, Any], upsert: bool, multi: bool) -> UpdateResult:
-        documents = await self._load_documents()
-        matched = [document for document in documents if _matches(document, query)]
-        if not matched and upsert:
-            document = _document_from_query(query)
-            document.setdefault("_id", str(uuid.uuid4()))
-            updated = _apply_update(document, update)
-            document_key = await self._save_document(updated)
-            return UpdateResult(matched_count=0, modified_count=0, upserted_id=document_key)
+        # Read, change and write under one lock, so simultaneous updates cannot erase each other.
+        def update_documents():
+            with self.client._connection:
+                matched = [document for document in self._read(query) if _matches(document, query)]
+                if not matched and upsert:
+                    document = _document_from_query(query)
+                    document.setdefault("_id", str(uuid.uuid4()))
+                    stored = self._write(_apply_update(document, update))
+                    return UpdateResult(upserted_id=str(stored["_id"]))
 
-        targeted = matched if multi else matched[:1]
-        modified_count = 0
-        for document in targeted:
-            updated = _apply_update(document, update)
-            if updated != document:
-                modified_count += 1
-            await self._save_document(updated)
-        return UpdateResult(matched_count=len(targeted), modified_count=modified_count)
+                targeted = matched if multi else matched[:1]
+                modified_count = 0
+                for document in targeted:
+                    updated = _apply_update(document, update)
+                    if updated != document:
+                        modified_count += 1
+                    self._write(updated)
+                return UpdateResult(matched_count=len(targeted), modified_count=modified_count)
+
+        return await self.client._run(update_documents)
 
     async def delete_one(self, query: dict[str, Any]) -> DeleteResult:
         return await self._delete(query, multi=False)
@@ -444,7 +465,7 @@ class AsyncSQLiteCollection:
         return await self._delete(query, multi=True)
 
     async def _delete(self, query: dict[str, Any], multi: bool) -> DeleteResult:
-        documents = await self._load_documents()
+        documents = await self._load_documents(query)
         keys = [
             str(document.get("_id") or document.get("id"))
             for document in documents
@@ -514,7 +535,7 @@ class AsyncSQLiteCursor:
     async def _load(self) -> list[dict[str, Any]]:
         documents = [
             document
-            for document in await self.collection._load_documents()
+            for document in await self.collection._load_documents(self.query)
             if _matches(document, self.query)
         ]
         for field, direction in reversed(self._sorts):

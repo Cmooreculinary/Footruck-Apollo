@@ -3,10 +3,13 @@ from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from sqlite_motor import AsyncSQLiteClient
 from contextlib import asynccontextmanager
+import asyncio
 import os
 import logging
+import re
+import time
 from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict, StringConstraints
+from pydantic import BaseModel, EmailStr, Field, ConfigDict, StringConstraints, field_validator
 from typing import Annotated, List, Literal, Optional, Dict, Any
 import uuid
 from urllib.parse import urlsplit
@@ -70,7 +73,7 @@ def jwt_secret() -> str:
 def owner_query(user: Optional["User"]) -> Dict[str, Any]:
     """Scope a query to the signed-in user. Anonymous callers never see stored records."""
     if not user:
-        raise HTTPException(status_code=401, detail="Sign in to load or change saved data")
+        raise HTTPException(status_code=401, detail="Sign in to save or load your work")
     return {"user_id": user.user_id}
 
 
@@ -156,16 +159,6 @@ class UserSubscription(BaseModel):
 
 
 # ==================== OTHER MODELS ====================
-
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-
-class StatusCheckCreate(BaseModel):
-    client_name: str
-
 
 class TruckDesign(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -491,10 +484,60 @@ async def root():
 
 # ==================== AUTH ROUTES ====================
 
+MIN_PASSWORD_LENGTH = 8
+MAX_PASSWORD_BYTES = 72  # bcrypt ignores everything after byte 72
+
+FAILED_LOGIN_WINDOW_SECONDS = 15 * 60
+MAX_FAILED_LOGINS = 10
+_failed_logins: Dict[str, List[float]] = {}
+
+
+def normalize_email(email: str) -> str:
+    return email.strip().lower()
+
+
+async def find_user_by_email(email: str) -> Optional[Dict[str, Any]]:
+    """Exact match first. Accounts made before emails were normalized may be stored with capitals."""
+    return (
+        await db.users.find_one({"email": email}, {"_id": 0})
+        or await db.users.find_one({"email": normalize_email(email)}, {"_id": 0})
+        or await db.users.find_one(
+            {"email": {"$regex": f"^{re.escape(normalize_email(email))}$", "$options": "i"}}, {"_id": 0}
+        )
+    )
+
+
+def recent_failed_logins(email: str) -> List[float]:
+    cutoff = time.monotonic() - FAILED_LOGIN_WINDOW_SECONDS
+    recent = [at for at in _failed_logins.get(email, []) if at > cutoff]
+    if recent:
+        _failed_logins[email] = recent
+    else:
+        _failed_logins.pop(email, None)
+    return recent
+
+
+def record_failed_login(email: str) -> None:
+    # The API runs on one machine, so an in-process counter is enough.
+    if len(_failed_logins) > 10_000:
+        for known in list(_failed_logins):
+            recent_failed_logins(known)
+    _failed_logins.setdefault(email, []).append(time.monotonic())
+
+
 class RegisterRequest(BaseModel):
-    email: str
+    email: EmailStr
     password: str
-    name: str
+    name: str = Field(max_length=120)
+
+    @field_validator("password")
+    @classmethod
+    def check_password(cls, value: str) -> str:
+        if len(value) < MIN_PASSWORD_LENGTH:
+            raise ValueError(f"Password must be at least {MIN_PASSWORD_LENGTH} characters")
+        if len(value.encode("utf-8")) > MAX_PASSWORD_BYTES:
+            raise ValueError("Password is too long")
+        return value
 
 class LoginRequest(BaseModel):
     email: str
@@ -531,28 +574,34 @@ def set_session_cookie(response: Response, session_token: str) -> None:
 async def register(body: RegisterRequest, response: Response):
     """Register a new user with email and password"""
     from passlib.hash import bcrypt
-    existing = await db.users.find_one({"email": body.email})
-    if existing:
+    email = normalize_email(body.email)
+    if await find_user_by_email(email):
         raise HTTPException(status_code=400, detail="Email already registered")
     user_id = f"user_{uuid.uuid4().hex[:12]}"
     await db.users.insert_one({
         "user_id": user_id,
-        "email": body.email,
+        "email": email,
         "name": body.name,
         "password_hash": bcrypt.hash(body.password),
         "created_at": datetime.now(timezone.utc).isoformat()
     })
     session_token = create_session_token(user_id)
     set_session_cookie(response, session_token)
-    return {"user_id": user_id, "email": body.email, "name": body.name}
+    return {"user_id": user_id, "email": email, "name": body.name}
 
 @api_router.post("/auth/login")
 async def login(body: LoginRequest, response: Response):
     """Login with email and password"""
     from passlib.hash import bcrypt
-    user = await db.users.find_one({"email": body.email}, {"_id": 0})
-    if not user or not bcrypt.verify(body.password, user.get("password_hash", "")):
+    email = normalize_email(body.email)
+    if len(recent_failed_logins(email)) >= MAX_FAILED_LOGINS:
+        raise HTTPException(status_code=429, detail="Too many failed sign-ins. Wait 15 minutes and try again.")
+    user = await find_user_by_email(body.email)
+    password_hash = (user or {}).get("password_hash")
+    if not password_hash or not bcrypt.verify(body.password, password_hash):
+        record_failed_login(email)
         raise HTTPException(status_code=401, detail="Invalid email or password")
+    _failed_logins.pop(email, None)
     session_token = create_session_token(user["user_id"])
     set_session_cookie(response, session_token)
     return {"user_id": user["user_id"], "email": user["email"], "name": user.get("name")}
@@ -697,19 +746,16 @@ async def create_checkout_session(request: Request):
     if not price_id:
         raise HTTPException(status_code=500, detail="Price ID not configured for this plan")
     
-    # Initialize Stripe
-    api_key = os.environ.get("STRIPE_API_KEY")
-    if not api_key:
-        raise HTTPException(status_code=500, detail="Stripe not configured")
-    
-    stripe.api_key = api_key
-    
+    configure_stripe()
+    await refuse_second_subscription(user.user_id)
+
     # Create checkout session with subscription mode
     success_url = f"{origin_url}/pricing?session_id={{CHECKOUT_SESSION_ID}}&success=true"
     cancel_url = f"{origin_url}/pricing?cancelled=true"
     
     try:
-        session = stripe.checkout.Session.create(
+        session = await asyncio.to_thread(
+            stripe.checkout.Session.create,
             mode="subscription",
             payment_method_types=["card"],
             line_items=[{
@@ -754,132 +800,194 @@ async def create_checkout_session(request: Request):
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@api_router.get("/subscription/checkout/status/{session_id}")
-async def get_checkout_status(session_id: str, request: Request):
-    """Check payment status and update subscription"""
-    import stripe as stripe_lib
-    
+# A Stripe subscription in one of these states can never charge the customer again.
+ENDED_STRIPE_STATUSES = {"canceled", "incomplete_expired"}
+
+
+def configure_stripe() -> None:
     api_key = os.environ.get("STRIPE_API_KEY")
     if not api_key:
         raise HTTPException(status_code=500, detail="Stripe not configured")
-    
-    stripe_lib.api_key = api_key
-    
-    try:
-        session = stripe_lib.checkout.Session.retrieve(session_id)
+    stripe.api_key = api_key
 
-        transaction = await db.payment_transactions.find_one(
-            {"session_id": session_id},
-            {"_id": 0}
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def stripe_period_end(subscription: Any) -> Optional[str]:
+    """Period end as ISO text. Stripe moved it onto the subscription items in API version 2025-03-31."""
+    period_end = subscription.get("current_period_end")
+    if not period_end:
+        items = (subscription.get("items") or {}).get("data") or []
+        ends = [item.get("current_period_end") for item in items if item.get("current_period_end")]
+        period_end = max(ends) if ends else None
+    return datetime.fromtimestamp(period_end, timezone.utc).isoformat() if period_end else None
+
+
+def invoice_subscription_id(invoice: Any) -> Optional[str]:
+    """Stripe moved invoice.subscription under invoice.parent in API version 2025-03-31."""
+    parent = invoice.get("parent") or {}
+    details = parent.get("subscription_details") or {}
+    return invoice.get("subscription") or details.get("subscription")
+
+
+async def activate_subscription(user_id: str, plan_id: str, subscription_id: Optional[str]) -> None:
+    current = await db.subscriptions.find_one({"user_id": user_id}, {"_id": 0})
+    if subscription_id and current and current.get("stripe_subscription_id") == subscription_id:
+        # Stripe repeats events. A repeat must not undo a later cancellation.
+        return
+    now = datetime.now(timezone.utc)
+    changes = {
+        "status": "active",
+        "plan_id": plan_id,
+        "cancel_at_period_end": False,
+        "ended_at": None,
+        "subscription_started_at": now.isoformat(),
+        "current_period_end": (now + timedelta(days=30)).isoformat(),
+        "updated_at": now.isoformat(),
+    }
+    if subscription_id:
+        changes["stripe_subscription_id"] = subscription_id
+    await db.subscriptions.update_one({"user_id": user_id}, {"$set": changes}, upsert=True)
+    logging.info(f"Subscription activated for user {user_id}")
+
+
+async def live_stripe_subscriptions(user_id: str, expire_open_checkouts: bool = False) -> List[Any]:
+    """Every subscription this user bought that Stripe can still charge, asked from Stripe itself.
+
+    Our own record keeps only the latest subscription, so past checkouts are searched too.
+    """
+    record = await db.subscriptions.find_one({"user_id": user_id}, {"_id": 0}) or {}
+    subscription_ids = [record.get("stripe_subscription_id")]
+
+    transactions = await db.payment_transactions.find({"user_id": user_id}, {"_id": 0}).to_list(None)
+    for transaction in transactions:
+        subscription_id = transaction.get("stripe_subscription_id")
+        if not subscription_id and transaction.get("payment_status") != "expired":
+            session_id = transaction["session_id"]
+            session = await asyncio.to_thread(stripe.checkout.Session.retrieve, session_id)
+            subscription_id = session.get("subscription")
+            changes = {"stripe_subscription_id": subscription_id} if subscription_id else {}
+            if session.get("status") == "open" and expire_open_checkouts:
+                # Two open checkout pages could both be paid.
+                await asyncio.to_thread(stripe.checkout.Session.expire, session_id)
+                changes = {"payment_status": "expired"}
+            elif session.get("status") == "expired":
+                changes = {"payment_status": "expired"}
+            if changes:
+                await db.payment_transactions.update_one({"session_id": session_id}, {"$set": changes})
+        subscription_ids.append(subscription_id)
+
+    live = []
+    for subscription_id in dict.fromkeys(filter(None, subscription_ids)):
+        subscription = await asyncio.to_thread(stripe.Subscription.retrieve, subscription_id)
+        if subscription.get("status") not in ENDED_STRIPE_STATUSES:
+            live.append(subscription)
+    return live
+
+
+async def refuse_second_subscription(user_id: str) -> None:
+    try:
+        live = await live_stripe_subscriptions(user_id, expire_open_checkouts=True)
+    except stripe.error.StripeError as e:
+        logging.error(f"Could not check existing subscriptions for user {user_id}: {e}")
+        raise HTTPException(status_code=502, detail="We could not reach the payment service. You were not charged. Please try again.")
+    if live:
+        raise HTTPException(
+            status_code=409,
+            detail="You already have a paid plan, so we did not start a second one. Contact support to change plans.",
         )
 
-        if transaction and transaction.get("payment_status") != session.payment_status:
-            await db.payment_transactions.update_one(
-                {"session_id": session_id},
-                {"$set": {
-                    "payment_status": session.payment_status,
-                    "updated_at": datetime.now(timezone.utc).isoformat()
-                }}
-            )
 
-            if session.payment_status == "paid" and transaction.get("user_id"):
-                now = datetime.now(timezone.utc)
-                period_end = now + timedelta(days=30)
-                await db.subscriptions.update_one(
-                    {"user_id": transaction["user_id"]},
-                    {"$set": {
-                        "status": "active",
-                        "subscription_started_at": now.isoformat(),
-                        "current_period_end": period_end.isoformat(),
-                        "updated_at": now.isoformat()
-                    }},
-                    upsert=True
-                )
+@api_router.get("/subscription/checkout/status/{session_id}")
+async def get_checkout_status(session_id: str, request: Request):
+    """Check payment status and update subscription"""
+    owner = owner_query(await get_current_user(request))
+    transaction = await db.payment_transactions.find_one({"session_id": session_id, **owner}, {"_id": 0})
+    if not transaction:
+        raise HTTPException(status_code=404, detail="Checkout not found")
+    configure_stripe()
 
-        return {
-            "status": session.status,
-            "payment_status": session.payment_status,
-            "amount_total": session.amount_total,
-            "currency": session.currency
-        }
-    except Exception as e:
+    try:
+        session = await asyncio.to_thread(stripe.checkout.Session.retrieve, session_id)
+    except stripe.error.StripeError as e:
         logging.error(f"Checkout status error: {e}")
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail="Could not check this payment")
+
+    if transaction.get("payment_status") != session.payment_status:
+        await db.payment_transactions.update_one(
+            {"session_id": session_id},
+            {"$set": {
+                "payment_status": session.payment_status,
+                "stripe_subscription_id": session.get("subscription"),
+                "updated_at": now_iso(),
+            }}
+        )
+        if session.payment_status == "paid":
+            await activate_subscription(owner["user_id"], transaction["plan_id"], session.get("subscription"))
+
+    return {
+        "status": session.status,
+        "payment_status": session.payment_status,
+        "amount_total": session.amount_total,
+        "currency": session.currency
+    }
 
 
 async def _handle_checkout_completed(data: dict):
     """Process checkout.session.completed event"""
     session_id = data.get("id")
     subscription_id = data.get("subscription")
-    metadata = data.get("metadata", {})
+    metadata = data.get("metadata") or {}
 
     await db.payment_transactions.update_one(
         {"session_id": session_id},
         {"$set": {
             "payment_status": "paid",
             "stripe_subscription_id": subscription_id,
-            "updated_at": datetime.now(timezone.utc).isoformat()
+            "updated_at": now_iso()
         }}
     )
 
     user_id = metadata.get("user_id")
-    plan_id = metadata.get("plan_id", "standard")
     if user_id:
-        now = datetime.now(timezone.utc)
-        period_end = now + timedelta(days=30)
-        await db.subscriptions.update_one(
-            {"user_id": user_id},
-            {"$set": {
-                "status": "active",
-                "plan_id": plan_id,
-                "stripe_subscription_id": subscription_id,
-                "subscription_started_at": now.isoformat(),
-                "current_period_end": period_end.isoformat(),
-                "updated_at": now.isoformat()
-            }},
-            upsert=True
-        )
-        logging.info(f"Subscription activated for user {user_id}")
+        await activate_subscription(user_id, metadata.get("plan_id", "standard"), subscription_id)
+
+
+async def _update_live_record(subscription_id: Optional[str], changes: Dict[str, Any]) -> None:
+    """Apply a Stripe event, unless Stripe already told us this subscription ended."""
+    if not subscription_id:
+        return
+    await db.subscriptions.update_one(
+        {"stripe_subscription_id": subscription_id, "ended_at": None},
+        {"$set": {**changes, "updated_at": now_iso()}}
+    )
 
 
 async def _handle_subscription_updated(data: dict):
     """Process customer.subscription.updated event"""
-    subscription_id = data.get("id")
-    status = data.get("status")
-    current_period_end = data.get("current_period_end")
-
-    if not subscription_id:
+    if data.get("status") in ENDED_STRIPE_STATUSES:
+        await _handle_subscription_cancelled(data)
         return
-    update_data = {
-        "status": status,
-        "updated_at": datetime.now(timezone.utc).isoformat()
+    changes = {
+        "status": data.get("status"),
+        "cancel_at_period_end": bool(data.get("cancel_at_period_end") or data.get("cancel_at")),
     }
-    if current_period_end:
-        update_data["current_period_end"] = datetime.fromtimestamp(current_period_end, timezone.utc).isoformat()
-    await db.subscriptions.update_one(
-        {"stripe_subscription_id": subscription_id},
-        {"$set": update_data}
-    )
+    period_end = stripe_period_end(data)
+    if period_end:
+        changes["current_period_end"] = period_end
+    await _update_live_record(data.get("id"), changes)
 
 
 async def _handle_subscription_cancelled(data: dict):
-    """Process subscription deleted/canceled event"""
-    subscription_id = data.get("id")
-    if subscription_id:
-        await db.subscriptions.update_one(
-            {"stripe_subscription_id": subscription_id},
-            {"$set": {"status": "cancelled", "updated_at": datetime.now(timezone.utc).isoformat()}}
-        )
+    """Process customer.subscription.deleted: Stripe will not charge this subscription again."""
+    await _update_live_record(data.get("id"), {"status": "cancelled", "ended_at": now_iso()})
 
 
-async def _handle_subscription_status_change(data: dict, new_status: str):
+async def _handle_invoice_result(data: dict, new_status: str):
     """Process invoice payment success/failure"""
-    subscription_id = data.get("subscription")
-    if subscription_id:
-        await db.subscriptions.update_one(
-            {"stripe_subscription_id": subscription_id},
-            {"$set": {"status": new_status, "updated_at": datetime.now(timezone.utc).isoformat()}}
-        )
+    await _update_live_record(invoice_subscription_id(data), {"status": new_status})
 
 
 _WEBHOOK_HANDLERS = {
@@ -920,9 +1028,9 @@ async def stripe_webhook(request: Request):
         if handler:
             await handler(data)
         elif event_type == "invoice.payment_succeeded":
-            await _handle_subscription_status_change(data, "active")
+            await _handle_invoice_result(data, "active")
         elif event_type == "invoice.payment_failed":
-            await _handle_subscription_status_change(data, "past_due")
+            await _handle_invoice_result(data, "past_due")
         
         return {"status": "success", "event": event_type}
     except HTTPException:
@@ -934,37 +1042,66 @@ async def stripe_webhook(request: Request):
 
 @api_router.post("/subscription/cancel")
 async def cancel_subscription(request: Request):
-    """Cancel user's subscription"""
+    """Stop all future charges in Stripe first, then update our record."""
     user = await get_current_user(request)
     if not user:
         raise HTTPException(status_code=401, detail="Not authenticated")
-    
-    result = await db.subscriptions.update_one(
-        {"user_id": user.user_id},
-        {"$set": {
-            "status": "cancelled",
-            "updated_at": datetime.now(timezone.utc).isoformat()
-        }}
-    )
-    
-    if result.modified_count == 0:
+
+    record = await db.subscriptions.find_one({"user_id": user.user_id}, {"_id": 0})
+    if not record or record.get("ended_at"):
         raise HTTPException(status_code=404, detail="No subscription found")
-    
-    return {"message": "Subscription cancelled", "status": "cancelled"}
 
+    owner = {"user_id": user.user_id}
+    never_paid = record.get("status") in {"trial", "trial_expired"}
+    if never_paid and not await db.payment_transactions.find_one(owner):
+        await db.subscriptions.update_one(owner, {"$set": {
+            "status": "cancelled", "ended_at": now_iso(), "updated_at": now_iso()
+        }})
+        return {"message": "Trial cancelled", "status": "cancelled", "cancel_at_period_end": False}
 
-# Status endpoints
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_obj = StatusCheck(**input.model_dump())
-    doc = serialize_doc(status_obj.model_dump())
-    await db.status_checks.insert_one(doc)
-    return status_obj
+    configure_stripe()
+    period_ends = []
+    try:
+        live = await live_stripe_subscriptions(user.user_id)
+        for subscription in live:
+            if subscription.get("status") in {"active", "trialing"}:
+                # Already paid for: keep access until the period ends, with no renewal.
+                updated = await asyncio.to_thread(
+                    stripe.Subscription.modify, subscription["id"], cancel_at_period_end=True
+                )
+                period_ends.append(stripe_period_end(updated) or record.get("current_period_end"))
+            else:
+                # A payment is overdue: end it now so Stripe stops retrying the card.
+                await asyncio.to_thread(stripe.Subscription.cancel, subscription["id"])
+    except stripe.error.StripeError as e:
+        logging.error(f"Stripe cancellation failed for user {user.user_id}: {e}")
+        raise HTTPException(
+            status_code=502,
+            detail="We could not confirm the cancellation, so your plan may still renew. Please try again or contact support.",
+        )
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
-    return [deserialize_doc(check) for check in status_checks]
+    if not live and not never_paid and not record.get("stripe_subscription_id"):
+        logging.error(f"User {user.user_id} has a paid plan with no Stripe subscription on file")
+        raise HTTPException(
+            status_code=409,
+            detail="We could not find your payment record, so nothing was cancelled. Please contact support.",
+        )
+
+    if period_ends:
+        period_end = max(filter(None, period_ends), default=None)
+        changes = {"status": "active", "cancel_at_period_end": True, "current_period_end": period_end}
+        message = "Your plan will not renew"
+    else:
+        changes = {"status": "cancelled", "cancel_at_period_end": False, "ended_at": now_iso()}
+        message = "Subscription cancelled"
+    await db.subscriptions.update_one(owner, {"$set": {**changes, "updated_at": now_iso()}})
+
+    return {
+        "message": message,
+        "status": changes["status"],
+        "cancel_at_period_end": changes["cancel_at_period_end"],
+        "current_period_end": changes.get("current_period_end"),
+    }
 
 
 # Truck Design endpoints
@@ -973,18 +1110,9 @@ async def create_truck_design(input: TruckDesignCreate, request: Request):
     design_obj = TruckDesign(**input.model_dump())
     doc = serialize_doc(design_obj.model_dump())
     
-    # Associate with user if authenticated
-    user = await get_current_user(request)
-    if user:
-        doc["user_id"] = user.user_id
-        # Upsert: update existing design for this user, or insert new
-        await db.truck_designs.update_one(
-            {"user_id": user.user_id},
-            {"$set": doc},
-            upsert=True
-        )
-    else:
-        await db.truck_designs.insert_one(doc)
+    # One design per account: update it, or create it on the first save.
+    owner = owner_query(await get_current_user(request))
+    await db.truck_designs.update_one(owner, {"$set": {**doc, **owner}}, upsert=True)
     
     return design_obj
 
@@ -1009,9 +1137,7 @@ async def get_latest_truck_design(request: Request):
 async def create_recipe(input: RecipeCreate, request: Request):
     recipe_obj = Recipe(**input.model_dump())
     doc = serialize_doc(recipe_obj.model_dump())
-    user = await get_current_user(request)
-    if user:
-        doc["user_id"] = user.user_id
+    doc.update(owner_query(await get_current_user(request)))
     await db.recipes.insert_one(doc)
     return recipe_obj
 
@@ -1039,9 +1165,7 @@ async def get_latest_recipe(request: Request):
 async def create_customer_profile(input: CustomerProfileCreate, request: Request):
     profile_obj = CustomerProfile(**input.model_dump())
     doc = serialize_doc(profile_obj.model_dump())
-    user = await get_current_user(request)
-    if user:
-        doc["user_id"] = user.user_id
+    doc.update(owner_query(await get_current_user(request)))
     await db.customer_profiles.insert_one(doc)
     return profile_obj
 
@@ -1065,9 +1189,7 @@ async def get_latest_customer_profile(request: Request):
 async def create_dish(input: SignatureDishCreate, request: Request):
     dish_obj = SignatureDish(**input.model_dump())
     doc = serialize_doc(dish_obj.model_dump())
-    user = await get_current_user(request)
-    if user:
-        doc["user_id"] = user.user_id
+    doc.update(owner_query(await get_current_user(request)))
     await db.dishes.insert_one(doc)
     return dish_obj
 
@@ -1091,9 +1213,7 @@ async def get_latest_dish(request: Request):
 async def create_assessment(input: AssessmentCreate, request: Request):
     assessment_obj = Assessment(**input.model_dump())
     doc = serialize_doc(assessment_obj.model_dump())
-    user = await get_current_user(request)
-    if user:
-        doc["user_id"] = user.user_id
+    doc.update(owner_query(await get_current_user(request)))
     await db.assessments.insert_one(doc)
     return assessment_obj
 
@@ -1110,9 +1230,7 @@ async def get_assessments(request: Request):
 async def create_break_even_scenario(input: BreakEvenScenarioCreate, request: Request):
     scenario_obj = BreakEvenScenario(**input.model_dump())
     doc = serialize_doc(scenario_obj.model_dump())
-    user = await get_current_user(request)
-    if user:
-        doc["user_id"] = user.user_id
+    doc.update(owner_query(await get_current_user(request)))
     await db.break_even_scenarios.insert_one(doc)
     return scenario_obj
 
@@ -1136,9 +1254,7 @@ async def get_latest_break_even(request: Request):
 async def create_permit(input: PermitCreate, request: Request):
     permit_obj = Permit(**input.model_dump())
     doc = serialize_doc(permit_obj.model_dump())
-    user = await get_current_user(request)
-    if user:
-        doc["user_id"] = user.user_id
+    doc.update(owner_query(await get_current_user(request)))
     await db.permits.insert_one(doc)
     return permit_obj
 
@@ -1167,9 +1283,7 @@ async def update_permit(permit_id: str, status: Literal["pending", "in_progress"
 async def create_scaled_batch(input: ScaledBatchCreate, request: Request):
     batch_obj = ScaledBatch(**input.model_dump())
     doc = serialize_doc(batch_obj.model_dump())
-    user = await get_current_user(request)
-    if user:
-        doc["user_id"] = user.user_id
+    doc.update(owner_query(await get_current_user(request)))
     await db.scaled_batches.insert_one(doc)
     return batch_obj
 
@@ -1228,9 +1342,7 @@ async def create_training_progress(input: TrainingProgressCreate, request: Reque
     if input.completed:
         progress_obj.completed_at = datetime.now(timezone.utc)
     doc = serialize_doc(progress_obj.model_dump())
-    user = await get_current_user(request)
-    if user:
-        doc["user_id"] = user.user_id
+    doc.update(owner_query(await get_current_user(request)))
     await db.training_progress.insert_one(doc)
     return progress_obj
 
@@ -1247,9 +1359,7 @@ async def get_training_progress(request: Request):
 async def create_simulation_progress(input: SimulationProgressCreate, request: Request):
     sim_obj = SimulationProgress(**input.model_dump())
     doc = serialize_doc(sim_obj.model_dump())
-    user = await get_current_user(request)
-    if user:
-        doc["user_id"] = user.user_id
+    doc.update(owner_query(await get_current_user(request)))
     await db.simulation_progress.insert_one(doc)
     return sim_obj
 
@@ -1269,9 +1379,7 @@ async def create_training_document(input: TrainingDocumentCreate, request: Reque
         raise HTTPException(status_code=413, detail="File too large. Max 2MB.")
     doc_obj = TrainingDocument(**input.model_dump())
     doc = serialize_doc(doc_obj.model_dump())
-    user = await get_current_user(request)
-    if user:
-        doc["user_id"] = user.user_id
+    doc.update(owner_query(await get_current_user(request)))
     await db.training_documents.insert_one(doc)
     return doc_obj
 

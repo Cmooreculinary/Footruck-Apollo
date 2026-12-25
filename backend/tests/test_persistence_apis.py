@@ -37,14 +37,14 @@ class TestHealthCheck:
 class TestCustomerProfiles:
     """Customer Profile CRUD tests - Target Customer Profiling page"""
     
-    def test_create_customer_profile(self):
+    def test_create_customer_profile(self, signed_in_headers):
         """Test Save Profile button saves archetypes, age range, and income level"""
         payload = {
             "archetypes": ["corporate", "student"],
             "age_range": [24, 45],
             "income_level": 2
         }
-        response = requests.post(f"{BASE_URL}/api/customer-profiles", json=payload)
+        response = requests.post(f"{BASE_URL}/api/customer-profiles", json=payload, headers=signed_in_headers)
         assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
         
         data = response.json()
@@ -58,13 +58,13 @@ class TestCustomerProfiles:
 class TestAssessments:
     """Assessment CRUD tests - Dream Kitchen page"""
     
-    def test_create_assessment(self):
+    def test_create_assessment(self, signed_in_headers):
         """Test Begin Assessment button saves assessment progress"""
         payload = {
             "progress": 10,
             "answers": {}
         }
-        response = requests.post(f"{BASE_URL}/api/assessments", json=payload)
+        response = requests.post(f"{BASE_URL}/api/assessments", json=payload, headers=signed_in_headers)
         assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
         
         data = response.json()
@@ -73,13 +73,13 @@ class TestAssessments:
         assert data["answers"] == {}
         print(f"✓ Assessment created with ID: {data['id']}")
     
-    def test_create_assessment_with_answers(self):
+    def test_create_assessment_with_answers(self, signed_in_headers):
         """Test saving assessment with answers"""
         payload = {
             "progress": 50,
             "answers": {"q1": "yes", "q2": "restaurant"}
         }
-        response = requests.post(f"{BASE_URL}/api/assessments", json=payload)
+        response = requests.post(f"{BASE_URL}/api/assessments", json=payload, headers=signed_in_headers)
         assert response.status_code == 200
         
         data = response.json()
@@ -91,7 +91,7 @@ class TestAssessments:
 class TestScaledBatches:
     """Scaled Batch CRUD tests - Scaling & Prep Calculator page"""
     
-    def test_create_scaled_batch(self):
+    def test_create_scaled_batch(self, signed_in_headers):
         """Test Export to Inventory button saves scaled batch data"""
         payload = {
             "recipe_name": "TEST_Signature Braised Short Ribs",
@@ -104,7 +104,7 @@ class TestScaledBatches:
                 {"name": "Red Wine", "unit": "L", "original": "2.5", "target": "12.0"}
             ]
         }
-        response = requests.post(f"{BASE_URL}/api/scaled-batches", json=payload)
+        response = requests.post(f"{BASE_URL}/api/scaled-batches", json=payload, headers=signed_in_headers)
         assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
         
         data = response.json()
@@ -142,14 +142,14 @@ class TestPayrollPlans:
 class TestTrainingProgress:
     """Training Progress CRUD tests - Crew Quarters Training page"""
     
-    def test_create_training_progress(self):
+    def test_create_training_progress(self, signed_in_headers):
         """Test Mark as Trained button saves training completion"""
         payload = {
             "module_id": 1,
             "module_title": "TEST_HACCP Temperature Controls",
             "completed": True
         }
-        response = requests.post(f"{BASE_URL}/api/training-progress", json=payload)
+        response = requests.post(f"{BASE_URL}/api/training-progress", json=payload, headers=signed_in_headers)
         assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
         
         data = response.json()
@@ -159,14 +159,14 @@ class TestTrainingProgress:
         assert data["completed"] == True
         print(f"✓ Training progress created with ID: {data['id']}")
     
-    def test_create_training_not_completed(self):
+    def test_create_training_not_completed(self, signed_in_headers):
         """Test saving training progress as not completed"""
         payload = {
             "module_id": 2,
             "module_title": "TEST_Sanitization Protocol",
             "completed": False
         }
-        response = requests.post(f"{BASE_URL}/api/training-progress", json=payload)
+        response = requests.post(f"{BASE_URL}/api/training-progress", json=payload, headers=signed_in_headers)
         assert response.status_code == 200
         
         data = response.json()
@@ -177,7 +177,7 @@ class TestTrainingProgress:
 class TestSimulationProgress:
     """Simulation Progress CRUD tests - Day One Simulator page"""
     
-    def test_create_simulation_progress(self):
+    def test_create_simulation_progress(self, signed_in_headers):
         """Test answer selection saves simulation progress and updates metrics"""
         payload = {
             "scenario_id": 1,
@@ -187,7 +187,7 @@ class TestSimulationProgress:
             "revenue": 1570.50,
             "satisfaction": 93
         }
-        response = requests.post(f"{BASE_URL}/api/simulation-progress", json=payload)
+        response = requests.post(f"{BASE_URL}/api/simulation-progress", json=payload, headers=signed_in_headers)
         assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
         
         data = response.json()
@@ -200,7 +200,7 @@ class TestSimulationProgress:
         assert data["satisfaction"] == 93
         print(f"✓ Simulation progress created with ID: {data['id']}")
     
-    def test_create_simulation_wrong_answer(self):
+    def test_create_simulation_wrong_answer(self, signed_in_headers):
         """Test saving incorrect answer"""
         payload = {
             "scenario_id": 2,
@@ -210,7 +210,7 @@ class TestSimulationProgress:
             "revenue": 1420.50,
             "satisfaction": 85
         }
-        response = requests.post(f"{BASE_URL}/api/simulation-progress", json=payload)
+        response = requests.post(f"{BASE_URL}/api/simulation-progress", json=payload, headers=signed_in_headers)
         assert response.status_code == 200
         
         data = response.json()
@@ -221,7 +221,7 @@ class TestSimulationProgress:
 class TestPermits:
     """Permit CRUD tests - Paper Trail Permits page"""
     
-    def test_create_permit_new(self):
+    def test_create_permit_new(self, signed_in_headers):
         """Test New Permit button saves permit data"""
         payload = {
             "name": "TEST_New Permit Application",
@@ -230,7 +230,7 @@ class TestPermits:
             "due_date": None,
             "notes": ""
         }
-        response = requests.post(f"{BASE_URL}/api/permits", json=payload)
+        response = requests.post(f"{BASE_URL}/api/permits", json=payload, headers=signed_in_headers)
         assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
         
         data = response.json()
@@ -241,7 +241,7 @@ class TestPermits:
         print(f"✓ Permit created with ID: {data['id']}")
         return data["id"]
     
-    def test_create_permit_schedule_inspection(self):
+    def test_create_permit_schedule_inspection(self, signed_in_headers):
         """Test Schedule Inspection button saves permit data"""
         payload = {
             "name": "TEST_Pre-opening Inspection",
@@ -250,7 +250,7 @@ class TestPermits:
             "due_date": "2025-02-15",
             "notes": "Inspection scheduled"
         }
-        response = requests.post(f"{BASE_URL}/api/permits", json=payload)
+        response = requests.post(f"{BASE_URL}/api/permits", json=payload, headers=signed_in_headers)
         assert response.status_code == 200
         
         data = response.json()
@@ -281,7 +281,7 @@ def test_saved_records_require_sign_in(resource, signed_in_headers):
 class TestExistingEndpoints:
     """Test pre-existing endpoints that were already implemented"""
     
-    def test_create_truck_design(self):
+    def test_create_truck_design(self, signed_in_headers):
         """Test Truck Design Studio - Save Design button"""
         payload = {
             "primary_color": "#FF5722",
@@ -290,14 +290,14 @@ class TestExistingEndpoints:
             "texture_type": "solid",
             "business_name": "TEST_Tasty Trucks"
         }
-        response = requests.post(f"{BASE_URL}/api/truck-designs", json=payload)
+        response = requests.post(f"{BASE_URL}/api/truck-designs", json=payload, headers=signed_in_headers)
         assert response.status_code == 200
         data = response.json()
         assert "id" in data
         assert data["business_name"] == "TEST_Tasty Trucks"
         print(f"✓ Truck design created with ID: {data['id']}")
     
-    def test_create_recipe(self):
+    def test_create_recipe(self, signed_in_headers):
         """Test Recipe Builder - Save Recipe button"""
         payload = {
             "name": "TEST_Signature Tacos",
@@ -308,14 +308,14 @@ class TestExistingEndpoints:
             "ingredients": [{"name": "Tortillas", "qty": "20", "unit": "pieces"}],
             "steps": [{"order": 1, "instruction": "Warm tortillas"}]
         }
-        response = requests.post(f"{BASE_URL}/api/recipes", json=payload)
+        response = requests.post(f"{BASE_URL}/api/recipes", json=payload, headers=signed_in_headers)
         assert response.status_code == 200
         data = response.json()
         assert "id" in data
         assert data["name"] == "TEST_Signature Tacos"
         print(f"✓ Recipe created with ID: {data['id']}")
     
-    def test_create_break_even_scenario(self):
+    def test_create_break_even_scenario(self, signed_in_headers):
         """Test Break-Even Analyzer - Save Scenario button"""
         payload = {
             "name": "TEST_Growth Scenario",
@@ -328,14 +328,14 @@ class TestExistingEndpoints:
             "projected_sales": 1875,
             "net_profit": 12468.75
         }
-        response = requests.post(f"{BASE_URL}/api/break-even", json=payload)
+        response = requests.post(f"{BASE_URL}/api/break-even", json=payload, headers=signed_in_headers)
         assert response.status_code == 200
         data = response.json()
         assert "id" in data
         assert data["name"] == "TEST_Growth Scenario"
         print(f"✓ Break-even scenario created with ID: {data['id']}")
     
-    def test_create_signature_dish(self):
+    def test_create_signature_dish(self, signed_in_headers):
         """Test Signature Dish Developer - Save Draft/Publish buttons"""
         payload = {
             "name": "TEST_Gourmet Burger",
@@ -345,7 +345,7 @@ class TestExistingEndpoints:
             "flavor_profiles": ["savory", "umami"],
             "status": "draft"
         }
-        response = requests.post(f"{BASE_URL}/api/dishes", json=payload)
+        response = requests.post(f"{BASE_URL}/api/dishes", json=payload, headers=signed_in_headers)
         assert response.status_code == 200
         data = response.json()
         assert "id" in data
