@@ -83,7 +83,7 @@ const Dashboard = () => {
       items: [
         { path: "/day-one", name: "Day One Simulator", icon: Timer, desc: "Interactive rush-hour training with live decision metrics", badge: null },
         { path: "/crew-quarters", name: "Crew Training", icon: School, desc: "HACCP, sanitization, customer service standards", badge: null },
-        { path: "/payroll", name: "Payroll Planning", icon: Banknote, desc: "Shift grid, wage compliance, labor analytics", badge: null },
+        { path: "/payroll", name: "Payroll Planning", icon: Banknote, desc: "Weekly crew hours and base wage estimates", badge: null },
         { path: "/paper-trail", name: "Permits Navigator", icon: Compass, desc: "Federal, health, city permits with progress tracking", badge: null },
       ],
     },
