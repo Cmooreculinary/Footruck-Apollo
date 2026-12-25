@@ -117,7 +117,10 @@ const KitchenBuilder = () => {
   const [activeCategory, setActiveCategory] = useState("Cooking");
   const [isSaving, setIsSaving] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
-  const [zoom, setZoom] = useState(1);
+  const [zoom, setZoom] = useState(() => (
+    // Start small enough to see the whole truck on a phone.
+    window.innerWidth < 1024 ? Math.max(0.5, Math.round((window.innerWidth / 520) * 10) / 10) : 1
+  ));
   const [showValidation, setShowValidation] = useState(false);
   
   const floorPlanRef = useRef(null);
@@ -397,7 +400,7 @@ const KitchenBuilder = () => {
       
       {/* Header */}
       <header className="glass sticky top-0 z-50">
-        <div className="max-w-[1800px] mx-auto px-6 py-3 flex items-center justify-between">
+        <div className="max-w-[1800px] mx-auto px-4 lg:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Link to="/dashboard" className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-lg bg-[#EC5B13] flex items-center justify-center">
@@ -442,9 +445,9 @@ const KitchenBuilder = () => {
         </div>
       </header>
 
-      <div className="flex max-w-[1800px] mx-auto">
+      <div className="flex flex-col lg:flex-row max-w-[1800px] mx-auto">
         {/* Left Panel - Equipment Catalog */}
-        <aside className="w-[320px] border-r border-white/10 h-[calc(100vh-73px)] overflow-y-auto custom-scrollbar bg-[#111118]">
+        <aside className="order-2 lg:order-none w-full lg:w-[320px] shrink-0 border-r border-white/10 h-[60vh] lg:h-[calc(100vh-73px)] overflow-y-auto custom-scrollbar bg-[#111118]">
           {/* Search */}
           <div className="p-4 border-b border-white/10">
             <div className="relative">
@@ -522,12 +525,13 @@ const KitchenBuilder = () => {
         </aside>
 
         {/* Main Floor Plan Area */}
-        <main className="flex-1 h-[calc(100vh-73px)] bg-[#0a0a0e] relative overflow-hidden">
+        <main className="order-1 lg:order-none w-full lg:w-auto lg:flex-1 min-w-0 h-[420px] lg:h-[calc(100vh-73px)] bg-[#0a0a0e] relative overflow-hidden">
           {/* Toolbar */}
-          <div className="absolute top-4 left-4 right-4 flex items-center justify-between z-10">
+          <div className="absolute top-4 left-4 right-4 flex flex-wrap items-center justify-between gap-2 z-20">
             <div className="flex items-center gap-2">
               {/* Truck model selector */}
               <select
+                aria-label="Truck size"
                 value={truckModel}
                 onChange={(e) => {
                   setTruckModel(e.target.value);
@@ -563,11 +567,11 @@ const KitchenBuilder = () => {
                 </>
               )}
               <div className="flex items-center gap-1 bg-white/10 rounded-lg p-1">
-                <button onClick={() => setZoom(Math.max(0.5, zoom - 0.1))} className="p-1.5 hover:bg-white/10 rounded">
+                <button aria-label="Zoom out" onClick={() => setZoom(Math.max(0.5, zoom - 0.1))} className="p-1.5 hover:bg-white/10 rounded">
                   <ZoomOut className="w-4 h-4" />
                 </button>
                 <span className="text-xs w-12 text-center">{Math.round(zoom * 100)}%</span>
-                <button onClick={() => setZoom(Math.min(2, zoom + 0.1))} className="p-1.5 hover:bg-white/10 rounded">
+                <button aria-label="Zoom in" onClick={() => setZoom(Math.min(2, zoom + 0.1))} className="p-1.5 hover:bg-white/10 rounded">
                   <ZoomIn className="w-4 h-4" />
                 </button>
               </div>
@@ -576,13 +580,13 @@ const KitchenBuilder = () => {
 
           {/* Floor Plan */}
           <div 
-            className="absolute inset-0 flex items-center justify-center p-20"
+            className="absolute inset-0 flex items-center justify-center pt-24 lg:p-20"
             onDragOver={(e) => e.preventDefault()}
             onDrop={handleDrop}
           >
             <div
               ref={floorPlanRef}
-              className="relative bg-[#1a1a2e] border-4 border-white/20 rounded-lg shadow-2xl"
+              className="relative shrink-0 bg-[#1a1a2e] border-4 border-white/20 rounded-lg shadow-2xl"
               style={{
                 width: `${interior.width * 2.5 * zoom}px`,
                 height: `${interior.depth * 2.5 * zoom}px`,
@@ -677,7 +681,7 @@ const KitchenBuilder = () => {
         </main>
 
         {/* Right Panel - Summary */}
-        <aside className="w-[280px] border-l border-white/10 h-[calc(100vh-73px)] overflow-y-auto custom-scrollbar bg-[#111118] p-5">
+        <aside className="order-3 lg:order-none w-full lg:w-[280px] shrink-0 border-l border-white/10 lg:h-[calc(100vh-73px)] overflow-y-auto custom-scrollbar bg-[#111118] p-5">
           {/* Space Stats */}
           <div className="mb-6">
             <h3 className="text-xs text-white/60 uppercase tracking-widest font-bold mb-3">Space Utilization</h3>

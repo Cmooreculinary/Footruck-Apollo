@@ -247,6 +247,7 @@ const BreakEvenAnalyzer = () => {
                         <span className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted">$</span>
                         <input 
                           type="number"
+                          aria-label="Total fixed expenses"
                           value={fixedExpenses}
                           onChange={(e) => setFixedExpenses(parseFloat(e.target.value) || 0)}
                           className="w-full bg-background-dark border border-border-dark rounded-lg py-2 pl-8 pr-4 text-white focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all font-mono"
@@ -277,6 +278,7 @@ const BreakEvenAnalyzer = () => {
                         <input 
                           type="number"
                           step="0.50"
+                          aria-label="Average menu price"
                           value={avgMenuPrice}
                           onChange={(e) => setAvgMenuPrice(parseFloat(e.target.value) || 0)}
                           className="w-full bg-background-dark border border-border-dark rounded-lg py-2 pl-8 pr-4 text-white focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all font-mono"
@@ -294,6 +296,7 @@ const BreakEvenAnalyzer = () => {
                         <input 
                           type="number"
                           step="0.25"
+                          aria-label="Average cost per plate"
                           value={avgCostPerPlate}
                           onChange={(e) => setAvgCostPerPlate(parseFloat(e.target.value) || 0)}
                           className="w-full bg-background-dark border border-border-dark rounded-lg py-2 pl-8 pr-4 text-white focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all font-mono"
@@ -324,12 +327,14 @@ const BreakEvenAnalyzer = () => {
                           type="range"
                           min="1"
                           max="31"
+                          aria-label="Operating days per month"
                           value={operatingDays}
                           onChange={(e) => setOperatingDays(Math.min(31, Math.max(0, parseInt(e.target.value) || 0)))}
                           className="w-full h-2 bg-background-dark rounded-lg appearance-none cursor-pointer accent-primary"
                         />
                         <input 
                           type="number"
+                          aria-label="Operating days per month"
                           value={operatingDays}
                           onChange={(e) => setOperatingDays(Math.min(31, Math.max(0, parseInt(e.target.value) || 0)))}
                           className="w-16 bg-background-dark border border-border-dark rounded-lg py-1 px-2 text-white text-center font-mono focus:border-primary outline-none"
@@ -343,12 +348,14 @@ const BreakEvenAnalyzer = () => {
                           type="range"
                           min="10"
                           max="300"
+                          aria-label="Average customers per day"
                           value={avgCustomersPerDay}
                           onChange={(e) => setAvgCustomersPerDay(Math.max(0, parseInt(e.target.value) || 0))}
                           className="w-full h-2 bg-background-dark rounded-lg appearance-none cursor-pointer accent-primary"
                         />
                         <input 
                           type="number"
+                          aria-label="Average customers per day"
                           value={avgCustomersPerDay}
                           onChange={(e) => setAvgCustomersPerDay(Math.max(0, parseInt(e.target.value) || 0))}
                           className="w-16 bg-background-dark border border-border-dark rounded-lg py-1 px-2 text-white text-center font-mono focus:border-primary outline-none"

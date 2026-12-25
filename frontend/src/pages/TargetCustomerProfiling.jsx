@@ -181,6 +181,7 @@ const TargetCustomerProfiling = () => {
                     type="range" 
                     min="16" 
                     max="65" 
+                    aria-label="Oldest target age"
                     value={ageRange[1]}
                     onChange={(e) => setAgeRange([ageRange[0], parseInt(e.target.value)])}
                   />

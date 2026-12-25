@@ -123,17 +123,14 @@ const CrewQuartersTraining = () => {
       />
       {/* Header */}
       <header className="flex items-center justify-between border-b border-industrial bg-[#1a1614] px-4 lg:px-10 py-4 sticky top-0 z-50">
-        <div className="flex items-center gap-8">
+        <div className="flex flex-wrap items-center gap-x-8 gap-y-2">
           <div className="flex items-center gap-3 text-primary">
             <Truck className="w-7 h-7" />
             <h2 className="text-slate-100 text-xl font-bold leading-tight tracking-tight uppercase">Crew Quarters</h2>
           </div>
-          <nav className="flex items-center gap-8 ml-4">
+          <nav className="flex items-center gap-8">
             <Link to="/dashboard" className="text-slate-400 hover:text-primary text-sm font-medium transition-colors">Dashboard</Link>
             <span className="text-primary text-sm font-bold border-b-2 border-primary pb-1">Training</span>
-            <button onClick={() => toast.info("Vault coming soon")} className="text-slate-400 hover:text-primary text-sm font-medium transition-colors">Vault</button>
-            <button onClick={() => toast.info("Schedule coming soon")} className="text-slate-400 hover:text-primary text-sm font-medium transition-colors">Schedule</button>
-            <button onClick={() => toast.info("Team coming soon")} className="text-slate-400 hover:text-primary text-sm font-medium transition-colors">Team</button>
           </nav>
         </div>
       </header>
