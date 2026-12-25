@@ -88,7 +88,7 @@ const SignatureDishDeveloper = () => {
       });
       toast.success("Draft saved!", { description: "Your dish has been saved as a draft." });
     } catch (error) {
-      toast.error("Failed to save", { description: "Please try again." });
+      toast.error("Failed to save", { description: error.message });
     } finally {
       setIsSaving(false);
     }
@@ -111,7 +111,7 @@ const SignatureDishDeveloper = () => {
       });
       toast.success("Dish published!", { description: "Your signature dish is now live on your menu." });
     } catch (error) {
-      toast.error("Failed to publish", { description: "Please try again." });
+      toast.error("Failed to publish", { description: error.message });
     } finally {
       setIsPublishing(false);
     }

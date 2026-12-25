@@ -1,15 +1,18 @@
 // API Client for Foodtruck Apollo
 const API_BASE = import.meta.env.VITE_BACKEND_URL || '';
 
+// The first truck has no id, so plain addresses keep pointing at it.
+const forTruck = (path, truckId) => (truckId ? `${path}?truck_id=${encodeURIComponent(truckId)}` : path);
+
 class ApiClient {
   constructor() {
     this.baseUrl = API_BASE;
     this.timeout = 15000;
   }
 
-  async request(endpoint, options = {}) {
+  async request(endpoint, { timeout = this.timeout, ...options } = {}) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), this.timeout);
+    const timeoutId = setTimeout(() => controller.abort(), timeout);
 
     try {
       const response = await fetch(`${this.baseUrl}${endpoint}`, {
@@ -28,7 +31,8 @@ class ApiClient {
         let message = `HTTP error ${response.status}`;
         try {
           const errData = await response.json();
-          if (errData.detail) message = errData.detail;
+          if (typeof errData.detail === 'string') message = errData.detail;
+          else if (Array.isArray(errData.detail)) message = errData.detail.map((item) => item.msg).join('. ');
         } catch {}
         const requestError = new Error(message);
         requestError.status = response.status;
@@ -45,21 +49,9 @@ class ApiClient {
     }
   }
 
-  // Status endpoints
-  async getStatus() {
-    return this.request('/api/status');
-  }
-
-  async createStatus(clientName) {
-    return this.request('/api/status', {
-      method: 'POST',
-      body: JSON.stringify({ client_name: clientName }),
-    });
-  }
-
   // Truck Design endpoints
-  async saveTruckDesign(design) {
-    return this.request('/api/truck-designs', {
+  async saveTruckDesign(design, truckId) {
+    return this.request(forTruck('/api/truck-designs', truckId), {
       method: 'POST',
       body: JSON.stringify(design),
     });
@@ -69,8 +61,8 @@ class ApiClient {
     return this.request('/api/truck-designs');
   }
 
-  async getLatestTruckDesign() {
-    return this.request('/api/truck-designs/latest');
+  async getLatestTruckDesign(truckId) {
+    return this.request(forTruck('/api/truck-designs/latest', truckId));
   }
 
   // Recipe endpoints
@@ -151,6 +143,22 @@ class ApiClient {
     });
   }
 
+  async deletePermit(permitId) {
+    return this.request(`/api/permits/${permitId}`, { method: 'DELETE' });
+  }
+
+  // Kitchen Layout endpoints
+  async saveKitchenLayout(layout, truckId) {
+    return this.request(forTruck('/api/kitchen-layouts', truckId), {
+      method: 'POST',
+      body: JSON.stringify(layout),
+    });
+  }
+
+  async getLatestKitchenLayout(truckId) {
+    return this.request(forTruck('/api/kitchen-layouts/latest', truckId));
+  }
+
   // Scaled Batch endpoints
   async saveScaledBatch(batch) {
     return this.request('/api/scaled-batches', {
@@ -204,6 +212,89 @@ class ApiClient {
 
   async logout() {
     return this.request('/api/auth/logout', { method: 'POST' });
+  }
+
+  async post(endpoint, body, options = {}) {
+    return this.request(endpoint, { method: 'POST', body: JSON.stringify(body ?? {}), ...options });
+  }
+
+  // Account safety. Each change asks for the password again.
+  async resetPassword(details) {
+    return this.post('/api/auth/reset-password', details);
+  }
+
+  async createRecoveryCode(password) {
+    return this.post('/api/auth/recovery-code', { password });
+  }
+
+  async changePassword(password, newPassword) {
+    return this.post('/api/auth/change-password', { password, new_password: newPassword });
+  }
+
+  async signOutEverywhere(password) {
+    return this.post('/api/auth/sign-out-everywhere', { password });
+  }
+
+  async exportAccount() {
+    return this.request('/api/auth/export');
+  }
+
+  async deleteAccount(password) {
+    return this.post('/api/auth/delete-account', { password }, { timeout: 60000 });
+  }
+
+  // Simulated capital, panel reviews and Pro
+  async getWallet() {
+    return this.request('/api/wallet');
+  }
+
+  async buyUpgrade(upgradeId) {
+    return this.post('/api/wallet/upgrades', { upgrade_id: upgradeId });
+  }
+
+  async getShop() {
+    return this.request('/api/shop');
+  }
+
+  async checkoutItem(itemId) {
+    return this.post('/api/shop/checkout', { item_id: itemId, origin_url: window.location.origin });
+  }
+
+  async getPurchase(sessionId) {
+    return this.request(`/api/shop/checkout/${encodeURIComponent(sessionId)}`);
+  }
+
+  async getPanel() {
+    return this.request('/api/panel');
+  }
+
+  async requestPanelReview() {
+    return this.post('/api/panel/reviews', {}, { timeout: 65000 });
+  }
+
+  // Pro: several trucks, a real budget and the business plan
+  async getTrucks() {
+    return this.request('/api/trucks');
+  }
+
+  async createTruck(name) {
+    return this.post('/api/trucks', { name });
+  }
+
+  async deleteTruck(truckId) {
+    return this.request(`/api/trucks/${encodeURIComponent(truckId)}`, { method: 'DELETE' });
+  }
+
+  async getLatestStartupBudget(truckId) {
+    return this.request(forTruck('/api/startup-budgets/latest', truckId));
+  }
+
+  async saveStartupBudget(budget, truckId) {
+    return this.post(forTruck('/api/startup-budgets', truckId), budget);
+  }
+
+  async getBusinessPlan(truckId) {
+    return this.request(forTruck('/api/business-plan', truckId));
   }
 
   // Training Progress endpoints
@@ -261,24 +352,6 @@ class ApiClient {
   // Subscription endpoints
   async getSubscriptionStatus() {
     return this.request('/api/subscription/status');
-  }
-
-  async startTrial(planId) {
-    return this.request('/api/subscription/start-trial', {
-      method: 'POST',
-      body: JSON.stringify({ plan_id: planId }),
-    });
-  }
-
-  async createCheckout(planId, originUrl) {
-    return this.request('/api/subscription/checkout', {
-      method: 'POST',
-      body: JSON.stringify({ plan_id: planId, origin_url: originUrl }),
-    });
-  }
-
-  async getCheckoutStatus(sessionId) {
-    return this.request(`/api/subscription/checkout/status/${sessionId}`);
   }
 
   async cancelSubscription() {

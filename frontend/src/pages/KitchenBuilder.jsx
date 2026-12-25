@@ -1,19 +1,25 @@
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { 
   Truck, Save, ArrowLeft, Search, AlertTriangle, CheckCircle, 
   Loader2, Trash2, RotateCw, ZoomIn, ZoomOut, Layers, Grid3X3,
   Flame, Snowflake, Wrench, Droplets, Wind, Coffee, UtensilsCrossed, Zap,
-  FileText, Eye, Download
+  Download
 } from "lucide-react";
 import { toast } from "sonner";
 import SEO from "@/components/SEO";
 import EquipmentPlanDiagram from "@/components/EquipmentPlanDiagram";
+import { useAuth } from "@/contexts/AuthContext";
+import TruckPicker from "@/components/TruckPicker";
+import { useWallet } from "@/hooks/useWallet";
+import { useTrucks } from "@/hooks/useTrucks";
 import { apiClient } from "@/lib/api";
 import {
   clampPlacement,
   findFirstAvailablePosition,
+  findUncoveredHeat,
   getEquipmentDimensions,
+  isOverhead,
   placementCollides,
 } from "@/lib/kitchenGeometry.mjs";
 
@@ -22,19 +28,19 @@ import {
 // ============================================================================
 const equipmentCatalog = {
   "Cooking": [
-    { id: "griddle_24", name: "24\" Flat Top Griddle", w: 24, d: 24, cost: 1200, icon: "🔥" },
-    { id: "griddle_36", name: "36\" Flat Top Griddle", w: 36, d: 24, cost: 1600, icon: "🔥" },
-    { id: "griddle_48", name: "48\" Flat Top Griddle", w: 48, d: 24, cost: 2200, icon: "🔥" },
-    { id: "fryer_single", name: "Single Fryer", w: 14, d: 16, cost: 800, icon: "🍟" },
-    { id: "fryer_double", name: "Double Fryer", w: 24, d: 16, cost: 1400, icon: "🍟" },
-    { id: "charbroiler_24", name: "24\" Charbroiler", w: 24, d: 24, cost: 1100, icon: "🥩" },
-    { id: "charbroiler_36", name: "36\" Charbroiler", w: 36, d: 24, cost: 1500, icon: "🥩" },
-    { id: "range_2burner", name: "2-Burner Range", w: 12, d: 24, cost: 600, icon: "🔥" },
-    { id: "range_4burner", name: "4-Burner Range", w: 24, d: 24, cost: 900, icon: "🔥" },
-    { id: "range_6burner", name: "6-Burner Range", w: 36, d: 24, cost: 1300, icon: "🔥" },
-    { id: "convection_half", name: "Convection Oven (Half)", w: 24, d: 24, cost: 2500, icon: "🌡️" },
-    { id: "convection_full", name: "Convection Oven (Full)", w: 36, d: 36, cost: 4000, icon: "🌡️" },
-    { id: "pizza_deck", name: "Pizza Deck Oven", w: 36, d: 36, cost: 3500, icon: "🍕" },
+    { id: "griddle_24", name: "24\" Flat Top Griddle", w: 24, d: 24, cost: 1200, needsHood: true, icon: "🔥" },
+    { id: "griddle_36", name: "36\" Flat Top Griddle", w: 36, d: 24, cost: 1600, needsHood: true, icon: "🔥" },
+    { id: "griddle_48", name: "48\" Flat Top Griddle", w: 48, d: 24, cost: 2200, needsHood: true, icon: "🔥" },
+    { id: "fryer_single", name: "Single Fryer", w: 14, d: 16, cost: 800, needsHood: true, icon: "🍟" },
+    { id: "fryer_double", name: "Double Fryer", w: 24, d: 16, cost: 1400, needsHood: true, icon: "🍟" },
+    { id: "charbroiler_24", name: "24\" Charbroiler", w: 24, d: 24, cost: 1100, needsHood: true, icon: "🥩" },
+    { id: "charbroiler_36", name: "36\" Charbroiler", w: 36, d: 24, cost: 1500, needsHood: true, icon: "🥩" },
+    { id: "range_2burner", name: "2-Burner Range", w: 12, d: 24, cost: 600, needsHood: true, icon: "🔥" },
+    { id: "range_4burner", name: "4-Burner Range", w: 24, d: 24, cost: 900, needsHood: true, icon: "🔥" },
+    { id: "range_6burner", name: "6-Burner Range", w: 36, d: 24, cost: 1300, needsHood: true, icon: "🔥" },
+    { id: "convection_half", name: "Convection Oven (Half)", w: 24, d: 24, cost: 2500, needsHood: true, icon: "🌡️" },
+    { id: "convection_full", name: "Convection Oven (Full)", w: 36, d: 36, cost: 4000, needsHood: true, icon: "🌡️" },
+    { id: "pizza_deck", name: "Pizza Deck Oven", w: 36, d: 36, cost: 3500, needsHood: true, icon: "🍕" },
     { id: "microwave", name: "Commercial Microwave", w: 18, d: 18, cost: 500, icon: "📡" },
   ],
   "Refrigeration": [
@@ -53,7 +59,7 @@ const equipmentCatalog = {
     { id: "table_36", name: "Work Table (36×24)", w: 36, d: 24, cost: 280, icon: "🔲" },
     { id: "table_48", name: "Work Table (48×24)", w: 48, d: 24, cost: 350, icon: "🔲" },
     { id: "table_72", name: "Work Table (72×24)", w: 72, d: 24, cost: 450, icon: "🔲" },
-    { id: "shelf_wall", name: "Wall-Mount Shelf (36\")", w: 36, d: 12, cost: 150, icon: "📦" },
+    { id: "shelf_wall", name: "Wall-Mount Shelf (36\")", w: 36, d: 12, cost: 150, overhead: true, icon: "📦" },
     { id: "sheet_rack", name: "Sheet Pan Rack", w: 20, d: 26, cost: 300, icon: "🍳" },
     { id: "wire_shelf", name: "Wire Shelving Unit", w: 36, d: 18, cost: 200, icon: "📚" },
   ],
@@ -65,9 +71,9 @@ const equipmentCatalog = {
     { id: "water_tank_gray", name: "Gray Water Tank (50-Gal)", w: 24, d: 24, cost: 500, icon: "💧" },
   ],
   "Ventilation": [
-    { id: "hood_4ft", name: "Exhaust Hood (4')", w: 48, d: 30, cost: 2500, icon: "💨" },
-    { id: "hood_6ft", name: "Exhaust Hood (6')", w: 72, d: 30, cost: 3200, icon: "💨" },
-    { id: "hood_8ft", name: "Exhaust Hood (8')", w: 96, d: 30, cost: 4000, icon: "💨" },
+    { id: "hood_4ft", name: "Exhaust Hood (4')", w: 48, d: 30, cost: 2500, overhead: true, icon: "💨" },
+    { id: "hood_6ft", name: "Exhaust Hood (6')", w: 72, d: 30, cost: 3200, overhead: true, icon: "💨" },
+    { id: "hood_8ft", name: "Exhaust Hood (8')", w: 96, d: 30, cost: 4000, overhead: true, icon: "💨" },
     { id: "fire_ext", name: "Fire Extinguisher (K-Class)", w: 8, d: 8, cost: 150, required: true, icon: "🧯" },
   ],
   "Beverage": [
@@ -105,6 +111,11 @@ const truckInteriors = {
 // MAIN COMPONENT
 // ============================================================================
 const KitchenBuilder = () => {
+  const { user } = useAuth();
+  const { wallet } = useWallet();
+  const truckChoice = useTrucks();
+  const { truckId, ready: trucksReady } = truckChoice;
+  const [unsaved, setUnsaved] = useState(false);
   const [truckModel, setTruckModel] = useState("step_van_classic");
   const [placedEquipment, setPlacedEquipment] = useState([]);
   const [selectedItem, setSelectedItem] = useState(null);
@@ -113,13 +124,17 @@ const KitchenBuilder = () => {
   const [activeCategory, setActiveCategory] = useState("Cooking");
   const [isSaving, setIsSaving] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
-  const [zoom, setZoom] = useState(1);
+  const [zoom, setZoom] = useState(() => (
+    // Start small enough to see the whole truck on a phone.
+    window.innerWidth < 1024 ? Math.max(0.5, Math.round((window.innerWidth / 520) * 10) / 10) : 1
+  ));
   const [showValidation, setShowValidation] = useState(false);
   
   const floorPlanRef = useRef(null);
   const placementCounterRef = useRef(0);
   const placedEquipmentRef = useRef([]);
   const suppressClickRef = useRef(false);
+  const loadedTruckRef = useRef(undefined);
   const interior = truckInteriors[truckModel];
   const GRID_SIZE = 6; // 6-inch grid
 
@@ -134,7 +149,33 @@ const KitchenBuilder = () => {
       : nextValue;
     placedEquipmentRef.current = next;
     setPlacedEquipment(next);
+    setUnsaved(true);
   };
+
+  // Restore the last saved layout for signed-in owners
+  useEffect(() => {
+    if (!user || !trucksReady) return undefined;
+    let current = true;
+    if (loadedTruckRef.current !== undefined && loadedTruckRef.current !== truckId) {
+      // Another truck was chosen: clear the floor before loading its own kitchen.
+      commitPlacedEquipment([]);
+      setSelectedItem(null);
+      setUnsaved(false);
+    }
+    loadedTruckRef.current = truckId;
+    apiClient.getLatestKitchenLayout(truckId)
+      .then((layout) => {
+        // Never replace equipment the owner has already started placing.
+        if (!current || !layout || !truckInteriors[layout.truck_model] || placedEquipmentRef.current.length) return;
+        setTruckModel(layout.truck_model);
+        commitPlacedEquipment(layout.equipment.filter((item) => equipmentById[item.equipmentId]));
+        setUnsaved(false);
+        toast.success("Layout loaded", { description: "Your saved kitchen has been restored." });
+      })
+      .catch((error) => { if (current) toast.error("Saved layout not loaded", { description: error.message }); });
+    return () => { current = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, truckId, trucksReady]);
 
   // Calculate total cost
   const totalCost = placedEquipment.reduce((sum, item) => {
@@ -146,8 +187,12 @@ const KitchenBuilder = () => {
   const totalArea = interior.width * interior.depth;
   const usedArea = placedEquipment.reduce((sum, item) => {
     const catalogItem = equipmentById[item.equipmentId];
-    return sum + ((catalogItem?.w || 0) * (catalogItem?.d || 0));
+    return catalogItem && !catalogItem.overhead ? sum + catalogItem.w * catalogItem.d : sum;
   }, 0);
+  // Hoods and wall shelves are drawn first so the equipment below stays clickable.
+  const drawOrder = [...placedEquipment].sort((a, b) => (
+    Number(isOverhead(equipmentById[b.equipmentId])) - Number(isOverhead(equipmentById[a.equipmentId]))
+  ));
   const utilization = Math.round((usedArea / totalArea) * 100);
 
   // Validate layout
@@ -162,15 +207,9 @@ const KitchenBuilder = () => {
       }
     });
     
-    // Check for exhaust hood over cooking equipment
-    const cookingItems = placedEquipment.filter(p => {
-      const item = allEquipment.find(e => e.id === p.equipmentId);
-      return item && (p.equipmentId.includes("griddle") || p.equipmentId.includes("fryer") || p.equipmentId.includes("charbroiler") || p.equipmentId.includes("range"));
+    findUncoveredHeat({ placedEquipment, equipmentById }).forEach((equipment) => {
+      issues.push({ type: "warning", message: `${equipment.name} is not fully under one exhaust hood` });
     });
-    const hasHood = placedEquipment.some(p => p.equipmentId.includes("hood"));
-    if (cookingItems.length > 0 && !hasHood) {
-      issues.push({ type: "warning", message: "Cooking equipment should be under exhaust hood" });
-    }
     
     return issues;
   };
@@ -246,6 +285,7 @@ const KitchenBuilder = () => {
 
     const hasCollision = placementCollides({
       candidate: position,
+      candidateEquipment: draggedItem,
       placedEquipment: placedEquipmentRef.current,
       equipmentById,
     });
@@ -314,6 +354,7 @@ const KitchenBuilder = () => {
 
     if (!nextPosition || placementCollides({
       candidate: nextPosition,
+      candidateEquipment: equipment,
       placedEquipment: placedEquipmentRef.current,
       equipmentById,
       ignorePlacementId: current.id,
@@ -335,23 +376,13 @@ const KitchenBuilder = () => {
   const handleSave = async () => {
     setIsSaving(true);
     try {
-      await apiClient.saveScaledBatch({
-        recipe_name: `Kitchen Layout - ${interior.name}`,
-        target_servings: 0,
-        total_batch_cost: totalCost,
-        cost_per_unit: 0,
-        prep_time_hours: 0,
-        ingredients: placedEquipment.map(item => ({
-          id: item.id,
-          equipmentId: item.equipmentId,
-          x: item.x,
-          y: item.y,
-          rotation: item.rotation,
-        })),
-      });
+      await apiClient.saveKitchenLayout(
+        { truck_model: truckModel, equipment: placedEquipment, estimated_cost: totalCost }, truckId,
+      );
+      setUnsaved(false);
       toast.success("Layout saved!", { description: "Your kitchen configuration has been saved." });
     } catch (error) {
-      toast.error("Failed to save", { description: "Please try again." });
+      toast.error("Failed to save", { description: error.message });
     } finally {
       setIsSaving(false);
     }
@@ -389,7 +420,7 @@ const KitchenBuilder = () => {
       
       {/* Header */}
       <header className="glass sticky top-0 z-50">
-        <div className="max-w-[1800px] mx-auto px-6 py-3 flex items-center justify-between">
+        <div className="max-w-[1800px] mx-auto px-4 lg:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Link to="/dashboard" className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-lg bg-[#EC5B13] flex items-center justify-center">
@@ -433,10 +464,13 @@ const KitchenBuilder = () => {
           </div>
         </div>
       </header>
+      {(wallet?.pro || truckChoice.trucks.length > 1) && (
+        <div className="border-b border-white/5 px-4 lg:px-6 py-2"><TruckPicker {...truckChoice} hasUnsavedWork={unsaved && placedEquipment.length > 0} /></div>
+      )}
 
-      <div className="flex max-w-[1800px] mx-auto">
+      <div className="flex flex-col lg:flex-row max-w-[1800px] mx-auto">
         {/* Left Panel - Equipment Catalog */}
-        <aside className="w-[320px] border-r border-white/10 h-[calc(100vh-73px)] overflow-y-auto custom-scrollbar bg-[#111118]">
+        <aside className="order-2 lg:order-none w-full lg:w-[320px] shrink-0 border-r border-white/10 h-[60vh] lg:h-[calc(100vh-73px)] overflow-y-auto custom-scrollbar bg-[#111118]">
           {/* Search */}
           <div className="p-4 border-b border-white/10">
             <div className="relative">
@@ -514,14 +548,16 @@ const KitchenBuilder = () => {
         </aside>
 
         {/* Main Floor Plan Area */}
-        <main className="flex-1 h-[calc(100vh-73px)] bg-[#0a0a0e] relative overflow-hidden">
+        <main className="order-1 lg:order-none w-full lg:w-auto lg:flex-1 min-w-0 h-[420px] lg:h-[calc(100vh-73px)] bg-[#0a0a0e] relative overflow-hidden">
           {/* Toolbar */}
-          <div className="absolute top-4 left-4 right-4 flex items-center justify-between z-10">
+          <div className="absolute top-4 left-4 right-4 flex flex-wrap items-center justify-between gap-2 z-20">
             <div className="flex items-center gap-2">
               {/* Truck model selector */}
               <select
+                aria-label="Truck size"
                 value={truckModel}
                 onChange={(e) => {
+                  if (placedEquipment.length && !window.confirm("Changing the truck size clears the equipment on the floor plan. Continue?")) return;
                   setTruckModel(e.target.value);
                   commitPlacedEquipment([]);
                   setSelectedItem(null);
@@ -555,11 +591,11 @@ const KitchenBuilder = () => {
                 </>
               )}
               <div className="flex items-center gap-1 bg-white/10 rounded-lg p-1">
-                <button onClick={() => setZoom(Math.max(0.5, zoom - 0.1))} className="p-1.5 hover:bg-white/10 rounded">
+                <button aria-label="Zoom out" onClick={() => setZoom(Math.max(0.5, zoom - 0.1))} className="p-1.5 hover:bg-white/10 rounded">
                   <ZoomOut className="w-4 h-4" />
                 </button>
                 <span className="text-xs w-12 text-center">{Math.round(zoom * 100)}%</span>
-                <button onClick={() => setZoom(Math.min(2, zoom + 0.1))} className="p-1.5 hover:bg-white/10 rounded">
+                <button aria-label="Zoom in" onClick={() => setZoom(Math.min(2, zoom + 0.1))} className="p-1.5 hover:bg-white/10 rounded">
                   <ZoomIn className="w-4 h-4" />
                 </button>
               </div>
@@ -568,13 +604,13 @@ const KitchenBuilder = () => {
 
           {/* Floor Plan */}
           <div 
-            className="absolute inset-0 flex items-center justify-center p-20"
+            className="absolute inset-0 flex items-center justify-center pt-24 lg:p-20"
             onDragOver={(e) => e.preventDefault()}
             onDrop={handleDrop}
           >
             <div
               ref={floorPlanRef}
-              className="relative bg-[#1a1a2e] border-4 border-white/20 rounded-lg shadow-2xl"
+              className="relative shrink-0 bg-[#1a1a2e] border-4 border-white/20 rounded-lg shadow-2xl"
               style={{
                 width: `${interior.width * 2.5 * zoom}px`,
                 height: `${interior.depth * 2.5 * zoom}px`,
@@ -609,7 +645,7 @@ const KitchenBuilder = () => {
               </div>
 
               {/* Placed Equipment */}
-              {placedEquipment.map(item => {
+              {drawOrder.map(item => {
                 const equipData = equipmentById[item.equipmentId];
                 if (!equipData) return null;
                 
@@ -620,7 +656,7 @@ const KitchenBuilder = () => {
                   <div
                     key={item.id}
                     onClick={() => setSelectedItem(isSelected ? null : item.id)}
-                    className={`absolute cursor-pointer transition-all ${
+                    className={`absolute cursor-pointer transition-all ${equipData.overhead ? "opacity-40" : ""} ${
                       isSelected ? "ring-2 ring-[#EC5B13] z-10" : "hover:ring-2 hover:ring-white/50"
                     }`}
                     style={{
@@ -645,15 +681,16 @@ const KitchenBuilder = () => {
           </div>
 
           {/* Validation Panel */}
-          {showValidation && validationIssues.length > 0 && (
+          {showValidation && (
             <div className="absolute bottom-4 left-4 right-4 bg-black/80 backdrop-blur-sm border border-white/20 rounded-lg p-4">
               <h3 className="text-sm font-bold mb-2 flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 text-amber-400" />
                 Planning Checks
               </h3>
               <p className="text-[10px] text-white/60 mb-2">
-                Fit guidance only. Confirm final equipment, ventilation, fire, and health requirements with local authorities and licensed installers.
+                Fit guidance only. This does not check gas, fire suppression, power, water or vehicle weight. Confirm final equipment, ventilation, fire, and health requirements with local authorities and licensed installers.
               </p>
+              {validationIssues.length === 0 && <p className="text-xs">Nothing is missing from the basic layout checks.</p>}
               <div className="space-y-1">
                 {validationIssues.map((issue, i) => (
                   <div key={i} className={`text-xs flex items-center gap-2 ${
@@ -668,7 +705,7 @@ const KitchenBuilder = () => {
         </main>
 
         {/* Right Panel - Summary */}
-        <aside className="w-[280px] border-l border-white/10 h-[calc(100vh-73px)] overflow-y-auto custom-scrollbar bg-[#111118] p-5">
+        <aside className="order-3 lg:order-none w-full lg:w-[280px] shrink-0 border-l border-white/10 lg:h-[calc(100vh-73px)] overflow-y-auto custom-scrollbar bg-[#111118] p-5">
           {/* Space Stats */}
           <div className="mb-6">
             <h3 className="text-xs text-white/60 uppercase tracking-widest font-bold mb-3">Space Utilization</h3>
@@ -723,7 +760,7 @@ const KitchenBuilder = () => {
             <h3 className="text-xs text-white/60 uppercase tracking-widest font-bold mb-3">Estimated Cost</h3>
             <div className="bg-[#EC5B13]/10 border border-[#EC5B13]/30 rounded-lg p-4">
               <p className="text-3xl font-black text-[#EC5B13]">${totalCost.toLocaleString()}</p>
-              <p className="text-xs text-white/60 mt-1">Equipment only, excludes installation</p>
+              <p className="text-xs text-white/60 mt-1">Planning estimate for equipment only. Not a quote.</p>
             </div>
           </div>
 
@@ -736,12 +773,6 @@ const KitchenBuilder = () => {
             >
               {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
               {isExporting ? "Exporting..." : "Export PDF"}
-            </button>
-            <button
-              onClick={() => toast.info("Quote request coming soon")}
-              className="text-[#0D0D0D] w-full py-3 bg-[#EC5B13] rounded-lg text-sm font-bold flex items-center justify-center gap-2 hover:bg-[#EC5B13]/90 transition-all"
-            >
-              <FileText className="w-4 h-4" /> Get Quote
             </button>
           </div>
         </aside>

@@ -1,5 +1,6 @@
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
+import { formatMinutes, lineTotal } from './recipeMath.mjs';
 
 // Generate PDF from an element
 export const exportToPDF = async (elementId, filename, options = {}) => {
@@ -38,28 +39,21 @@ export const exportToPDF = async (elementId, filename, options = {}) => {
   const imgHeight = (canvas.height * imgWidth) / canvas.width;
 
   // Add image to PDF (may span multiple pages)
-  let y = margin;
   const maxHeight = pageHeight - (margin * 2);
   
   if (imgHeight <= maxHeight) {
-    pdf.addImage(imgData, 'PNG', margin, y, imgWidth, imgHeight);
+    pdf.addImage(imgData, 'PNG', margin, margin, imgWidth, imgHeight);
   } else {
-    // Multi-page support
-    let remainingHeight = imgHeight;
-    let sourceY = 0;
-    
-    while (remainingHeight > 0) {
-      const sliceHeight = Math.min(remainingHeight, maxHeight);
-      const sliceRatio = sliceHeight / imgHeight;
-      
-      pdf.addImage(imgData, 'PNG', margin, y, imgWidth, imgHeight, undefined, 'FAST', 0);
-      
-      remainingHeight -= maxHeight;
-      if (remainingHeight > 0) {
-        pdf.addPage();
-        y = margin;
-      }
-      sourceY += sliceHeight;
+    // Cut the picture into page-sized pieces so each page continues where the last one stopped.
+    const slicePixels = Math.floor((maxHeight * canvas.width) / imgWidth);
+    for (let top = 0; top < canvas.height; top += slicePixels) {
+      const height = Math.min(slicePixels, canvas.height - top);
+      const slice = document.createElement('canvas');
+      slice.width = canvas.width;
+      slice.height = height;
+      slice.getContext('2d').drawImage(canvas, 0, top, canvas.width, height, 0, 0, canvas.width, height);
+      if (top > 0) pdf.addPage();
+      pdf.addImage(slice.toDataURL('image/png'), 'PNG', margin, margin, imgWidth, (height * imgWidth) / canvas.width);
     }
   }
 
@@ -77,7 +71,6 @@ export const exportRecipeToPDF = (recipe) => {
 
   const pageWidth = pdf.internal.pageSize.getWidth();
   const margin = 20;
-  let y = margin;
 
   // Header
   pdf.setFillColor(13, 13, 13);
@@ -92,7 +85,7 @@ export const exportRecipeToPDF = (recipe) => {
   pdf.setFontSize(10);
   pdf.text('Foodtruck Apollo', pageWidth - margin, 28, { align: 'right' });
   
-  y = 55;
+  let y = 55;
 
   // Recipe Stats
   pdf.setTextColor(100, 116, 139);
@@ -100,10 +93,10 @@ export const exportRecipeToPDF = (recipe) => {
   pdf.setFont('helvetica', 'normal');
   
   const stats = [
-    `Prep: ${recipe.prep_time || 45} mins`,
-    `Cook: ${Math.floor((recipe.cook_time || 720) / 60)} hours`,
-    `Yield: ${recipe.batch_yield || 24} servings`,
-    `Cost: $${recipe.cost_per_serving || '5.17'}/serving`
+    `Prep: ${recipe.prep_time ?? 0} mins`,
+    `Cook: ${formatMinutes(recipe.cook_time)}`,
+    `Yield: ${recipe.batch_yield} servings`,
+    `Cost: $${Number(recipe.cost_per_serving || 0).toFixed(2)}/serving`
   ];
   pdf.text(stats.join('  •  '), margin, y);
   y += 15;
@@ -115,12 +108,16 @@ export const exportRecipeToPDF = (recipe) => {
   pdf.text('INGREDIENTS', margin, y);
   y += 8;
 
-  pdf.setTextColor(226, 232, 240);
+  pdf.setTextColor(30, 41, 59);
   pdf.setFontSize(10);
   pdf.setFont('helvetica', 'normal');
 
   (recipe.ingredients || []).forEach((ing) => {
-    const line = `• ${ing.name} - ${ing.qty} ${ing.unit} ($${ing.total?.toFixed(2) || '0.00'})`;
+    if (y > 275) {
+      pdf.addPage();
+      y = margin;
+    }
+    const line = `• ${ing.name} - ${ing.qty} ${ing.unit} ($${lineTotal(ing).toFixed(2)})`;
     pdf.text(line, margin, y);
     y += 6;
   });
@@ -130,10 +127,14 @@ export const exportRecipeToPDF = (recipe) => {
   pdf.setTextColor(236, 91, 19);
   pdf.setFontSize(14);
   pdf.setFont('helvetica', 'bold');
+  if (y > 262) {
+    pdf.addPage();
+    y = margin;
+  }
   pdf.text('METHOD', margin, y);
   y += 8;
 
-  pdf.setTextColor(226, 232, 240);
+  pdf.setTextColor(30, 41, 59);
   pdf.setFontSize(10);
   pdf.setFont('helvetica', 'normal');
 
@@ -151,15 +152,18 @@ export const exportRecipeToPDF = (recipe) => {
     
     pdf.setTextColor(100, 116, 139);
     pdf.setFontSize(9);
-    pdf.text(`Time: ${step.time} | Temp: ${step.temp}`, margin, y);
-    y += 5;
+    const details = [step.time && `Time: ${step.time}`, step.temp && `Temp: ${step.temp}`].filter(Boolean).join(' | ');
+    if (details) {
+      pdf.text(details, margin, y);
+      y += 5;
+    }
     
-    pdf.setTextColor(226, 232, 240);
+    pdf.setTextColor(30, 41, 59);
     pdf.setFontSize(10);
     pdf.setFont('helvetica', 'normal');
     
     // Word wrap content
-    const lines = pdf.splitTextToSize(step.content, pageWidth - (margin * 2));
+    const lines = pdf.splitTextToSize(step.content || '', pageWidth - (margin * 2));
     lines.forEach(line => {
       if (y > 280) {
         pdf.addPage();
@@ -234,18 +238,22 @@ export const exportKitchenLayoutToPDF = async (layoutData, canvasElement) => {
   pdf.text('Equipment List', listX, y);
   y += 8;
 
-  pdf.setTextColor(226, 232, 240);
+  pdf.setTextColor(30, 41, 59);
   pdf.setFontSize(9);
   pdf.setFont('helvetica', 'normal');
 
   let totalCost = 0;
   (layoutData.equipment || []).forEach((item) => {
+    if (y > pageHeight - 25) {
+      pdf.addPage();
+      y = margin;
+    }
     pdf.text(`• ${item.name}`, listX, y);
     y += 4;
     pdf.setTextColor(100, 116, 139);
     pdf.text(`  $${item.price?.toLocaleString() || '0'}`, listX, y);
     y += 5;
-    pdf.setTextColor(226, 232, 240);
+    pdf.setTextColor(30, 41, 59);
     totalCost += (item.price || 0);
   });
 

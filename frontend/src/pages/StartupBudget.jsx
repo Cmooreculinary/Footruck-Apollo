@@ -1,0 +1,285 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { Plus, Printer, X } from "lucide-react";
+import { toast } from "sonner";
+import PageShell, { cardClass, fieldClass, primaryButton, secondaryButton } from "@/components/PageShell";
+import TruckPicker from "@/components/TruckPicker";
+import { useAuth } from "@/contexts/AuthContext";
+import { useTrucks } from "@/hooks/useTrucks";
+import { useWallet } from "@/hooks/useWallet";
+import { apiClient } from "@/lib/api";
+import { formatDollars } from "@/lib/breakEven.mjs";
+import { buildBusinessPlan, fromSavedBudget } from "@/lib/businessPlan.mjs";
+import { summarizeCrew } from "@/lib/payrollPlan.mjs";
+import { MONTHLY_LINES, ONE_TIME_LINES, analyzeBudget } from "@/lib/startupBudget.mjs";
+
+const NOTES = [
+  ["concept", "What is the business?", "What you sell, and what makes it worth a stop."],
+  ["owner_background", "Why you?", "Your work history and anyone helping you run it."],
+  ["locations", "Where will you sell?", "Streets, events, markets, and your commissary."],
+  ["marketing", "How will people find you?", "Social pages, regular spots, catering."],
+];
+const NUMBERS = [
+  ["contingency_percent", "Extra for surprises (%)", 100],
+  ["reserve_months", "Months of bills to keep in cash", 24],
+  ["own_cash", "Your own cash ($)", 100_000_000],
+  ["loan_amount", "Loan you want ($)", 100_000_000],
+  ["loan_rate_percent", "Loan interest rate (% a year)", 100],
+  ["loan_months", "Loan length (months)", 600],
+];
+
+let nextKey = 0;
+const toLine = (label, amount = "") => ({ key: nextKey++, label, amount });
+const emptyBudget = () => ({
+  notes: { business_name: "", concept: "", owner_background: "", locations: "", marketing: "" },
+  one_time: ONE_TIME_LINES.map((label) => toLine(label)),
+  monthly: MONTHLY_LINES.map((label) => toLine(label)),
+  contingency_percent: "", reserve_months: "", own_cash: "", loan_amount: "", loan_rate_percent: "", loan_months: "",
+});
+const fromServer = (saved) => ({
+  ...emptyBudget(),
+  notes: saved.notes,
+  one_time: saved.one_time.map((line) => toLine(line.label, line.amount || "")),
+  monthly: saved.monthly.map((line) => toLine(line.label, line.amount || "")),
+  ...Object.fromEntries(NUMBERS.map(([key]) => [key, saved[key] || ""])),
+});
+const linesToSave = (lines) => lines
+  .filter((line) => line.label.trim())
+  .map((line) => ({ label: line.label.trim(), amount: Number(line.amount) || 0 }));
+const toServer = (budget) => ({
+  notes: budget.notes,
+  one_time: linesToSave(budget.one_time),
+  monthly: linesToSave(budget.monthly),
+  ...Object.fromEntries(NUMBERS.map(([key]) => [key, Number(budget[key]) || 0])),
+});
+
+const LineEditor = ({ title, lines, onChange, suggestion, testId }) => {
+  const update = (key, change) => onChange(lines.map((line) => (line.key === key ? { ...line, ...change } : line)));
+  return (
+    <section className={cardClass} data-testid={testId}>
+      <h2 className="font-heading text-xl font-bold">{title}</h2>
+      <div className="mt-4 space-y-2">
+        {lines.map((line) => (
+          <div key={line.key} className="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
+            <input className={`${fieldClass} min-w-0 sm:!w-auto sm:flex-1`} maxLength={120} value={line.label} aria-label="Cost name" placeholder="Cost name" onChange={(event) => update(line.key, { label: event.target.value })} />
+            <input className={`${fieldClass} !w-28 text-right sm:!w-36`} type="number" min="0" max="100000000" step="0.01" inputMode="decimal" value={line.amount} aria-label={`Amount in dollars for ${line.label || "this cost"}`} placeholder="$" onChange={(event) => update(line.key, { amount: event.target.value })} />
+            <button type="button" className="flex h-11 w-9 shrink-0 items-center justify-center text-zinc-500 hover:text-white" aria-label={`Remove ${line.label || "this cost"}`} onClick={() => onChange(lines.filter((item) => item.key !== line.key))}><X className="h-4 w-4" /></button>
+          </div>
+        ))}
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" className={secondaryButton} disabled={lines.length >= 60} onClick={() => onChange([...lines, toLine("")])}><Plus className="h-4 w-4" /> Add a cost</button>
+        {suggestion && (
+          <button
+            type="button" className={secondaryButton}
+            onClick={() => {
+              const existing = lines.find((line) => line.label === suggestion.label);
+              if (existing) update(existing.key, { amount: suggestion.amount });
+              else onChange([...lines, toLine(suggestion.label, suggestion.amount)]);
+            }}
+          >
+            {suggestion.text}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+};
+
+const PlanDocument = ({ plan }) => (
+  <article className="rounded-2xl bg-white p-6 text-zinc-900 sm:p-10 print:rounded-none print:p-0" data-testid="business-plan">
+    <h2 className="text-3xl font-bold">{plan.name}</h2>
+    <p className="mt-1 text-sm text-zinc-600">Business plan, {new Date().toLocaleDateString(undefined, { dateStyle: "long" })}</p>
+    {plan.sections.map((section) => (
+      <section key={section.title} className="mt-7">
+        <h3 className="break-after-avoid border-b border-zinc-300 pb-1 text-lg font-bold">{section.title}</h3>
+        {section.text.map((text) => <p key={text} className="mt-2 whitespace-pre-wrap break-words">{text}</p>)}
+        {section.rows.length > 0 && (
+          <table className="mt-2 w-full text-sm">
+            <tbody>
+              {section.rows.map(([label, value], index) => (
+                <tr key={index} className={`break-inside-avoid border-b border-zinc-100 ${label.startsWith("Total") ? "font-bold" : ""}`}>
+                  <th scope="row" className="py-1.5 pr-4 text-left font-[inherit]">{label}</th>
+                  <td className="py-1.5 text-right">{value}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+    ))}
+    <p className="mt-8 border-t border-zinc-300 pt-3 text-xs text-zinc-600">
+      Every figure was entered by the owner or worked out from the owner's figures. They are plans, not promises, and have not been checked by an accountant.
+    </p>
+  </article>
+);
+
+const Budget = () => {
+  const truckChoice = useTrucks();
+  const { truckId, ready } = truckChoice;
+  const [budget, setBudget] = useState(null);
+  const [saved, setSaved] = useState(null);
+  const [unsaved, setUnsaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  // Answers for a truck that is no longer on screen are dropped.
+  const currentTruck = useRef(truckId);
+  currentTruck.current = truckId;
+
+  const load = useCallback(async () => {
+    setError("");
+    try {
+      const work = await apiClient.getBusinessPlan(truckId);
+      if (currentTruck.current !== truckId) return;
+      setSaved(work);
+      setBudget(work.budget ? fromServer(work.budget) : emptyBudget());
+      setUnsaved(false);
+    } catch (loadError) {
+      setError(loadError.message);
+    }
+  }, [truckId]);
+
+  useEffect(() => {
+    if (!ready) return;
+    setBudget(null);
+    load();
+  }, [ready, load]);
+
+  const change = (update) => {
+    setBudget((current) => ({ ...current, ...update }));
+    setUnsaved(true);
+  };
+
+  const save = async (event) => {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      await apiClient.saveStartupBudget(toServer(budget), truckId);
+      await load();
+      toast.success("Budget saved");
+    } catch (saveError) {
+      toast.error("Not saved", { description: saveError.message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const picker = <div className="print:hidden"><TruckPicker {...truckChoice} hasUnsavedWork={unsaved} /></div>;
+  if (error) {
+    return (
+      <>
+        {picker}
+        <p role="alert" className="text-red-400">{error}</p>
+        <button type="button" className={secondaryButton} onClick={load}>Try again</button>
+      </>
+    );
+  }
+  if (!budget) return <p role="status">Loading…</p>;
+
+  const totals = analyzeBudget(fromSavedBudget(toServer(budget)));
+  const plan = buildBusinessPlan(saved);
+  const weeklyWages = saved.payroll ? summarizeCrew(saved.payroll.crew_schedule).wages / 100 : 0;
+  const summary = [
+    ["You need", formatDollars(totals.needed)],
+    ["You have, with the loan", formatDollars(totals.funding)],
+    totals.gap > 0 ? ["Still to find", formatDollars(totals.gap)] : ["Left over", formatDollars(-totals.gap)],
+    ["Bills each month", formatDollars(totals.monthlyTotal)],
+    ["Loan payment", totals.loanPayment === null ? "Add the loan length" : formatDollars(totals.loanPayment)],
+    ["Months of bills your cash covers", totals.monthsCovered === null ? "Add your bills" : totals.monthsCovered.toFixed(1)],
+  ];
+
+  return (
+    <>
+      {picker}
+      <form onSubmit={save} className="space-y-6 print:hidden">
+        <p className="text-sm text-zinc-400">Nothing is filled in for you. Use real quotes where you can.</p>
+        <LineEditor
+          title="One-time costs" testId="one-time-costs" lines={budget.one_time} onChange={(one_time) => change({ one_time })}
+          suggestion={saved.kitchen?.estimated_cost ? { label: "Kitchen equipment", amount: saved.kitchen.estimated_cost, text: `Use my kitchen estimate, ${formatDollars(saved.kitchen.estimated_cost)}` } : null}
+        />
+        <LineEditor
+          title="Bills every month" testId="monthly-costs" lines={budget.monthly} onChange={(monthly) => change({ monthly })}
+          suggestion={weeklyWages ? { label: "Crew wages", amount: Math.round((weeklyWages * 5200) / 12) / 100, text: `Use my crew plan, ${formatDollars((weeklyWages * 52) / 12)} before payroll taxes` } : null}
+        />
+        <section className={cardClass}>
+          <h2 className="font-heading text-xl font-bold">Cash and loan</h2>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            {NUMBERS.map(([key, label, max]) => (
+              <label key={key} className="block text-sm text-zinc-400">
+                {label}
+                <input className={`${fieldClass} mt-1`} type="number" min="0" max={max} step={key === "loan_months" ? 1 : "any"} inputMode="decimal" value={budget[key]} onChange={(event) => change({ [key]: event.target.value })} data-testid={`budget-${key}`} />
+              </label>
+            ))}
+          </div>
+        </section>
+        <section className="grid grid-cols-2 gap-3 lg:grid-cols-3" aria-label="Your totals" data-testid="budget-summary">
+          {summary.map(([label, value]) => (
+            <div key={label} className="rounded-xl border border-white/10 bg-[#0d1018] p-4">
+              <p className="text-sm text-zinc-400">{label}</p>
+              <p className="mt-1 text-xl font-bold text-white">{value}</p>
+            </div>
+          ))}
+        </section>
+        <section className={cardClass}>
+          <h2 className="font-heading text-xl font-bold">In your own words</h2>
+          <p className="mt-1 text-sm text-zinc-400">These print in your business plan exactly as you write them.</p>
+          <label className="mt-4 block text-sm text-zinc-400">
+            Business name
+            <input className={`${fieldClass} mt-1`} maxLength={120} value={budget.notes.business_name} onChange={(event) => change({ notes: { ...budget.notes, business_name: event.target.value } })} />
+          </label>
+          {NOTES.map(([key, label, hint]) => (
+            <label key={key} className="mt-4 block text-sm text-zinc-400">
+              {label} <span className="text-zinc-500">{hint}</span>
+              <textarea className={`${fieldClass} mt-1`} rows={3} maxLength={2000} value={budget.notes[key]} onChange={(event) => change({ notes: { ...budget.notes, [key]: event.target.value } })} data-testid={`note-${key}`} />
+            </label>
+          ))}
+        </section>
+        <button type="submit" className={primaryButton} disabled={busy} data-testid="save-budget-btn">{busy ? "Saving…" : "Save budget"}</button>
+      </form>
+
+      <section className="space-y-4">
+        <div className="print:hidden">
+          <h2 className="font-heading text-2xl font-bold">Your business plan</h2>
+          <p className="mt-1 text-sm text-zinc-400">Built from everything you have saved. {unsaved && "Save your budget to update it."}</p>
+          {plan.missing.length > 0 && (
+            <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm" data-testid="plan-missing">
+              <p className="font-semibold text-amber-200">Still to add before you show a lender</p>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-zinc-300">{plan.missing.map((item) => <li key={item}>{item}</li>)}</ul>
+            </div>
+          )}
+          <button type="button" className={`${secondaryButton} mt-4`} disabled={unsaved || !plan.sections.length} onClick={() => window.print()} data-testid="print-plan-btn">
+            <Printer className="h-4 w-4" /> Print or save as PDF
+          </button>
+        </div>
+        {plan.sections.length > 0 && <PlanDocument plan={plan} />}
+      </section>
+    </>
+  );
+};
+
+const StartupBudget = () => {
+  const { user, loading } = useAuth();
+  const { wallet, error } = useWallet();
+
+  return (
+    <div className="startup-budget">
+      <PageShell title="Real Budget and Business Plan" path="/startup-budget" wide intro="Your own numbers, from buying the truck to opening day, and a plan you can take to a lender.">
+        {!loading && !user && <p><Link className="text-[#F4793B] underline" to="/login">Sign in</Link> to use this tool.</p>}
+        {error && <p role="alert" className="text-red-400">{error}</p>}
+        {wallet?.pro === false && (
+          <section className={cardClass} data-testid="pro-needed">
+            <h2 className="font-heading text-xl font-bold">This tool is part of Pro</h2>
+            <p className="mt-2 text-zinc-300">Pro is one payment, not a monthly plan. The Break-Even Analyzer stays free.</p>
+            <div className="mt-4 flex flex-wrap gap-3">
+              <Link to="/pricing" className={primaryButton}>See Pro</Link>
+              <Link to="/break-even" className={secondaryButton}>Open Break-Even</Link>
+            </div>
+          </section>
+        )}
+        {wallet?.pro && <Budget />}
+      </PageShell>
+    </div>
+  );
+};
+
+export default StartupBudget;

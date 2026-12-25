@@ -1,6 +1,7 @@
 """
 Paint Shop API Tests - Testing truck design endpoints with full state persistence
 Tests: POST /api/truck-designs, GET /api/truck-designs/latest
+The signed-in test account needs Pro, because these designs use every truck upgrade.
 Focus: All new fields (lettering_x, lettering_y, lettering_font, awning_color, lights_color, racing_stripe_color, etc.)
 """
 import pytest
@@ -63,12 +64,12 @@ class TestPaintShopAPI:
         assert data["status"] == "healthy"
         print("✓ API health check passed")
     
-    def test_create_truck_design_with_all_fields(self):
+    def test_create_truck_design_with_all_fields(self, signed_in_headers):
         """Test POST /api/truck-designs with full payload including all new fields"""
         response = requests.post(
             f"{BASE_URL}/api/truck-designs",
             json=self.test_design,
-            headers={"Content-Type": "application/json"}
+            headers=signed_in_headers
         )
         
         assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
@@ -117,50 +118,38 @@ class TestPaintShopAPI:
         print("✓ Create truck design with all fields passed")
         return data
     
-    def test_get_latest_truck_design(self):
-        """Test GET /api/truck-designs/latest returns saved design with all fields"""
-        # First create a design
+    def test_get_latest_truck_design(self, signed_in_headers):
+        url = f"{BASE_URL}/api/truck-designs"
         create_response = requests.post(
-            f"{BASE_URL}/api/truck-designs",
-            json=self.test_design,
-            headers={"Content-Type": "application/json"}
+            url, json=self.test_design, headers=signed_in_headers, timeout=10,
         )
         assert create_response.status_code == 200
-        
-        # Then get latest
-        response = requests.get(f"{BASE_URL}/api/truck-designs/latest")
-        
-        # Note: Without auth, this may return null or a different design
-        # The endpoint returns the latest design for the current user (or all if no auth)
+
+        latest_url = f"{url}/latest"
+        assert requests.get(latest_url, timeout=10).status_code == 401
+        response = requests.get(latest_url, headers=signed_in_headers, timeout=10)
         assert response.status_code == 200
-        data = response.json()
-        
-        if data:
-            # Verify structure has all new fields
-            assert "lettering_x" in data or data.get("lettering_x") is None
-            assert "lettering_y" in data or data.get("lettering_y") is None
-            assert "lettering_font" in data or data.get("lettering_font") is None
-            assert "awning_color" in data or data.get("awning_color") is None
-            assert "lights_color" in data or data.get("lights_color") is None
-            assert "racing_stripe_color" in data or data.get("racing_stripe_color") is None
-            assert "racing_stripe_width" in data or data.get("racing_stripe_width") is None
-            assert "logo_x" in data or data.get("logo_x") is None
-            assert "logo_y" in data or data.get("logo_y") is None
-            assert "logo_scale" in data or data.get("logo_scale") is None
-            assert "logo_rotation" in data or data.get("logo_rotation") is None
-            print("✓ Get latest truck design passed - all new fields present in schema")
-        else:
-            print("✓ Get latest truck design passed - returned null (no designs for unauthenticated user)")
-    
-    def test_get_all_truck_designs(self):
-        """Test GET /api/truck-designs returns list"""
-        response = requests.get(f"{BASE_URL}/api/truck-designs")
+        saved = response.json()
+        assert saved["id"] == create_response.json()["id"]
+        for field, value in self.test_design.items():
+            assert saved[field] == value, field
+
+    def test_get_all_truck_designs(self, signed_in_headers):
+        url = f"{BASE_URL}/api/truck-designs"
+        create_response = requests.post(
+            url, json=self.test_design, headers=signed_in_headers, timeout=10,
+        )
+        assert create_response.status_code == 200
+        saved_id = create_response.json()["id"]
+
+        assert requests.get(url, timeout=10).status_code == 401
+        response = requests.get(url, headers=signed_in_headers, timeout=10)
         assert response.status_code == 200
-        data = response.json()
-        assert isinstance(data, list)
-        print(f"✓ Get all truck designs passed - returned {len(data)} designs")
-    
-    def test_create_design_with_minimal_fields(self):
+        designs = response.json()
+        assert isinstance(designs, list)
+        assert any(design["id"] == saved_id for design in designs)
+
+    def test_create_design_with_minimal_fields(self, signed_in_headers):
         """Test POST /api/truck-designs with only required fields"""
         minimal_design = {
             "primary_color": "#FFFFFF",
@@ -172,7 +161,7 @@ class TestPaintShopAPI:
         response = requests.post(
             f"{BASE_URL}/api/truck-designs",
             json=minimal_design,
-            headers={"Content-Type": "application/json"}
+            headers=signed_in_headers
         )
         
         assert response.status_code == 200
@@ -181,7 +170,7 @@ class TestPaintShopAPI:
         assert data["business_name"] == minimal_design["business_name"]
         print("✓ Create design with minimal fields passed")
     
-    def test_create_design_with_lettering_position(self):
+    def test_create_design_with_lettering_position(self, signed_in_headers):
         """Test that lettering_x and lettering_y are properly persisted"""
         design_with_position = {
             "primary_color": "#FF0000",
@@ -198,7 +187,7 @@ class TestPaintShopAPI:
         response = requests.post(
             f"{BASE_URL}/api/truck-designs",
             json=design_with_position,
-            headers={"Content-Type": "application/json"}
+            headers=signed_in_headers
         )
         
         assert response.status_code == 200
@@ -209,7 +198,7 @@ class TestPaintShopAPI:
         assert data["lettering_color"] == "#FFD700"
         print("✓ Create design with lettering position passed")
     
-    def test_create_design_with_racing_stripe(self):
+    def test_create_design_with_racing_stripe(self, signed_in_headers):
         """Test racing stripe fields are properly persisted"""
         design_with_stripe = {
             "primary_color": "#000000",
@@ -224,7 +213,7 @@ class TestPaintShopAPI:
         response = requests.post(
             f"{BASE_URL}/api/truck-designs",
             json=design_with_stripe,
-            headers={"Content-Type": "application/json"}
+            headers=signed_in_headers
         )
         
         assert response.status_code == 200
@@ -234,7 +223,7 @@ class TestPaintShopAPI:
         assert "racing_stripe" in data["accessories"]
         print("✓ Create design with racing stripe passed")
     
-    def test_create_design_with_all_accessories(self):
+    def test_create_design_with_all_accessories(self, signed_in_headers):
         """Test all accessory fields are properly persisted"""
         design_with_accessories = {
             "primary_color": "#EC5B13",
@@ -251,7 +240,7 @@ class TestPaintShopAPI:
         response = requests.post(
             f"{BASE_URL}/api/truck-designs",
             json=design_with_accessories,
-            headers={"Content-Type": "application/json"}
+            headers=signed_in_headers
         )
         
         assert response.status_code == 200
@@ -273,11 +262,15 @@ class TestTruckImages:
 
     @pytest.mark.parametrize("truck", [f"truck_{n:02d}" for n in range(1, 7)])
     def test_truck_image(self, truck):
-        """Each truck PNG should be accessible from the frontend host"""
-        response = requests.get(f"{FRONTEND_URL}/trucks/{truck}.png")
+        response = requests.get(f"{FRONTEND_URL}/trucks/{truck}.webp", timeout=10)
         assert response.status_code == 200
-        assert "image" in response.headers.get("content-type", "")
-        print(f"✓ {truck}.png accessible")
+        assert response.headers.get("content-type", "").split(";", 1)[0].strip() == "image/webp"
+        image = response.content
+        assert len(image) >= 20
+        assert image[:4] == b"RIFF"
+        assert image[8:12] == b"WEBP"
+        assert image[12:16] in {b"VP8 ", b"VP8L", b"VP8X"}
+        assert int.from_bytes(image[4:8], "little") + 8 == len(image)
 
 
 if __name__ == "__main__":

@@ -1,8 +1,8 @@
-import React, { useState } from "react";
-import { Link } from "react-router-dom";
-import { Users, Briefcase, GraduationCap, Camera, PartyPopper, UsersRound, Plus, Check, Download, User, Loader2, Save } from "lucide-react";
+import React, { useState, useEffect } from "react";
+import { Users, Briefcase, GraduationCap, Camera, PartyPopper, UsersRound, Check, User, Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
 import SEO from "@/components/SEO";
+import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api";
 
 const archetypes = [
@@ -16,10 +16,25 @@ const archetypes = [
 const incomeLabels = ["$", "$$", "$$$", "$$$$"];
 
 const TargetCustomerProfiling = () => {
+  const { user } = useAuth();
   const [selectedArchetypes, setSelectedArchetypes] = useState(["corporate"]);
   const [ageRange, setAgeRange] = useState([24, 45]);
   const [incomeLevel, setIncomeLevel] = useState(2);
   const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    if (!user) return undefined;
+    let current = true;
+    apiClient.getLatestCustomerProfile()
+      .then((saved) => {
+        if (!current || !saved) return;
+        setSelectedArchetypes(saved.archetypes);
+        setAgeRange(saved.age_range);
+        setIncomeLevel(saved.income_level);
+      })
+      .catch((error) => { if (current) toast.error("Saved profile not loaded", { description: error.message }); });
+    return () => { current = false; };
+  }, [user]);
 
   const toggleArchetype = (id) => {
     if (selectedArchetypes.includes(id)) {
@@ -43,14 +58,10 @@ const TargetCustomerProfiling = () => {
       });
       toast.success("Profile saved!", { description: "Your target customer profile has been saved." });
     } catch (error) {
-      toast.error("Failed to save", { description: "Please try again." });
+      toast.error("Failed to save", { description: error.message });
     } finally {
       setIsSaving(false);
     }
-  };
-
-  const handleDownloadPDF = () => {
-    toast.info("PDF export coming soon", { description: "This feature is in development." });
   };
 
   const primaryArchetype = archetypes.find(a => a.id === selectedArchetypes[0]) || archetypes[0];
@@ -62,9 +73,9 @@ const TargetCustomerProfiling = () => {
         description="Define your ideal food truck customer. Build customer archetypes, set demographics, and generate real-time persona profiles."
         url="/target-customer"
       />
-      <div className="flex h-screen overflow-hidden">
+      <div className="flex min-h-screen lg:h-screen lg:overflow-hidden">
         {/* Sidebar */}
-        <aside className="w-64 border-r border-border-col bg-surface flex flex-col shrink-0">
+        <aside className="hidden lg:flex w-64 border-r border-border-col bg-surface flex-col shrink-0">
           <div className="p-5 border-b border-border-col flex items-center gap-3">
             <div className="flex gap-1">
               <div className="w-3 h-3 bg-primary rounded-sm"></div>
@@ -101,20 +112,11 @@ const TargetCustomerProfiling = () => {
               </div>
             </nav>
           </div>
-          <div className="p-4 border-t border-border-col">
-            <div className="flex items-center justify-between mb-1">
-              <p className="text-xs text-slate-500">Workshop Progress</p>
-              <p className="text-xs font-bold text-primary">35%</p>
-            </div>
-            <div className="w-full h-1.5 bg-border-col rounded-full overflow-hidden">
-              <div className="h-full bg-primary rounded-full" style={{width: '35%'}}></div>
-            </div>
-          </div>
         </aside>
 
         {/* Main */}
-        <div className="flex-1 flex overflow-hidden">
-          <main className="flex-1 overflow-y-auto p-8">
+        <div className="flex-1 min-w-0 flex flex-col lg:flex-row lg:overflow-hidden">
+          <main className="flex-1 lg:overflow-y-auto p-4 lg:p-8">
             {/* Breadcrumb + Header */}
             <div className="flex items-center gap-2 text-xs text-slate-500 mb-2">
               <span className="text-primary font-bold uppercase tracking-wider">Module 2</span>
@@ -133,7 +135,7 @@ const TargetCustomerProfiling = () => {
                 </div>
                 <span className="text-[10px] text-slate-500 uppercase tracking-widest font-bold">Multiple Choice</span>
               </div>
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {archetypes.map((arch) => {
                   const Icon = arch.icon;
                   const isSelected = selectedArchetypes.includes(arch.id);
@@ -159,10 +161,6 @@ const TargetCustomerProfiling = () => {
                     </div>
                   );
                 })}
-                <div className="border-2 border-dashed border-border-col rounded-xl p-5 cursor-pointer hover:border-primary/50 transition-colors flex items-center justify-center gap-2 text-slate-500 hover:text-slate-300">
-                  <Plus className="w-6 h-6" />
-                  <span className="font-bold">Add Custom</span>
-                </div>
               </div>
             </div>
 
@@ -183,6 +181,7 @@ const TargetCustomerProfiling = () => {
                     type="range" 
                     min="16" 
                     max="65" 
+                    aria-label="Oldest target age"
                     value={ageRange[1]}
                     onChange={(e) => setAgeRange([ageRange[0], parseInt(e.target.value)])}
                   />
@@ -217,11 +216,11 @@ const TargetCustomerProfiling = () => {
           </main>
 
           {/* Profile Preview Panel */}
-          <aside className="w-72 border-l border-border-col bg-surface flex flex-col shrink-0 overflow-y-auto p-6">
+          <aside className="w-full lg:w-72 border-l border-border-col bg-surface flex flex-col shrink-0 overflow-y-auto p-6">
             <div className="flex items-center justify-between mb-5">
               <div>
                 <p className="text-[10px] text-slate-500 uppercase tracking-widest font-bold">Profile Preview</p>
-                <p className="text-xs text-slate-400">Updates in real-time</p>
+                <p className="text-xs text-slate-400">Example persona, not market data</p>
               </div>
               <User className="w-5 h-5 text-primary" />
             </div>
@@ -236,11 +235,11 @@ const TargetCustomerProfiling = () => {
             {/* Stats */}
             <div className="grid grid-cols-2 gap-3 mb-5">
               <div className="bg-background-dark rounded-xl p-4">
-                <p className="text-[10px] text-slate-500 uppercase tracking-widest mb-1">Est. Spend</p>
+                <p className="text-[10px] text-slate-500 uppercase tracking-widest mb-1">Example Spend</p>
                 <p className="text-xl font-black text-white">{primaryArchetype.estSpend}</p>
               </div>
               <div className="bg-background-dark rounded-xl p-4">
-                <p className="text-[10px] text-slate-500 uppercase tracking-widest mb-1">Peak Time</p>
+                <p className="text-[10px] text-slate-500 uppercase tracking-widest mb-1">Example Peak</p>
                 <p className="text-xl font-black text-white">{primaryArchetype.peakTime}</p>
               </div>
             </div>
@@ -262,13 +261,6 @@ const TargetCustomerProfiling = () => {
                 ))}
               </ul>
             </div>
-            <button 
-              onClick={handleDownloadPDF}
-              className="w-full py-3 border border-border-col rounded-xl text-sm font-bold text-slate-300 flex items-center justify-center gap-2 hover:bg-white/5 transition-colors" 
-              data-testid="download-persona-btn"
-            >
-              <Download className="w-5 h-5" /> Download Persona PDF
-            </button>
             <button 
               onClick={handleSaveProfile}
               disabled={isSaving}

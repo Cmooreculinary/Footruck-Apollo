@@ -104,3 +104,32 @@ test("oversized equipment cannot be clamped or auto-placed", () => {
     null,
   );
 });
+
+test("a hood can hang over the griddle and is checked for coverage", async () => {
+  const { findUncoveredHeat } = await import("./kitchenGeometry.mjs");
+  const byId = {
+    griddle_36: { id: "griddle_36", w: 36, d: 24, needsHood: true },
+    hood_4ft: { id: "hood_4ft", w: 48, d: 30, overhead: true },
+    hood_6ft: { id: "hood_6ft", w: 72, d: 30, overhead: true },
+  };
+  const griddle = { id: "g", equipmentId: "griddle_36", x: 0, y: 0, rotation: 0 };
+  const interior = { width: 168, depth: 84 };
+
+  assert.deepEqual(
+    findFirstAvailablePosition({ equipment: byId.hood_4ft, placedEquipment: [griddle], equipmentById: byId, interior }),
+    { x: 0, y: 0, rotation: 0 },
+  );
+  assert.equal(placementCollides({
+    candidate: { x: 0, y: 0, width: 72, depth: 30 },
+    candidateEquipment: byId.hood_6ft,
+    placedEquipment: [{ id: "h", equipmentId: "hood_4ft", x: 0, y: 0 }],
+    equipmentById: byId,
+  }), true);
+
+  const check = (hoodX) => findUncoveredHeat({
+    placedEquipment: [griddle, { id: "h", equipmentId: "hood_4ft", x: hoodX, y: 0, rotation: 0 }],
+    equipmentById: byId,
+  }).length;
+  assert.equal(check(0), 0);
+  assert.equal(check(96), 1, "a hood at the other end of the truck does not count");
+});

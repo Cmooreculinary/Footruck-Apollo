@@ -1,35 +1,15 @@
-import React, { useState } from "react";
+import React from "react";
 import { Link } from "react-router-dom";
-import { Truck, ArrowRight, ClipboardList, Lightbulb, Utensils, Store, Shield, DollarSign, Timer, Loader2 } from "lucide-react";
-import { toast } from "sonner";
+import { Truck, ArrowRight, ClipboardList, Lightbulb, Utensils, Store, Shield, DollarSign } from "lucide-react";
 import SEO from "@/components/SEO";
-import { apiClient } from "@/lib/api";
+import SupportLink from "@/components/SupportLink";
 
 const DreamKitchen = () => {
-  const [progress, setProgress] = useState(0);
-  const [isStarting, setIsStarting] = useState(false);
-
-  const startAssessment = async () => {
-    setIsStarting(true);
-    try {
-      await apiClient.saveAssessment({
-        progress: 10,
-        answers: {},
-      });
-      setProgress(10);
-      toast.success("Assessment started!", { description: "Your progress will be saved automatically." });
-    } catch (error) {
-      toast.error("Failed to start", { description: "Please try again." });
-    } finally {
-      setIsStarting(false);
-    }
-  };
-
   return (
     <div className="bg-background-dark text-white font-work min-h-screen flex flex-col overflow-x-hidden antialiased selection:bg-primary selection:text-white">
       <SEO 
-        title="Dream Kitchen - Readiness Assessment"
-        description="Gauge your food truck readiness. Get a tailored roadmap, risk analysis, and capital forecast for your mobile food business journey."
+        title="Dream Kitchen"
+        description="Start planning your food truck: define your customer, find your break-even point, and list your permits."
         url="/dream-kitchen"
       />
       {/* Header */}
@@ -40,18 +20,13 @@ const DreamKitchen = () => {
               <div className="size-10 rounded-md bg-gradient-to-br from-primary to-orange-700 flex items-center justify-center text-white shadow-lg shadow-orange-900/20">
                 <Truck className="w-5 h-5" />
               </div>
-              <span className="text-white text-lg font-bold tracking-tight uppercase">Food Truck Founder</span>
+              <span className="text-white text-lg font-bold tracking-tight uppercase">Foodtruck Apollo</span>
             </div>
             <div className="hidden md:flex items-center gap-8">
               <nav className="flex items-center gap-6">
                 <Link to="/dashboard" className="text-white text-sm font-medium hover:text-primary transition-colors">Dashboard</Link>
-                <button onClick={() => toast.info("Resources coming soon")} className="text-text-muted text-sm font-medium hover:text-white transition-colors">Resources</button>
-                <button onClick={() => toast.info("Community coming soon")} className="text-text-muted text-sm font-medium hover:text-white transition-colors">Community</button>
               </nav>
               <div className="h-6 w-px bg-border-dark"></div>
-              <button className="bg-primary hover:bg-[#F2742F] text-[#0D0D0D] text-sm font-bold px-4 py-2 rounded-md transition-all shadow-[0_2px_8px_rgba(203,79,16,0.3)]">
-                My Plan
-              </button>
             </div>
           </div>
         </div>
@@ -139,9 +114,9 @@ const DreamKitchen = () => {
                   <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span>
                   Getting Started
                 </div>
-                <h1 className="text-4xl md:text-5xl font-black text-white leading-tight tracking-tight mb-3">Let's Gauge Your Readiness</h1>
+                <h1 className="text-4xl md:text-5xl font-black text-white leading-tight tracking-tight mb-3">Know Before You Spend</h1>
                 <p className="text-lg text-gray-300 max-w-xl">
-                  From concept to keys. Before you invest, understand where you stand. This first step calibrates your entire roadmap.
+                  Before you invest, work through who you will serve, what it costs, and which permits you need.
                 </p>
               </div>
             </div>
@@ -151,26 +126,18 @@ const DreamKitchen = () => {
               <div className="absolute top-0 left-0 w-1 h-full bg-primary"></div>
               <div className="flex flex-col md:flex-row">
                 <div className="md:w-3/5 p-6 md:p-8 flex flex-col justify-center relative z-10">
-                  <div className="flex items-center gap-3 mb-4 text-text-muted">
-                    <Timer className="w-5 h-5" />
-                    <span className="text-sm font-semibold uppercase tracking-wide">Est. Time: 5 Minutes</span>
-                  </div>
-                  <h2 className="text-2xl font-bold text-white mb-3">Readiness Assessment</h2>
+                  <h2 className="text-2xl font-bold text-white mb-3">Start with your customer</h2>
                   <p className="text-text-muted mb-8 leading-relaxed">
-                    This 5-minute assessment will analyze your culinary background, business experience, and financial preparedness to tailor a custom roadmap specifically for your food truck journey.
+                    The guided readiness assessment is not built yet. Until it is, these three tools cover the same ground: your customer, your break-even point, and your permits.
                   </p>
                   <div className="flex flex-col sm:flex-row gap-4 items-center">
-                    <button 
-                      onClick={startAssessment}
-                      disabled={isStarting}
-                      className="w-full sm:w-auto bg-primary hover:bg-[#F2742F] text-[#0D0D0D] text-base font-bold py-3.5 px-8 rounded-md transition-all flex items-center justify-center gap-2 shadow-lg shadow-primary/20 disabled:opacity-50"
+                    <Link
+                      to="/target-customer"
+                      className="w-full sm:w-auto bg-primary hover:bg-[#F2742F] text-[#0D0D0D] text-base font-bold py-3.5 px-8 rounded-md transition-all flex items-center justify-center gap-2 shadow-lg shadow-primary/20"
                       data-testid="begin-assessment-btn"
                     >
-                      {isStarting ? <Loader2 className="w-5 h-5 animate-spin" /> : null}
-                      <span>{isStarting ? "Starting..." : "Begin Assessment"}</span>
-                      {!isStarting && <ArrowRight className="w-5 h-5" />}
-                    </button>
-                    <span className="text-text-muted text-sm">{progress}% Complete</span>
+                      Define your customer <ArrowRight className="w-5 h-5" />
+                    </Link>
                   </div>
                 </div>
               </div>
@@ -178,38 +145,38 @@ const DreamKitchen = () => {
 
             {/* Feature Cards */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
-              <div className="bg-surface-dark border border-border-dark rounded-lg p-6 hover:border-primary/50 transition-colors group">
+              <Link to="/target-customer" className="block bg-surface-dark border border-border-dark rounded-lg p-6 hover:border-primary/50 transition-colors group">
                 <div className="size-12 rounded-lg bg-[#392e28] flex items-center justify-center text-primary mb-4 group-hover:bg-primary group-hover:text-white transition-colors">
                   <svg className="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                     <circle cx="12" cy="12" r="10"/>
                     <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
                   </svg>
                 </div>
-                <h3 className="text-white text-lg font-bold mb-2">Tailored Roadmap</h3>
+                <h3 className="text-white text-lg font-bold mb-2">Your Customer</h3>
                 <p className="text-text-muted text-sm leading-relaxed">
-                  Get specific advice based on whether you're a home cook or a seasoned executive chef.
+                  Decide who you are cooking for before you write the menu.
                 </p>
-              </div>
+              </Link>
 
-              <div className="bg-surface-dark border border-border-dark rounded-lg p-6 hover:border-primary/50 transition-colors group">
+              <Link to="/paper-trail" className="block bg-surface-dark border border-border-dark rounded-lg p-6 hover:border-primary/50 transition-colors group">
                 <div className="size-12 rounded-lg bg-[#392e28] flex items-center justify-center text-primary mb-4 group-hover:bg-primary group-hover:text-white transition-colors">
                   <Shield className="w-7 h-7" />
                 </div>
-                <h3 className="text-white text-lg font-bold mb-2">Risk Analysis</h3>
+                <h3 className="text-white text-lg font-bold mb-2">Permits</h3>
                 <p className="text-text-muted text-sm leading-relaxed">
-                  Identify regulatory hurdles and financial pitfalls before you spend a single dollar.
+                  List the permits and inspections to ask your local offices about.
                 </p>
-              </div>
+              </Link>
 
-              <div className="bg-surface-dark border border-border-dark rounded-lg p-6 hover:border-primary/50 transition-colors group">
+              <Link to="/break-even" className="block bg-surface-dark border border-border-dark rounded-lg p-6 hover:border-primary/50 transition-colors group">
                 <div className="size-12 rounded-lg bg-[#392e28] flex items-center justify-center text-primary mb-4 group-hover:bg-primary group-hover:text-white transition-colors">
                   <DollarSign className="w-7 h-7" />
                 </div>
-                <h3 className="text-white text-lg font-bold mb-2">Capital Forecast</h3>
+                <h3 className="text-white text-lg font-bold mb-2">Break-Even</h3>
                 <p className="text-text-muted text-sm leading-relaxed">
-                  Receive a rough estimate of the startup capital needed for your specific concept type.
+                  See how many plates a day you need to sell to cover your costs.
                 </p>
-              </div>
+              </Link>
             </div>
           </section>
         </div>
@@ -218,11 +185,9 @@ const DreamKitchen = () => {
       {/* Footer */}
       <footer className="border-t border-border-dark mt-12 py-8 bg-[#181311]">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row justify-between items-center gap-4">
-          <p className="text-text-muted text-sm">© 2024 Food Truck Founder. All rights reserved.</p>
+          <p className="text-text-muted text-sm">© {new Date().getFullYear()} Foodtruck Apollo. All rights reserved.</p>
           <div className="flex gap-6">
-            <button className="text-text-muted hover:text-white text-sm" onClick={() => toast.info("Privacy Policy coming soon")}>Privacy Policy</button>
-            <button className="text-text-muted hover:text-white text-sm" onClick={() => toast.info("Terms of Service coming soon")}>Terms of Service</button>
-            <button className="text-text-muted hover:text-white text-sm" onClick={() => toast.info("Support coming soon")}>Support</button>
+            <SupportLink />
           </div>
         </div>
       </footer>

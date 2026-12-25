@@ -91,48 +91,27 @@ class TestAuthLogout:
 class TestTruckDesignsLatest:
     """Tests for /api/truck-designs/latest endpoint"""
     
-    def test_truck_designs_latest_unauthenticated(self):
-        """Unauthenticated request should return any latest design (no user filter)"""
-        response = requests.get(f"{BASE_URL}/api/truck-designs/latest")
-        assert response.status_code == 200, f"Expected 200, got {response.status_code}"
-        
-        # Response can be null if no designs exist, or a design object
-        if response.text and response.text != "null":
-            data = response.json()
-            if data:
-                assert "primary_color" in data, "Design should have primary_color"
-                assert "business_name" in data, "Design should have business_name"
-                print(f"✓ /api/truck-designs/latest returns design: {data.get('business_name', 'N/A')}")
-            else:
-                print("✓ /api/truck-designs/latest returns null (no designs)")
-        else:
-            print("✓ /api/truck-designs/latest returns null (no designs)")
-    
-    def test_truck_designs_latest_authenticated(self):
-        """Authenticated request should return only user's designs"""
-        headers = {"Authorization": f"Bearer {TEST_SESSION_TOKEN}"}
-        response = requests.get(f"{BASE_URL}/api/truck-designs/latest", headers=headers)
-        assert response.status_code == 200, f"Expected 200, got {response.status_code}"
-        
-        # May return null if user has no designs yet
-        if response.text and response.text != "null":
-            data = response.json()
-            if data:
-                # If data exists and has user_id, it should match
-                if "user_id" in data:
-                    assert data["user_id"] == TEST_USER_ID, "Should return user's own design"
-                print(f"✓ /api/truck-designs/latest (auth) returns design for user")
-            else:
-                print("✓ /api/truck-designs/latest (auth) returns null (no user designs)")
-        else:
-            print("✓ /api/truck-designs/latest (auth) returns null (no user designs)")
+    def test_truck_designs_latest_rejects_anonymous_reads(self):
+        response = requests.get(f"{BASE_URL}/api/truck-designs/latest", timeout=10)
+        assert response.status_code == 401
+
+    def test_truck_designs_latest_authenticated(self, signed_in_headers):
+        response = requests.get(
+            f"{BASE_URL}/api/truck-designs/latest", headers=signed_in_headers, timeout=10,
+        )
+        assert response.status_code == 200
+        data = response.json()
+        if data is not None:
+            assert "id" in data
+            assert "primary_color" in data
+            assert "business_name" in data
 
 
 class TestUserSpecificDataPersistence:
     """Tests for saving data with user_id association"""
     
     def test_save_truck_design_unauthenticated(self):
-        """Save design without auth - should not have user_id"""
+        """A design saved without an account could never be loaded again, so it is refused."""
         payload = {
             "primary_color": "#FF0000",
             "accent_color": "#000000",
@@ -140,13 +119,7 @@ class TestUserSpecificDataPersistence:
             "business_name": "TEST_Anon Design"
         }
         response = requests.post(f"{BASE_URL}/api/truck-designs", json=payload)
-        assert response.status_code == 200, f"Expected 200, got {response.status_code}"
-        
-        data = response.json()
-        assert "id" in data
-        assert data["business_name"] == "TEST_Anon Design"
-        # Unauthenticated request won't have user_id in response
-        print(f"✓ Unauthenticated truck design saved with ID: {data['id']}")
+        assert response.status_code == 401, f"Expected 401, got {response.status_code}"
     
     def test_save_truck_design_authenticated(self):
         """Save design with auth - should have user_id associated"""

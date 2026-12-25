@@ -26,10 +26,10 @@ const tools = [
 ];
 
 const steps = [
-  { num: "01", title: "Design Your Truck", desc: "Choose your chassis, pick colors and finishes, add wraps and accessories in our real-time configurator." },
+  { num: "01", title: "Design Your Truck", desc: "Choose your chassis, pick a color, then spend your simulated capital on wraps, signs, and lighting." },
   { num: "02", title: "Plan Your Kitchen", desc: "Lay out your equipment, run planning checks for missing essentials, and total your equipment cost." },
   { num: "03", title: "Master Your Numbers", desc: "Run break-even analysis, build recipes with real costing, and plan your payroll before Day One." },
-  { num: "04", title: "Launch With Confidence", desc: "Navigate permits, train your crew, and simulate your first day with battle-tested scenarios." },
+  { num: "04", title: "Launch With Confidence", desc: "Navigate permits, train your crew, and practice your first day before it happens." },
 ];
 
 const AnimatedSection = ({ children, className = "" }) => {
@@ -112,9 +112,9 @@ const LandingPage = () => {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
             {[
               { value: "14+", label: "Pro Tools" },
-              { value: "60+", label: "Equipment Items" },
-              { value: "6", label: "Truck Models" },
-              { value: "7", label: "Launch Phases" },
+              { value: "76", label: "Equipment Items" },
+              { value: "20", label: "Vehicles" },
+              { value: "30", label: "Paint Colors" },
             ].map((s, i) => (
               <div key={i} className="text-center">
                 <div className="font-heading text-4xl md:text-5xl font-extrabold text-gradient-warm mb-1">{s.value}</div>
@@ -218,10 +218,10 @@ const LandingPage = () => {
               Ready to build<br />something <span className="text-gradient-warm">real</span>?
             </h2>
             <p className="text-zinc-400 text-lg mb-8 max-w-xl mx-auto">
-              Join the food truck owners who are designing, planning, and launching with confidence.
+              Start with 10,000 in simulated capital. Spend it on your truck, not on mistakes.
             </p>
             <div className="flex flex-wrap gap-4 justify-center mb-12">
-              {["Free to start", "No credit card", "Save your progress", "Professional tools"].map((item, i) => (
+              {["Free to start", "No credit card", "Save your progress", "No monthly plan"].map((item, i) => (
                 <div key={i} className="flex items-center gap-2 text-zinc-400 text-sm">
                   <Check className="w-4 h-4 text-[#EC5B13]" />
                   <span>{item}</span>
@@ -251,6 +251,8 @@ const LandingPage = () => {
               <Link to="/paint-shop" className="text-sm text-zinc-500 hover:text-white transition-colors">Paint Shop</Link>
               <Link to="/kitchen-outfitter" className="text-sm text-zinc-500 hover:text-white transition-colors">Showroom</Link>
               <Link to="/pricing" className="text-sm text-zinc-500 hover:text-white transition-colors">Pricing</Link>
+              <Link to="/privacy" className="text-sm text-zinc-500 hover:text-white transition-colors">Privacy</Link>
+              <Link to="/terms" className="text-sm text-zinc-500 hover:text-white transition-colors">Terms</Link>
               <SupportLink />
             </div>
             <div className="text-xs text-zinc-500">&copy; {new Date().getFullYear()} Blue Collar Apps Co.</div>

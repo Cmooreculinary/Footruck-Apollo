@@ -37,14 +37,14 @@ class TestHealthCheck:
 class TestCustomerProfiles:
     """Customer Profile CRUD tests - Target Customer Profiling page"""
     
-    def test_create_customer_profile(self):
+    def test_create_customer_profile(self, signed_in_headers):
         """Test Save Profile button saves archetypes, age range, and income level"""
         payload = {
             "archetypes": ["corporate", "student"],
             "age_range": [24, 45],
             "income_level": 2
         }
-        response = requests.post(f"{BASE_URL}/api/customer-profiles", json=payload)
+        response = requests.post(f"{BASE_URL}/api/customer-profiles", json=payload, headers=signed_in_headers)
         assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
         
         data = response.json()
@@ -53,26 +53,18 @@ class TestCustomerProfiles:
         assert data["age_range"] == payload["age_range"]
         assert data["income_level"] == payload["income_level"]
         print(f"✓ Customer profile created with ID: {data['id']}")
-    
-    def test_get_customer_profiles(self):
-        """Verify customer profiles can be retrieved"""
-        response = requests.get(f"{BASE_URL}/api/customer-profiles")
-        assert response.status_code == 200
-        data = response.json()
-        assert isinstance(data, list)
-        print(f"✓ Retrieved {len(data)} customer profiles")
 
 
 class TestAssessments:
     """Assessment CRUD tests - Dream Kitchen page"""
     
-    def test_create_assessment(self):
+    def test_create_assessment(self, signed_in_headers):
         """Test Begin Assessment button saves assessment progress"""
         payload = {
             "progress": 10,
             "answers": {}
         }
-        response = requests.post(f"{BASE_URL}/api/assessments", json=payload)
+        response = requests.post(f"{BASE_URL}/api/assessments", json=payload, headers=signed_in_headers)
         assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
         
         data = response.json()
@@ -81,33 +73,25 @@ class TestAssessments:
         assert data["answers"] == {}
         print(f"✓ Assessment created with ID: {data['id']}")
     
-    def test_create_assessment_with_answers(self):
+    def test_create_assessment_with_answers(self, signed_in_headers):
         """Test saving assessment with answers"""
         payload = {
             "progress": 50,
             "answers": {"q1": "yes", "q2": "restaurant"}
         }
-        response = requests.post(f"{BASE_URL}/api/assessments", json=payload)
+        response = requests.post(f"{BASE_URL}/api/assessments", json=payload, headers=signed_in_headers)
         assert response.status_code == 200
         
         data = response.json()
         assert data["progress"] == 50
         assert data["answers"]["q1"] == "yes"
         print("✓ Assessment with answers created")
-    
-    def test_get_assessments(self):
-        """Verify assessments can be retrieved"""
-        response = requests.get(f"{BASE_URL}/api/assessments")
-        assert response.status_code == 200
-        data = response.json()
-        assert isinstance(data, list)
-        print(f"✓ Retrieved {len(data)} assessments")
 
 
 class TestScaledBatches:
     """Scaled Batch CRUD tests - Scaling & Prep Calculator page"""
     
-    def test_create_scaled_batch(self):
+    def test_create_scaled_batch(self, signed_in_headers):
         """Test Export to Inventory button saves scaled batch data"""
         payload = {
             "recipe_name": "TEST_Signature Braised Short Ribs",
@@ -120,7 +104,7 @@ class TestScaledBatches:
                 {"name": "Red Wine", "unit": "L", "original": "2.5", "target": "12.0"}
             ]
         }
-        response = requests.post(f"{BASE_URL}/api/scaled-batches", json=payload)
+        response = requests.post(f"{BASE_URL}/api/scaled-batches", json=payload, headers=signed_in_headers)
         assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
         
         data = response.json()
@@ -131,61 +115,41 @@ class TestScaledBatches:
         assert data["cost_per_unit"] == 7.02
         assert len(data["ingredients"]) == 2
         print(f"✓ Scaled batch created with ID: {data['id']}")
-    
-    def test_get_scaled_batches(self):
-        """Verify scaled batches can be retrieved"""
-        response = requests.get(f"{BASE_URL}/api/scaled-batches")
-        assert response.status_code == 200
-        data = response.json()
-        assert isinstance(data, list)
-        print(f"✓ Retrieved {len(data)} scaled batches")
 
 
 class TestPayrollPlans:
-    """Payroll Plan CRUD tests - Payroll Planning page"""
-    
-    def test_create_payroll_plan(self):
-        """Test Save Plan button saves payroll configuration"""
+    def test_create_and_load_payroll_plan(self, signed_in_headers):
         payload = {
-            "location": "California (San Francisco)",
-            "projected_labor_cost": 4250.00,
-            "total_weekly_labor": 5825.50,
+            "location": "API test truck",
             "crew_schedule": [
-                {"initials": "MA", "name": "Marco A.", "shifts": ["08:00", "08:00", "OFF"], "total": "44:00"},
-                {"initials": "SL", "name": "Sarah L.", "shifts": ["OFF", "06:00", "06:00"], "total": "36:00"}
-            ]
+                {"name": "Test crew", "hourly_rate_cents": 1800, "daily_minutes": [480, 0, 0, 0, 0, 0, 30]},
+            ],
         }
-        response = requests.post(f"{BASE_URL}/api/payroll-plans", json=payload)
-        assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
-        
-        data = response.json()
-        assert "id" in data
-        assert data["location"] == payload["location"]
-        assert data["projected_labor_cost"] == 4250.00
-        assert data["total_weekly_labor"] == 5825.50
-        assert len(data["crew_schedule"]) == 2
-        print(f"✓ Payroll plan created with ID: {data['id']}")
-    
-    def test_get_payroll_plans(self):
-        """Verify payroll plans can be retrieved"""
-        response = requests.get(f"{BASE_URL}/api/payroll-plans")
+        url = f"{BASE_URL}/api/payroll-plans"
+        response = requests.post(url, json=payload, headers=signed_in_headers, timeout=10)
         assert response.status_code == 200
-        data = response.json()
-        assert isinstance(data, list)
-        print(f"✓ Retrieved {len(data)} payroll plans")
+        saved = response.json()
+        assert saved["schema_version"] == 2
+        assert saved["location"] == payload["location"]
+        assert saved["crew_schedule"] == payload["crew_schedule"]
+        assert saved["weekly_minutes"] == 510
+        assert saved["base_wages_cents"] == 15300
+        latest = requests.get(f"{url}/latest", headers=signed_in_headers, timeout=10)
+        assert latest.status_code == 200
+        assert latest.json() == saved
 
 
 class TestTrainingProgress:
     """Training Progress CRUD tests - Crew Quarters Training page"""
     
-    def test_create_training_progress(self):
+    def test_create_training_progress(self, signed_in_headers):
         """Test Mark as Trained button saves training completion"""
         payload = {
             "module_id": 1,
             "module_title": "TEST_HACCP Temperature Controls",
             "completed": True
         }
-        response = requests.post(f"{BASE_URL}/api/training-progress", json=payload)
+        response = requests.post(f"{BASE_URL}/api/training-progress", json=payload, headers=signed_in_headers)
         assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
         
         data = response.json()
@@ -195,33 +159,25 @@ class TestTrainingProgress:
         assert data["completed"] == True
         print(f"✓ Training progress created with ID: {data['id']}")
     
-    def test_create_training_not_completed(self):
+    def test_create_training_not_completed(self, signed_in_headers):
         """Test saving training progress as not completed"""
         payload = {
             "module_id": 2,
             "module_title": "TEST_Sanitization Protocol",
             "completed": False
         }
-        response = requests.post(f"{BASE_URL}/api/training-progress", json=payload)
+        response = requests.post(f"{BASE_URL}/api/training-progress", json=payload, headers=signed_in_headers)
         assert response.status_code == 200
         
         data = response.json()
         assert data["completed"] == False
         print("✓ Training progress (incomplete) created")
-    
-    def test_get_training_progress(self):
-        """Verify training progress can be retrieved"""
-        response = requests.get(f"{BASE_URL}/api/training-progress")
-        assert response.status_code == 200
-        data = response.json()
-        assert isinstance(data, list)
-        print(f"✓ Retrieved {len(data)} training progress records")
 
 
 class TestSimulationProgress:
     """Simulation Progress CRUD tests - Day One Simulator page"""
     
-    def test_create_simulation_progress(self):
+    def test_create_simulation_progress(self, signed_in_headers):
         """Test answer selection saves simulation progress and updates metrics"""
         payload = {
             "scenario_id": 1,
@@ -231,7 +187,7 @@ class TestSimulationProgress:
             "revenue": 1570.50,
             "satisfaction": 93
         }
-        response = requests.post(f"{BASE_URL}/api/simulation-progress", json=payload)
+        response = requests.post(f"{BASE_URL}/api/simulation-progress", json=payload, headers=signed_in_headers)
         assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
         
         data = response.json()
@@ -244,7 +200,7 @@ class TestSimulationProgress:
         assert data["satisfaction"] == 93
         print(f"✓ Simulation progress created with ID: {data['id']}")
     
-    def test_create_simulation_wrong_answer(self):
+    def test_create_simulation_wrong_answer(self, signed_in_headers):
         """Test saving incorrect answer"""
         payload = {
             "scenario_id": 2,
@@ -254,26 +210,18 @@ class TestSimulationProgress:
             "revenue": 1420.50,
             "satisfaction": 85
         }
-        response = requests.post(f"{BASE_URL}/api/simulation-progress", json=payload)
+        response = requests.post(f"{BASE_URL}/api/simulation-progress", json=payload, headers=signed_in_headers)
         assert response.status_code == 200
         
         data = response.json()
         assert data["is_correct"] == False
         print("✓ Simulation progress (incorrect answer) created")
-    
-    def test_get_simulation_progress(self):
-        """Verify simulation progress can be retrieved"""
-        response = requests.get(f"{BASE_URL}/api/simulation-progress")
-        assert response.status_code == 200
-        data = response.json()
-        assert isinstance(data, list)
-        print(f"✓ Retrieved {len(data)} simulation progress records")
 
 
 class TestPermits:
     """Permit CRUD tests - Paper Trail Permits page"""
     
-    def test_create_permit_new(self):
+    def test_create_permit_new(self, signed_in_headers):
         """Test New Permit button saves permit data"""
         payload = {
             "name": "TEST_New Permit Application",
@@ -282,7 +230,7 @@ class TestPermits:
             "due_date": None,
             "notes": ""
         }
-        response = requests.post(f"{BASE_URL}/api/permits", json=payload)
+        response = requests.post(f"{BASE_URL}/api/permits", json=payload, headers=signed_in_headers)
         assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
         
         data = response.json()
@@ -293,7 +241,7 @@ class TestPermits:
         print(f"✓ Permit created with ID: {data['id']}")
         return data["id"]
     
-    def test_create_permit_schedule_inspection(self):
+    def test_create_permit_schedule_inspection(self, signed_in_headers):
         """Test Schedule Inspection button saves permit data"""
         payload = {
             "name": "TEST_Pre-opening Inspection",
@@ -302,27 +250,38 @@ class TestPermits:
             "due_date": "2025-02-15",
             "notes": "Inspection scheduled"
         }
-        response = requests.post(f"{BASE_URL}/api/permits", json=payload)
+        response = requests.post(f"{BASE_URL}/api/permits", json=payload, headers=signed_in_headers)
         assert response.status_code == 200
         
         data = response.json()
         assert data["status"] == "in_progress"
         assert data["due_date"] == "2025-02-15"
         print("✓ Permit with inspection scheduled created")
-    
-    def test_get_permits(self):
-        """Verify permits can be retrieved"""
-        response = requests.get(f"{BASE_URL}/api/permits")
-        assert response.status_code == 200
-        data = response.json()
-        assert isinstance(data, list)
-        print(f"✓ Retrieved {len(data)} permits")
+
+
+@pytest.mark.parametrize(
+    "resource",
+    [
+        "customer-profiles",
+        "assessments",
+        "scaled-batches",
+        "training-progress",
+        "simulation-progress",
+        "permits",
+    ],
+)
+def test_saved_records_require_sign_in(resource, signed_in_headers):
+    url = f"{BASE_URL}/api/{resource}"
+    assert requests.get(url, timeout=10).status_code == 401
+    response = requests.get(url, headers=signed_in_headers, timeout=10)
+    assert response.status_code == 200
+    assert isinstance(response.json(), list)
 
 
 class TestExistingEndpoints:
     """Test pre-existing endpoints that were already implemented"""
     
-    def test_create_truck_design(self):
+    def test_create_truck_design(self, signed_in_headers):
         """Test Truck Design Studio - Save Design button"""
         payload = {
             "primary_color": "#FF5722",
@@ -331,14 +290,14 @@ class TestExistingEndpoints:
             "texture_type": "solid",
             "business_name": "TEST_Tasty Trucks"
         }
-        response = requests.post(f"{BASE_URL}/api/truck-designs", json=payload)
+        response = requests.post(f"{BASE_URL}/api/truck-designs", json=payload, headers=signed_in_headers)
         assert response.status_code == 200
         data = response.json()
         assert "id" in data
         assert data["business_name"] == "TEST_Tasty Trucks"
         print(f"✓ Truck design created with ID: {data['id']}")
     
-    def test_create_recipe(self):
+    def test_create_recipe(self, signed_in_headers):
         """Test Recipe Builder - Save Recipe button"""
         payload = {
             "name": "TEST_Signature Tacos",
@@ -349,14 +308,14 @@ class TestExistingEndpoints:
             "ingredients": [{"name": "Tortillas", "qty": "20", "unit": "pieces"}],
             "steps": [{"order": 1, "instruction": "Warm tortillas"}]
         }
-        response = requests.post(f"{BASE_URL}/api/recipes", json=payload)
+        response = requests.post(f"{BASE_URL}/api/recipes", json=payload, headers=signed_in_headers)
         assert response.status_code == 200
         data = response.json()
         assert "id" in data
         assert data["name"] == "TEST_Signature Tacos"
         print(f"✓ Recipe created with ID: {data['id']}")
     
-    def test_create_break_even_scenario(self):
+    def test_create_break_even_scenario(self, signed_in_headers):
         """Test Break-Even Analyzer - Save Scenario button"""
         payload = {
             "name": "TEST_Growth Scenario",
@@ -369,14 +328,14 @@ class TestExistingEndpoints:
             "projected_sales": 1875,
             "net_profit": 12468.75
         }
-        response = requests.post(f"{BASE_URL}/api/break-even", json=payload)
+        response = requests.post(f"{BASE_URL}/api/break-even", json=payload, headers=signed_in_headers)
         assert response.status_code == 200
         data = response.json()
         assert "id" in data
         assert data["name"] == "TEST_Growth Scenario"
         print(f"✓ Break-even scenario created with ID: {data['id']}")
     
-    def test_create_signature_dish(self):
+    def test_create_signature_dish(self, signed_in_headers):
         """Test Signature Dish Developer - Save Draft/Publish buttons"""
         payload = {
             "name": "TEST_Gourmet Burger",
@@ -386,7 +345,7 @@ class TestExistingEndpoints:
             "flavor_profiles": ["savory", "umami"],
             "status": "draft"
         }
-        response = requests.post(f"{BASE_URL}/api/dishes", json=payload)
+        response = requests.post(f"{BASE_URL}/api/dishes", json=payload, headers=signed_in_headers)
         assert response.status_code == 200
         data = response.json()
         assert "id" in data

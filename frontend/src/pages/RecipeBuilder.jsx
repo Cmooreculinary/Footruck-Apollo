@@ -1,16 +1,17 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { Truck, Search, Settings, Bell, Download, Save, Layers, Plus, Clock, Thermometer, Loader2, X, AlertCircle } from "lucide-react";
+import { Truck, Download, Save, Layers, Plus, Clock, Thermometer, Loader2, Trash2, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import SEO from "@/components/SEO";
 import { apiClient } from "@/lib/api";
+import { DEFAULT_WASTE_PERCENT, costRecipe, lineTotal, newestRecipes, nextId } from "@/lib/recipeMath.mjs";
 import { SkeletonForm, SkeletonTable } from "@/components/ui/skeleton-loader";
 
 const initialIngredients = [
-  { id: 1, name: "Prime Beef Brisket", sku: "#0422", qty: "5.50", unit: "kg", unitCost: 18.50, total: 101.75 },
-  { id: 2, name: "Oak Wood Chunks", sku: "#9812", qty: "2.00", unit: "bags", unitCost: 4.25, total: 8.50 },
-  { id: 3, name: "House Rub Blend", sku: "#5521", qty: "150.00", unit: "g", unitCost: 0.02, total: 3.00 },
-  { id: 4, name: "Pickled Red Onions", sku: "#1029", qty: "500.00", unit: "g", unitCost: 0.01, total: 5.00 },
+  { id: 1, name: "Prime Beef Brisket", sku: "#0422", qty: "5.50", unit: "kg", unitCost: 18.50 },
+  { id: 2, name: "Oak Wood Chunks", sku: "#9812", qty: "2.00", unit: "bags", unitCost: 4.25 },
+  { id: 3, name: "House Rub Blend", sku: "#5521", qty: "150.00", unit: "g", unitCost: 0.02 },
+  { id: 4, name: "Pickled Red Onions", sku: "#1029", qty: "500.00", unit: "g", unitCost: 0.01 },
 ];
 
 const initialSteps = [
@@ -18,7 +19,7 @@ const initialSteps = [
     id: 1,
     title: "Surface Preparation & Rub",
     time: "20m",
-    temp: "45°F",
+    temp: "41°F or colder",
     content: "Trim excess fat to 1/4 inch thickness. Apply a thin binder of yellow mustard. Season aggressively with the House Rub Blend, ensuring all surfaces including edges are covered. Let rest for at least 30 mins at room temp."
   },
   {
@@ -37,11 +38,20 @@ const initialSteps = [
   },
 ];
 
+const inputClass = "w-full min-w-0 bg-surface border border-border-col rounded px-2 py-1.5 text-sm text-slate-200 focus:outline-none focus:border-primary";
+const smallLabel = "block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1";
+
 const RecipeBuilder = () => {
   const [recipeName, setRecipeName] = useState("Smoked Brisket Tacos");
   const [ingredients, setIngredients] = useState(initialIngredients);
   const [steps, setSteps] = useState(initialSteps);
   const [activeStep, setActiveStep] = useState(1);
+  const [prepTime, setPrepTime] = useState(45);
+  const [cookTime, setCookTime] = useState(720);
+  const [batchYield, setBatchYield] = useState(24);
+  const [wastePercent, setWastePercent] = useState(DEFAULT_WASTE_PERCENT);
+  const [library, setLibrary] = useState([]);
+  const [selectedId, setSelectedId] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -51,21 +61,37 @@ const RecipeBuilder = () => {
   useEffect(() => {
     const loadSavedRecipe = async () => {
       try {
-        const data = await apiClient.getLatestRecipe();
-        if (data && data.name) {
-          setRecipeName(data.name);
-          if (data.ingredients?.length) setIngredients(data.ingredients);
-          if (data.steps?.length) setSteps(data.steps);
+        const saved = newestRecipes(await apiClient.getRecipes());
+        setLibrary(saved);
+        if (saved.length) {
+          openRecipe(saved[0]);
           toast.success("Recipe loaded", { description: "Your saved recipe has been restored." });
         }
       } catch (error) {
-        console.error("Failed to load saved recipe:", error);
+        if (error.status !== 401) toast.error("Saved recipes not loaded", { description: error.message });
       } finally {
         setIsLoading(false);
       }
     };
     loadSavedRecipe();
   }, []);
+
+  const openRecipe = (recipe) => {
+    setSelectedId(recipe.id);
+    setRecipeName(recipe.name);
+    setIngredients(recipe.ingredients || []);
+    setSteps(recipe.steps || []);
+    setPrepTime(recipe.prep_time);
+    setCookTime(recipe.cook_time);
+    setBatchYield(recipe.batch_yield);
+    setWastePercent(recipe.waste_percent ?? DEFAULT_WASTE_PERCENT);
+    setActiveStep(recipe.steps?.[0]?.id ?? null);
+    setErrors({});
+  };
+
+  const startNewRecipe = () => {
+    openRecipe({ id: "", name: "", ingredients: [], steps: [], prep_time: 0, cook_time: 0, batch_yield: "" });
+  };
 
   // Form validation
   const validateForm = () => {
@@ -79,12 +105,15 @@ const RecipeBuilder = () => {
     if (steps.length === 0) {
       newErrors.steps = "Add at least one step";
     }
+    if (!(parseInt(batchYield) >= 1)) {
+      newErrors.batchYield = "Enter how many servings one batch makes";
+    }
     // Validate each ingredient
     ingredients.forEach((ing, idx) => {
-      if (!ing.name.trim()) {
+      if (!String(ing.name || "").trim()) {
         newErrors[`ingredient_${idx}`] = "Ingredient name required";
       }
-      if (parseFloat(ing.qty) <= 0) {
+      if (!(parseFloat(ing.qty) > 0)) {
         newErrors[`ingredient_qty_${idx}`] = "Quantity must be positive";
       }
     });
@@ -92,12 +121,18 @@ const RecipeBuilder = () => {
     return Object.keys(newErrors).length === 0;
   };
 
-  const prepTime = 45;
-  const cookTime = 12 * 60; // 12 hours in minutes
-  const batchYield = 24;
-  const ingredientSubtotal = ingredients.reduce((sum, i) => sum + i.total, 0);
-  const wasteFactor = ingredientSubtotal * 0.05;
-  const costPerServing = ((ingredientSubtotal + wasteFactor) / batchYield).toFixed(2);
+  const cost = costRecipe({ ingredients, batchYield, wastePercent });
+  const unpriced = ingredients.filter((item) => !(parseFloat(item.unitCost) > 0)).length;
+  const recipeData = () => ({
+    name: recipeName.trim(),
+    prep_time: parseInt(prepTime) || 0,
+    cook_time: parseInt(cookTime) || 0,
+    batch_yield: parseInt(batchYield) || 0,
+    waste_percent: parseFloat(wastePercent) || 0,
+    cost_per_serving: Number((cost.costPerServing ?? 0).toFixed(4)),
+    ingredients: ingredients.map((item) => ({ ...item, unitCost: parseFloat(item.unitCost) || 0, total: lineTotal(item) })),
+    steps,
+  });
 
   const handleSaveRecipe = async () => {
     if (!validateForm()) {
@@ -106,19 +141,13 @@ const RecipeBuilder = () => {
     }
     setIsSaving(true);
     try {
-      await apiClient.saveRecipe({
-        name: recipeName,
-        prep_time: prepTime,
-        cook_time: cookTime,
-        batch_yield: batchYield,
-        cost_per_serving: parseFloat(costPerServing),
-        ingredients: ingredients,
-        steps: steps,
-      });
+      const saved = await apiClient.saveRecipe(recipeData());
+      setLibrary((current) => newestRecipes([saved, ...current]));
+      setSelectedId(saved.id);
       toast.success("Recipe saved!", { description: "Your recipe has been saved to your library." });
       setErrors({});
     } catch (error) {
-      toast.error("Failed to save", { description: "Please try again." });
+      toast.error("Failed to save", { description: error.message });
     } finally {
       setIsSaving(false);
     }
@@ -128,15 +157,7 @@ const RecipeBuilder = () => {
     setIsExporting(true);
     try {
       const { exportRecipeToPDF } = await import("@/lib/pdfExport");
-      await exportRecipeToPDF({
-        name: recipeName,
-        prep_time: prepTime,
-        cook_time: cookTime,
-        batch_yield: batchYield,
-        cost_per_serving: parseFloat(costPerServing),
-        ingredients: ingredients,
-        steps: steps,
-      });
+      await exportRecipeToPDF(recipeData());
       toast.success("PDF exported!", { description: "Your recipe PDF has been downloaded." });
     } catch (error) {
       toast.error("Export failed", { description: error.message });
@@ -146,48 +167,42 @@ const RecipeBuilder = () => {
   };
 
   const handleAddIngredient = () => {
-    const newId = Math.max(...ingredients.map(i => i.id)) + 1;
-    setIngredients([...ingredients, {
-      id: newId,
-      name: "New Ingredient",
-      sku: `#${Math.floor(Math.random() * 9999)}`,
-      qty: "1.00",
-      unit: "kg",
-      unitCost: 0,
-      total: 0,
-    }]);
-    toast.success("Ingredient added");
+    setIngredients([...ingredients, { id: nextId(ingredients), name: "", qty: "", unit: "kg", unitCost: "" }]);
+  };
+
+  const updateIngredient = (id, field, value) => {
+    setIngredients(ingredients.map((item) => item.id === id ? { ...item, [field]: value } : item));
   };
 
   const handleAddStep = () => {
-    const newId = Math.max(...steps.map(s => s.id)) + 1;
+    const newId = nextId(steps);
     setSteps([...steps, {
       id: newId,
       title: "New Step",
-      time: "30m",
-      temp: "350°F",
-      content: "Enter step instructions here...",
+      time: "",
+      temp: "",
+      content: "",
     }]);
     setActiveStep(newId);
     toast.success("Step added");
   };
 
-  const updateStepContent = (stepId, content) => {
-    setSteps(steps.map(s => s.id === stepId ? { ...s, content } : s));
+  const updateStep = (stepId, field, value) => {
+    setSteps(steps.map(s => s.id === stepId ? { ...s, [field]: value } : s));
   };
 
   return (
     <div className="bg-[#0a0d14] font-display text-slate-100 min-h-screen">
       <h1 className="sr-only">Recipe Builder</h1>
       <SEO 
-        title="Recipe Builder - Smoked Brisket Tacos"
+        title="Recipe Builder"
         description="Build and cost your food truck recipes with industrial precision. Ingredient costing, cooking methods, batch yields, and cost per serving."
         url="/recipe-builder"
       />
-      <div className="flex h-screen flex-col overflow-hidden">
+      <div className="flex min-h-screen lg:h-screen flex-col lg:overflow-hidden">
         {/* Top Nav */}
-        <header className="flex items-center justify-between px-8 py-4 border-b border-border-col bg-surface shrink-0">
-          <div className="flex items-center gap-6">
+        <header className="flex flex-wrap items-center justify-between gap-4 px-4 lg:px-8 py-4 border-b border-border-col bg-surface shrink-0">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <div className="flex items-center gap-2">
               <Truck className="w-6 h-6 text-primary" />
               <h2 className="font-bold text-white uppercase tracking-wide">Foodtruck Apollo</h2>
@@ -196,30 +211,33 @@ const RecipeBuilder = () => {
               <Link to="/dashboard" className="text-slate-400 hover:text-slate-200">Dashboard</Link>
               <span className="text-primary font-bold border-b-2 border-primary pb-1">Recipe Builder</span>
               <Link to="/scaling-prep" className="text-slate-400 hover:text-slate-200">Scaling</Link>
-              <Link to="/break-even" className="text-slate-400 hover:text-slate-200">Analytics</Link>
+              <Link to="/break-even" className="text-slate-400 hover:text-slate-200">Break-Even</Link>
             </nav>
           </div>
-          <div className="flex items-center gap-4">
-            <div className="relative">
-              <input 
-                className="bg-surface border border-border-col rounded-lg pl-9 pr-4 py-2 text-sm text-slate-300 placeholder:text-slate-500 focus:outline-none focus:border-primary w-48" 
-                placeholder="Search recipes..."
-              />
-              <Search className="absolute left-2.5 top-2 text-slate-500 w-5 h-5" />
-            </div>
-            <button 
-              onClick={() => toast.info("Settings coming soon")}
-              className="size-9 flex items-center justify-center rounded-lg border border-border-col text-slate-400 hover:text-white"
+          <div className="flex items-center gap-3">
+            {library.length > 0 && (
+              <select
+                aria-label="Open a saved recipe"
+                className="max-w-48 bg-surface border border-border-col rounded-lg px-3 py-2 text-sm text-slate-300 focus:outline-none focus:border-primary"
+                value={selectedId}
+                onChange={(e) => {
+                  const recipe = library.find((item) => item.id === e.target.value);
+                  if (recipe) openRecipe(recipe);
+                }}
+                data-testid="recipe-library"
+              >
+                {!selectedId && <option value="">Unsaved recipe</option>}
+                {library.map((recipe) => <option key={recipe.id} value={recipe.id}>{recipe.name}</option>)}
+              </select>
+            )}
+            <button
+              type="button"
+              onClick={startNewRecipe}
+              className="flex items-center gap-2 px-3 py-2 border border-border-col rounded-lg text-sm hover:text-white"
+              data-testid="new-recipe-btn"
             >
-              <Settings className="w-5 h-5" />
+              <Plus className="w-4 h-4" /> New
             </button>
-            <button 
-              onClick={() => toast.info("Notifications coming soon")}
-              className="size-9 flex items-center justify-center rounded-lg border border-border-col text-slate-400 hover:text-white"
-            >
-              <Bell className="w-5 h-5" />
-            </button>
-            <div className="size-9 rounded-full bg-primary/30 border border-primary/50"></div>
           </div>
         </header>
 
@@ -236,18 +254,19 @@ const RecipeBuilder = () => {
         ) : (
           <>
         {/* Recipe Header Bar */}
-        <div className="px-8 py-5 border-b border-border-col bg-surface/80 shrink-0">
-          <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Phase 3: Iron Chef · Industrial Edition V3.0</p>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
+        <div className="px-4 lg:px-8 py-5 border-b border-border-col bg-surface/80 shrink-0">
+          <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">{selectedId ? "Saved recipe" : library.length ? "New recipe" : "Example recipe: change anything, then save it as your own"}</p>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-2 min-w-0">
               <input
                 type="text"
+                aria-label="Recipe name"
                 value={recipeName}
                 onChange={(e) => {
                   setRecipeName(e.target.value);
                   if (errors.recipeName) setErrors(prev => ({ ...prev, recipeName: null }));
                 }}
-                className={`font-header text-3xl font-bold uppercase tracking-tight bg-transparent border-b-2 outline-none text-white ${errors.recipeName ? 'border-red-500' : 'border-transparent focus:border-primary'}`}
+                className={`w-full min-w-0 font-header text-2xl lg:text-3xl font-bold uppercase tracking-tight bg-transparent border-b-2 outline-none text-white ${errors.recipeName ? 'border-red-500' : 'border-transparent focus:border-primary'}`}
                 placeholder="Enter recipe name..."
               />
               <span className="text-primary">.</span>
@@ -258,7 +277,7 @@ const RecipeBuilder = () => {
                 </span>
               )}
             </div>
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3">
               <button 
                 onClick={handleExportPDF}
                 disabled={isExporting}
@@ -279,30 +298,37 @@ const RecipeBuilder = () => {
             </div>
           </div>
           {/* Stats Bar */}
-          <div className="grid grid-cols-4 mt-5 divide-x divide-border-col border border-border-col rounded-xl overflow-hidden" data-testid="recipe-stats">
-            <div className="px-6 py-4">
-              <p className="text-[10px] text-slate-500 uppercase tracking-widest font-bold">Prep Time</p>
-              <p className="text-2xl font-header font-bold text-white">{prepTime} <span className="text-sm text-slate-400 font-display font-normal">mins</span></p>
-            </div>
-            <div className="px-6 py-4">
-              <p className="text-[10px] text-slate-500 uppercase tracking-widest font-bold">Cook Time</p>
-              <p className="text-2xl font-header font-bold text-white">{Math.floor(cookTime / 60)} <span className="text-sm text-slate-400 font-display font-normal">hours</span></p>
-            </div>
-            <div className="px-6 py-4">
-              <p className="text-[10px] text-slate-500 uppercase tracking-widest font-bold">Batch Yield</p>
-              <p className="text-2xl font-header font-bold text-white">{batchYield} <span className="text-sm text-slate-400 font-display font-normal">servings</span></p>
-            </div>
-            <div className="px-6 py-4">
-              <p className="text-[10px] text-slate-500 uppercase tracking-widest font-bold">Cost Per Serving</p>
-              <p className="text-2xl font-header font-bold text-primary">${costPerServing} <span className="text-sm text-slate-400 font-display font-normal">USD</span></p>
+          <div className="grid grid-cols-2 lg:grid-cols-5 mt-5 gap-px border border-border-col bg-border-col rounded-xl overflow-hidden" data-testid="recipe-stats">
+            {[
+              ["Prep time (minutes)", prepTime, setPrepTime, 0, "prep-time-input"],
+              ["Cook time (minutes)", cookTime, setCookTime, 0, "cook-time-input"],
+              ["Servings per batch", batchYield, setBatchYield, 1, "yield-input"],
+              ["Waste (%)", wastePercent, setWastePercent, 0, "waste-input"],
+            ].map(([label, value, setValue, min, testId]) => (
+              <label key={testId} className="px-4 py-3 bg-surface">
+                <span className={smallLabel}>{label}</span>
+                <input
+                  type="number" min={min} max={testId === "waste-input" ? 100 : undefined} value={value} data-testid={testId}
+                  onChange={(e) => setValue(e.target.value)}
+                  className="w-full bg-transparent text-2xl font-header font-bold text-white border-b border-border-col focus:border-primary outline-none"
+                />
+              </label>
+            ))}
+            <div className="px-4 py-3 bg-surface col-span-2 lg:col-span-1">
+              <p className={smallLabel}>Cost per serving</p>
+              <p className="text-2xl font-header font-bold text-primary" data-testid="cost-per-serving">{cost.costPerServing === null ? "Add servings" : `$${cost.costPerServing.toFixed(2)}`}</p>
             </div>
           </div>
+          {errors.batchYield && <p role="alert" className="text-red-400 text-xs mt-2">{errors.batchYield}</p>}
+          {errors.ingredients && <p role="alert" className="text-red-400 text-xs mt-2">{errors.ingredients}</p>}
+          {errors.steps && <p role="alert" className="text-red-400 text-xs mt-2">{errors.steps}</p>}
+          {unpriced > 0 && <p className="text-primary text-xs mt-2">{unpriced} ingredient{unpriced === 1 ? " has" : "s have"} no price, so the real cost is higher.</p>}
         </div>
 
         {/* Main Two-Column */}
-        <div className="flex flex-1 overflow-hidden">
+        <div className="flex flex-col lg:flex-row flex-1 lg:overflow-hidden">
           {/* Left: Ingredients */}
-          <aside className="w-96 border-r border-border-col bg-surface flex flex-col shrink-0 overflow-y-auto">
+          <aside className="w-full lg:w-96 border-r border-border-col bg-surface flex flex-col shrink-0 overflow-y-auto">
             <div className="p-5 border-b border-border-col flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Layers className="w-5 h-5 text-primary" />
@@ -310,23 +336,39 @@ const RecipeBuilder = () => {
               </div>
               <button 
                 onClick={handleAddIngredient}
-                className="size-7 rounded-full bg-primary flex items-center justify-center hover:bg-primary/90" 
+                aria-label="Add ingredient"
+                className="size-9 rounded-full bg-primary flex items-center justify-center hover:bg-primary/90" 
                 data-testid="add-ingredient-btn"
               >
-                <Plus className="w-4 h-4 text-white" />
+                <Plus className="w-4 h-4 text-[#0D0D0D]" />
               </button>
             </div>
             <div className="p-4 space-y-3 flex-1" data-testid="ingredients-list">
-              {ingredients.map((item) => (
+              {ingredients.map((item, index) => (
                 <div key={item.id} className="bg-[#0a0d14] border border-border-col rounded-xl p-4">
-                  <div className="flex items-center justify-between mb-2">
-                    <p className="font-bold text-sm text-white uppercase tracking-tighter">{item.name}</p>
-                    <span className="text-[10px] text-slate-500">{item.sku}</span>
+                  <div className="flex items-center gap-2 mb-3">
+                    <input
+                      aria-label={`Ingredient ${index + 1} name`} placeholder="Ingredient name" value={item.name}
+                      onChange={(e) => updateIngredient(item.id, "name", e.target.value)}
+                      className={`${inputClass} font-bold ${errors[`ingredient_${index}`] ? "border-red-500" : ""}`}
+                    />
+                    <button type="button" aria-label={`Remove ${item.name || `ingredient ${index + 1}`}`} className="p-2 text-slate-400 hover:text-red-400"
+                      onClick={() => setIngredients(ingredients.filter((row) => row.id !== item.id))}>
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
+                    </button>
                   </div>
-                  <div className="grid grid-cols-3 gap-4 text-xs">
-                    <div><p className="text-slate-500 uppercase font-bold tracking-widest text-[9px]">QTY</p><p className="text-slate-200 font-bold">{item.qty} {item.unit}</p></div>
-                    <div><p className="text-slate-500 uppercase font-bold tracking-widest text-[9px]">Unit Cost</p><p className="text-slate-200 font-bold">${item.unitCost.toFixed(2)}</p></div>
-                    <div><p className="text-slate-500 uppercase font-bold tracking-widest text-[9px]">Total</p><p className="text-primary font-bold">${item.total.toFixed(2)}</p></div>
+                  <div className="grid grid-cols-4 gap-2 items-end">
+                    <label><span className={smallLabel}>Qty</span>
+                      <input type="number" min="0" step="any" value={item.qty} onChange={(e) => updateIngredient(item.id, "qty", e.target.value)}
+                        className={`${inputClass} ${errors[`ingredient_qty_${index}`] ? "border-red-500" : ""}`} />
+                    </label>
+                    <label><span className={smallLabel}>Unit</span>
+                      <input value={item.unit} onChange={(e) => updateIngredient(item.id, "unit", e.target.value)} className={inputClass} />
+                    </label>
+                    <label><span className={smallLabel}>$ / unit</span>
+                      <input type="number" min="0" step="any" value={item.unitCost} onChange={(e) => updateIngredient(item.id, "unitCost", e.target.value)} className={inputClass} />
+                    </label>
+                    <div><p className={smallLabel}>Total</p><p className="text-primary font-bold text-sm py-1.5">${lineTotal(item).toFixed(2)}</p></div>
                   </div>
                 </div>
               ))}
@@ -334,17 +376,17 @@ const RecipeBuilder = () => {
             <div className="p-5 border-t border-border-col bg-[#0a0d14]/50">
               <div className="flex justify-between text-sm mb-2">
                 <span className="text-slate-400 font-medium">Ingredient Subtotal</span>
-                <span className="text-white font-bold">${ingredientSubtotal.toFixed(2)}</span>
+                <span className="text-white font-bold">${cost.subtotal.toFixed(2)}</span>
               </div>
               <div className="flex justify-between text-sm">
-                <span className="text-slate-400 font-medium">Waste Factor (5%)</span>
-                <span className="text-primary font-bold">${wasteFactor.toFixed(2)}</span>
+                <span className="text-slate-400 font-medium">Waste ({wastePercent || 0}%)</span>
+                <span className="text-primary font-bold">${cost.waste.toFixed(2)}</span>
               </div>
             </div>
           </aside>
 
           {/* Right: Cooking Method */}
-          <main className="flex-1 overflow-y-auto p-8 bg-[#0a0d14]">
+          <main className="flex-1 lg:overflow-y-auto p-4 lg:p-8 bg-[#0a0d14]">
             <div className="flex items-center justify-between mb-6">
               <h2 className="font-header text-2xl font-bold uppercase tracking-wide">Cooking Method</h2>
               <button 
@@ -356,7 +398,7 @@ const RecipeBuilder = () => {
               </button>
             </div>
             <div className="space-y-4" data-testid="cooking-steps">
-              {steps.map((step) => (
+              {steps.map((step, index) => (
                 <div 
                   key={step.id} 
                   className={`bg-surface rounded-xl overflow-hidden cursor-pointer ${activeStep === step.id ? 'border-l-4 border-primary' : 'border border-border-col'}`}
@@ -369,9 +411,9 @@ const RecipeBuilder = () => {
                           ? 'bg-primary text-[#0D0D0D]' 
                           : 'bg-surface border border-border-col text-slate-400'
                       }`}>
-                        {String(step.id).padStart(2, '0')}
+                        {String(index + 1).padStart(2, '0')}
                       </span>
-                      <h3 className={`font-header font-bold uppercase tracking-wide ${activeStep === step.id ? 'text-primary' : 'text-sm'}`}>{step.title}</h3>
+                      <h3 className={`font-header font-bold uppercase tracking-wide ${activeStep === step.id ? 'text-primary' : 'text-sm'}`}>{step.title || "Untitled step"}</h3>
                     </div>
                     <div className="flex items-center gap-4 text-xs text-slate-500">
                       <span className="flex items-center gap-1"><Clock className="w-4 h-4" /> {step.time}</span>
@@ -380,11 +422,22 @@ const RecipeBuilder = () => {
                   </div>
                   <div className="p-6">
                     {activeStep === step.id ? (
+                      <>
+                      <div className="grid grid-cols-1 sm:grid-cols-[2fr_1fr_1fr_auto] gap-3 mb-3 items-end">
+                        <label><span className={smallLabel}>Step</span><input className={inputClass} value={step.title} onChange={(e) => updateStep(step.id, "title", e.target.value)} /></label>
+                        <label><span className={smallLabel}>Time</span><input className={inputClass} value={step.time} onChange={(e) => updateStep(step.id, "time", e.target.value)} /></label>
+                        <label><span className={smallLabel}>Temperature</span><input className={inputClass} value={step.temp} onChange={(e) => updateStep(step.id, "temp", e.target.value)} /></label>
+                        <button type="button" aria-label={`Remove step ${index + 1}`} className="p-2 text-slate-400 hover:text-red-400" onClick={(e) => { e.stopPropagation(); setSteps(steps.filter((s) => s.id !== step.id)); }}>
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      </div>
                       <textarea 
+                        aria-label={`Instructions for step ${index + 1}`}
                         className="w-full bg-[#0a0d14] border border-border-col rounded-lg p-4 text-slate-300 text-sm leading-relaxed focus:outline-none focus:border-primary resize-none h-24"
                         value={step.content}
-                        onChange={(e) => updateStepContent(step.id, e.target.value)}
+                        onChange={(e) => updateStep(step.id, "content", e.target.value)}
                       />
+                      </>
                     ) : (
                       <p className="text-slate-400 text-sm leading-relaxed">{step.content}</p>
                     )}
@@ -394,18 +447,6 @@ const RecipeBuilder = () => {
             </div>
           </main>
         </div>
-
-        {/* Status Bar */}
-        <footer className="border-t border-border-col bg-surface px-8 py-3 flex items-center justify-between text-xs text-slate-500 shrink-0">
-          <div className="flex items-center gap-6">
-            <span className="flex items-center gap-1.5"><span className="size-1.5 rounded-full bg-emerald-400 inline-block"></span> System Online</span>
-            <span>Autosave Active</span>
-          </div>
-          <div className="flex items-center gap-4">
-            <span>Last saved: Just now</span>
-            <span>{new Date().toLocaleTimeString()}</span>
-          </div>
-        </footer>
           </>
         )}
       </div>

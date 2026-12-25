@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { Truck, Upload, Save, Wallet, ShoppingBag, Calendar, Flag, CheckCircle, ArrowRight, Loader2, FileDown } from "lucide-react";
+import { Truck, Upload, Save, Wallet, ShoppingBag, Calendar, Flag, CheckCircle, AlertTriangle, ArrowRight, Loader2, FileDown } from "lucide-react";
 import { toast } from "sonner";
 import SEO from "@/components/SEO";
 import { apiClient } from "@/lib/api";
-import { SkeletonForm, Skeleton } from "@/components/ui/skeleton-loader";
+import SupportLink from "@/components/SupportLink";
+import { analyzeBreakEven, formatDollars } from "@/lib/breakEven.mjs";
 
 const BreakEvenAnalyzer = () => {
   const [fixedExpenses, setFixedExpenses] = useState(4500);
@@ -25,15 +26,15 @@ const BreakEvenAnalyzer = () => {
         const data = await apiClient.request('/api/break-even/latest');
         if (data && data.name) {
           setScenarioName(data.name);
-          if (data.fixed_expenses) setFixedExpenses(data.fixed_expenses);
-          if (data.avg_menu_price) setAvgMenuPrice(data.avg_menu_price);
-          if (data.avg_cost_per_plate) setAvgCostPerPlate(data.avg_cost_per_plate);
-          if (data.operating_days) setOperatingDays(data.operating_days);
-          if (data.avg_customers_per_day) setAvgCustomersPerDay(data.avg_customers_per_day);
+          if (data.fixed_expenses != null) setFixedExpenses(data.fixed_expenses);
+          if (data.avg_menu_price != null) setAvgMenuPrice(data.avg_menu_price);
+          if (data.avg_cost_per_plate != null) setAvgCostPerPlate(data.avg_cost_per_plate);
+          if (data.operating_days != null) setOperatingDays(data.operating_days);
+          if (data.avg_customers_per_day != null) setAvgCustomersPerDay(data.avg_customers_per_day);
           toast.success("Scenario loaded", { description: "Your saved analysis has been restored." });
         }
       } catch (error) {
-        console.error("Failed to load saved scenario:", error);
+        if (error.status !== 401) toast.error("Saved scenario not loaded", { description: error.message });
       } finally {
         setIsLoading(false);
       }
@@ -42,16 +43,14 @@ const BreakEvenAnalyzer = () => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Calculations
-  const contributionMargin = avgMenuPrice - avgCostPerPlate;
-  const breakEvenUnits = contributionMargin > 0 ? Math.ceil(fixedExpenses / contributionMargin) : 0;
-  const projectedSales = operatingDays * avgCustomersPerDay;
-  const totalRevenue = projectedSales * avgMenuPrice;
-  const cogs = projectedSales * avgCostPerPlate;
-  const netProfit = totalRevenue - cogs - fixedExpenses;
-  const marginOfSafety = breakEvenUnits > 0 ? ((projectedSales - breakEvenUnits) / breakEvenUnits * 100).toFixed(0) : 0;
-  const breakEvenPercentage = projectedSales > 0 ? Math.min((breakEvenUnits / projectedSales) * 100, 100) : 0;
-  const currentPositionPercentage = Math.min((projectedSales / (projectedSales + 300)) * 100, 100);
+  const {
+    contributionMargin, breakEvenUnits, platesPerDay, projectedSales, totalRevenue, foodCost, netProfit, marginOfSafety,
+  } = analyzeBreakEven({ fixedExpenses, avgMenuPrice, avgCostPerPlate, operatingDays, avgCustomersPerDay });
+  const canBreakEven = breakEvenUnits !== null;
+  // Both markers share one scale so the bar shows the real distance between them.
+  const scaleMax = Math.max(breakEvenUnits ?? 0, projectedSales, 1) * 1.15;
+  const breakEvenPercentage = canBreakEven ? (breakEvenUnits / scaleMax) * 100 : 100;
+  const currentPositionPercentage = (projectedSales / scaleMax) * 100;
 
   const handleSaveScenario = async () => {
     setIsSaving(true);
@@ -69,7 +68,7 @@ const BreakEvenAnalyzer = () => {
       });
       toast.success("Scenario saved!", { description: "Your break-even analysis has been saved to your business plan." });
     } catch (error) {
-      toast.error("Failed to save", { description: "Please try again." });
+      toast.error("Failed to save", { description: error.message });
     } finally {
       setIsSaving(false);
     }
@@ -167,11 +166,6 @@ const BreakEvenAnalyzer = () => {
                 <span className="text-white text-sm font-medium hover:text-primary transition-colors">Financials</span>
                 <Link to="/signature-dish" className="text-text-muted hover:text-primary text-sm font-medium transition-colors">Menu Builder</Link>
               </nav>
-              <div className="flex items-center gap-3 pl-6 border-l border-border-dark">
-                <div className="h-8 w-8 rounded-full bg-surface-dark border border-primary text-primary flex items-center justify-center text-xs font-bold">
-                  JD
-                </div>
-              </div>
             </div>
           </div>
         </header>
@@ -192,9 +186,9 @@ const BreakEvenAnalyzer = () => {
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
               <div className="flex flex-col gap-2">
                 <h1 className="text-white text-3xl md:text-4xl font-black uppercase tracking-tight">Break-Even Analyzer</h1>
-                <p className="text-text-muted text-lg max-w-2xl">Determine exactly how many burgers, tacos, or bowls you need to sell to cover your monthly costs.</p>
+                <p className="text-text-muted text-lg max-w-2xl">Determine exactly how many burgers, tacos, or bowls you need to sell to cover your monthly costs. The starting numbers are examples: replace them with yours.</p>
               </div>
-              <div className="flex gap-3">
+              <div className="flex flex-wrap gap-3">
                 <input
                   ref={importInputRef}
                   type="file"
@@ -244,7 +238,7 @@ const BreakEvenAnalyzer = () => {
                       <Wallet className="w-5 h-5 text-primary" />
                       Monthly Fixed Costs
                     </h3>
-                    <span className="text-xs text-text-muted bg-background-dark px-2 py-1 rounded border border-border-dark">Step 2 Data</span>
+                    <span className="text-xs text-text-muted bg-background-dark px-2 py-1 rounded border border-border-dark">You enter this</span>
                   </div>
                   <div className="p-6 flex flex-col gap-4">
                     <div className="flex flex-col gap-1">
@@ -253,6 +247,7 @@ const BreakEvenAnalyzer = () => {
                         <span className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted">$</span>
                         <input 
                           type="number"
+                          aria-label="Total fixed expenses"
                           value={fixedExpenses}
                           onChange={(e) => setFixedExpenses(parseFloat(e.target.value) || 0)}
                           className="w-full bg-background-dark border border-border-dark rounded-lg py-2 pl-8 pr-4 text-white focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all font-mono"
@@ -283,6 +278,7 @@ const BreakEvenAnalyzer = () => {
                         <input 
                           type="number"
                           step="0.50"
+                          aria-label="Average menu price"
                           value={avgMenuPrice}
                           onChange={(e) => setAvgMenuPrice(parseFloat(e.target.value) || 0)}
                           className="w-full bg-background-dark border border-border-dark rounded-lg py-2 pl-8 pr-4 text-white focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all font-mono"
@@ -300,6 +296,7 @@ const BreakEvenAnalyzer = () => {
                         <input 
                           type="number"
                           step="0.25"
+                          aria-label="Average cost per plate"
                           value={avgCostPerPlate}
                           onChange={(e) => setAvgCostPerPlate(parseFloat(e.target.value) || 0)}
                           className="w-full bg-background-dark border border-border-dark rounded-lg py-2 pl-8 pr-4 text-white focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all font-mono"
@@ -309,7 +306,7 @@ const BreakEvenAnalyzer = () => {
                     </div>
                     <div className="p-3 bg-background-dark/50 rounded border border-border-dark flex justify-between items-center">
                       <span className="text-sm text-text-muted">Contribution Margin:</span>
-                      <span className="text-primary font-bold font-mono">${contributionMargin.toFixed(2)}</span>
+                      <span className="text-primary font-bold font-mono">{formatDollars(contributionMargin)}</span>
                     </div>
                   </div>
                 </div>
@@ -330,14 +327,16 @@ const BreakEvenAnalyzer = () => {
                           type="range"
                           min="1"
                           max="31"
+                          aria-label="Operating days per month"
                           value={operatingDays}
-                          onChange={(e) => setOperatingDays(parseInt(e.target.value))}
+                          onChange={(e) => setOperatingDays(Math.min(31, Math.max(0, parseInt(e.target.value) || 0)))}
                           className="w-full h-2 bg-background-dark rounded-lg appearance-none cursor-pointer accent-primary"
                         />
                         <input 
                           type="number"
+                          aria-label="Operating days per month"
                           value={operatingDays}
-                          onChange={(e) => setOperatingDays(parseInt(e.target.value))}
+                          onChange={(e) => setOperatingDays(Math.min(31, Math.max(0, parseInt(e.target.value) || 0)))}
                           className="w-16 bg-background-dark border border-border-dark rounded-lg py-1 px-2 text-white text-center font-mono focus:border-primary outline-none"
                         />
                       </div>
@@ -349,14 +348,16 @@ const BreakEvenAnalyzer = () => {
                           type="range"
                           min="10"
                           max="300"
+                          aria-label="Average customers per day"
                           value={avgCustomersPerDay}
-                          onChange={(e) => setAvgCustomersPerDay(parseInt(e.target.value))}
+                          onChange={(e) => setAvgCustomersPerDay(Math.max(0, parseInt(e.target.value) || 0))}
                           className="w-full h-2 bg-background-dark rounded-lg appearance-none cursor-pointer accent-primary"
                         />
                         <input 
                           type="number"
+                          aria-label="Average customers per day"
                           value={avgCustomersPerDay}
-                          onChange={(e) => setAvgCustomersPerDay(parseInt(e.target.value))}
+                          onChange={(e) => setAvgCustomersPerDay(Math.max(0, parseInt(e.target.value) || 0))}
                           className="w-16 bg-background-dark border border-border-dark rounded-lg py-1 px-2 text-white text-center font-mono focus:border-primary outline-none"
                           data-testid="customers-input"
                         />
@@ -375,8 +376,15 @@ const BreakEvenAnalyzer = () => {
                       <Flag className="w-16 h-16 text-primary" />
                     </div>
                     <h4 className="text-text-muted text-xs uppercase font-bold tracking-wider mb-2">Break-Even Point</h4>
-                    <div className="text-4xl font-black text-white mb-1 font-mono">{breakEvenUnits} <span className="text-sm font-medium text-text-muted font-work">units</span></div>
-                    <p className="text-sm text-text-muted">Sales needed to cover ${fixedExpenses.toLocaleString()} monthly costs</p>
+                    <div className="text-4xl font-black text-white mb-1 font-mono">{canBreakEven
+                        ? <>{breakEvenUnits.toLocaleString()} <span className="text-sm font-medium text-text-muted font-work">units</span></>
+                        : "None"}
+                    </div>
+                    <p className="text-sm text-text-muted">
+                      {canBreakEven
+                        ? `Sales needed to cover ${formatDollars(fixedExpenses)} monthly costs`
+                        : "Each plate costs as much as it sells for, or more. Raise the price or lower the cost."}
+                    </p>
                   </div>
                   <div className="bg-surface-dark border border-border-dark p-6 rounded-xl relative overflow-hidden">
                     <h4 className="text-text-muted text-xs uppercase font-bold tracking-wider mb-2">Projected Sales</h4>
@@ -385,10 +393,10 @@ const BreakEvenAnalyzer = () => {
                   </div>
                   <div className="bg-surface-dark border border-border-dark p-6 rounded-xl relative overflow-hidden">
                     <h4 className="text-text-muted text-xs uppercase font-bold tracking-wider mb-2">Est. Net Profit</h4>
-                    <div className={`text-4xl font-black mb-1 font-mono ${netProfit >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                      {netProfit >= 0 ? '+' : ''}${Math.abs(netProfit).toLocaleString()}
+                    <div className={`text-2xl xl:text-3xl font-black mb-1 font-mono ${netProfit >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                      {netProfit > 0 ? '+' : ''}{formatDollars(netProfit)}
                     </div>
-                    <p className="text-sm text-text-muted">Monthly take-home projection</p>
+                    <p className="text-sm text-text-muted">Per month, before taxes and any cost not entered here</p>
                   </div>
                 </div>
 
@@ -418,10 +426,11 @@ const BreakEvenAnalyzer = () => {
                         <span className="text-[10px] text-green-400 uppercase tracking-wider font-bold absolute bottom-2 right-2">Profit</span>
                       </div>
                     </div>
-                    {/* Break Even Marker */}
-                    <div className="absolute top-0 bottom-0 border-l-2 border-dashed border-white z-10 flex flex-col items-center" style={{left: `${breakEvenPercentage}%`}}>
-                      <div className="bg-white text-background-dark text-[10px] font-bold px-1 py-0.5 rounded-sm -mt-3 uppercase">Break Even</div>
-                    </div>
+                    {canBreakEven && (
+                      <div className="absolute top-0 bottom-0 border-l-2 border-dashed border-white z-10 flex flex-col items-center" style={{left: `${breakEvenPercentage}%`}}>
+                        <div className="bg-white text-background-dark text-[10px] font-bold px-1 py-0.5 rounded-sm -mt-3 uppercase">Break Even</div>
+                      </div>
+                    )}
                     {/* Current Progress Bar */}
                     <div 
                       className="absolute top-1/2 -translate-y-1/2 left-0 h-6 bg-gradient-to-r from-primary/80 to-primary rounded-r-sm z-20 shadow-[0_0_15px_rgba(203,79,16,0.4)] transition-all duration-1000"
@@ -438,13 +447,23 @@ const BreakEvenAnalyzer = () => {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-4">
                     <div>
                       <h4 className="text-white font-bold mb-2">Reality Check</h4>
-                      <p className="text-text-muted text-sm leading-relaxed">
-                        Based on your inputs, you need to sell <span className="text-white font-bold">{Math.ceil(breakEvenUnits / operatingDays)} plates per day</span> (over {operatingDays} days) just to keep the lights on. You are projecting <span className="text-white font-bold">{avgCustomersPerDay} plates per day</span>.
+                      <p className="text-text-muted text-sm leading-relaxed" data-testid="reality-check">
+                        {!canBreakEven && "At these prices every plate loses money, so selling more makes the loss bigger."}
+                        {canBreakEven && platesPerDay === null && "Enter your operating days to see how many plates you need each day."}
+                        {platesPerDay !== null && (
+                          <>
+                            Based on your inputs, you need to sell <span className="text-white font-bold">{platesPerDay} plates per day</span> (over {operatingDays} days) just to keep the lights on. You are projecting <span className="text-white font-bold">{avgCustomersPerDay} plates per day</span>.
+                          </>
+                        )}
                       </p>
-                      {parseInt(marginOfSafety) > 0 && (
-                        <div className="mt-4 flex items-center gap-2 text-green-400 text-sm font-bold bg-green-900/20 px-3 py-2 rounded border border-green-900/50 inline-flex">
-                          <CheckCircle className="w-4 h-4" />
-                          Healthy Margin of Safety ({marginOfSafety}%)
+                      {marginOfSafety !== null && (
+                        <div className={`mt-4 inline-flex items-center gap-2 text-sm font-bold px-3 py-2 rounded border ${
+                          marginOfSafety > 0 ? "text-green-400 bg-green-900/20 border-green-900/50" : "text-red-400 bg-red-900/20 border-red-900/50"
+                        }`} data-testid="margin-of-safety">
+                          {marginOfSafety > 0 ? <CheckCircle className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
+                          {marginOfSafety > 0
+                            ? `Sales can fall ${Math.floor(marginOfSafety)}% before you lose money`
+                            : "Projected sales do not pass break-even"}
                         </div>
                       )}
                     </div>
@@ -453,20 +472,20 @@ const BreakEvenAnalyzer = () => {
                       <ul className="flex flex-col gap-2 text-sm">
                         <li className="flex justify-between items-center border-b border-border-dark pb-1">
                           <span className="text-text-muted">Total Revenue</span>
-                          <span className="text-white font-mono">${totalRevenue.toLocaleString()}</span>
+                          <span className="text-white font-mono">{formatDollars(totalRevenue)}</span>
                         </li>
                         <li className="flex justify-between items-center border-b border-border-dark pb-1">
                           <span className="text-text-muted">COGS (Food Cost)</span>
-                          <span className="text-red-400 font-mono">(${cogs.toLocaleString()})</span>
+                          <span className="text-red-400 font-mono">({formatDollars(foodCost)})</span>
                         </li>
                         <li className="flex justify-between items-center border-b border-border-dark pb-1">
                           <span className="text-text-muted">Fixed Expenses</span>
-                          <span className="text-red-400 font-mono">(${fixedExpenses.toLocaleString()})</span>
+                          <span className="text-red-400 font-mono">({formatDollars(fixedExpenses)})</span>
                         </li>
                         <li className="flex justify-between items-center pt-1">
                           <span className="text-white font-bold">Net Profit</span>
                           <span className={`font-bold font-mono ${netProfit >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                            ${netProfit.toLocaleString()}
+                            {formatDollars(netProfit)}
                           </span>
                         </li>
                       </ul>
@@ -475,7 +494,7 @@ const BreakEvenAnalyzer = () => {
                 </div>
 
                 {/* Tip & CTA */}
-                <div className="flex justify-between items-center bg-surface-dark p-4 rounded-xl border border-border-dark">
+                <div className="flex flex-col sm:flex-row gap-4 justify-between sm:items-center bg-surface-dark p-4 rounded-xl border border-border-dark">
                   <div className="text-sm text-text-muted">
                     <span className="text-primary font-bold">Tip:</span> Try adjusting your "Avg. Customers / Day" to see how sensitive your profit is to foot traffic.
                   </div>
@@ -508,21 +527,16 @@ const BreakEvenAnalyzer = () => {
             <div className="flex gap-16 flex-wrap">
               <div className="flex flex-col gap-4">
                 <h4 className="text-white font-bold uppercase text-sm tracking-wider">Platform</h4>
-                <button className="text-text-muted hover:text-primary text-sm transition-colors text-left" onClick={() => toast.info("Features coming soon")}>Features</button>
-                <button className="text-text-muted hover:text-primary text-sm transition-colors text-left" onClick={() => toast.info("Pricing coming soon")}>Pricing</button>
+                <Link to="/pricing" className="text-text-muted hover:text-primary text-sm transition-colors">Pricing</Link>
                 <Link to="/paper-trail" className="text-text-muted hover:text-primary text-sm transition-colors">Permit Map</Link>
               </div>
               <div className="flex flex-col gap-4">
                 <h4 className="text-white font-bold uppercase text-sm tracking-wider">Resources</h4>
-                <button className="text-text-muted hover:text-primary text-sm transition-colors text-left" onClick={() => toast.info("Blog coming soon")}>Blog</button>
                 <Link to="/scaling-prep" className="text-text-muted hover:text-primary text-sm transition-colors">Cost Calculator</Link>
-                <button className="text-text-muted hover:text-primary text-sm transition-colors text-left" onClick={() => toast.info("Vendor Directory coming soon")}>Vendor Directory</button>
               </div>
               <div className="flex flex-col gap-4">
                 <h4 className="text-white font-bold uppercase text-sm tracking-wider">Company</h4>
-                <button className="text-text-muted hover:text-primary text-sm transition-colors text-left" onClick={() => toast.info("About Us coming soon")}>About Us</button>
-                <button className="text-text-muted hover:text-primary text-sm transition-colors text-left" onClick={() => toast.info("Contact coming soon")}>Contact</button>
-                <button className="text-text-muted hover:text-primary text-sm transition-colors text-left" onClick={() => toast.info("Privacy coming soon")}>Privacy</button>
+                <SupportLink className="text-text-muted hover:text-primary text-sm transition-colors" />
               </div>
             </div>
           </div>

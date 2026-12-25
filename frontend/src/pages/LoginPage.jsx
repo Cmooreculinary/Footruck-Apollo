@@ -3,13 +3,22 @@ import { useNavigate, Link } from "react-router-dom";
 import { Truck, Eye, EyeOff, Loader2 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import SEO from "@/components/SEO";
+import RecoveryCode from "@/components/RecoveryCode";
 import { apiClient } from "@/lib/api";
+
+const COPY = {
+  login: { title: "Sign In", action: "Sign In", busy: "Signing in…" },
+  register: { title: "Create Account", action: "Create Account", busy: "Creating account…" },
+  reset: { title: "Reset Password", action: "Set New Password", busy: "Saving…" },
+};
 
 const LoginPage = () => {
   const [mode, setMode] = useState("login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [recoveryCode, setRecoveryCode] = useState("");
+  const [newCode, setNewCode] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -28,12 +37,15 @@ const LoginPage = () => {
     setLoading(true);
 
     try {
-      const userData = mode === "login"
+      const { recovery_code: freshCode, ...userData } = mode === "login"
         ? await apiClient.login({ email, password })
-        : await apiClient.register({ email, password, name });
+        : mode === "register"
+          ? await apiClient.register({ email, password, name })
+          : await apiClient.resetPassword({ email, recovery_code: recoveryCode, new_password: password });
 
-      completeSignIn(userData);
-      navigate("/dashboard", { replace: true });
+      completeSignIn({ ...userData, has_recovery_code: Boolean(freshCode) || undefined });
+      if (freshCode) setNewCode(freshCode);
+      else navigate("/dashboard", { replace: true });
     } catch (err) {
       setError(err.message || "Unable to sign in. Please try again.");
     } finally {
@@ -44,17 +56,13 @@ const LoginPage = () => {
   return (
     <div className="min-h-screen bg-[#0a0d14] flex flex-col items-center justify-center px-4">
       <SEO
-        title={
-          mode === "login"
-            ? "Sign In — Foodtruck Apollo"
-            : "Create Account — Foodtruck Apollo"
-        }
+        title={`${COPY[mode].title} — Foodtruck Apollo`}
         description="Sign in or create your Foodtruck Apollo account."
         url="/login"
       />
 
       <h1 className="sr-only">
-        {mode === "login" ? "Sign in" : "Create your account"}
+        {COPY[mode].title}
       </h1>
 
       {/* Logo */}
@@ -70,6 +78,9 @@ const LoginPage = () => {
       {/* Card */}
       <div className="w-full max-w-md rounded-2xl border border-white/8 bg-white/[0.03] p-8">
 
+        {newCode ? (
+          <RecoveryCode code={newCode} onDone={() => navigate("/dashboard", { replace: true })} />
+        ) : (<>
         {/* Tab switcher */}
         <div className="flex rounded-xl bg-white/[0.04] p-1 mb-8">
           <button
@@ -140,10 +151,32 @@ const LoginPage = () => {
             />
           </div>
 
+          {/* Recovery code, reset only */}
+          {mode === "reset" && (
+            <div className="space-y-1.5">
+              <label htmlFor="auth-recovery" className="text-xs font-medium text-zinc-400 uppercase tracking-wider">
+                Recovery Code
+              </label>
+              <input
+                id="auth-recovery"
+                type="text"
+                value={recoveryCode}
+                onChange={(e) => setRecoveryCode(e.target.value)}
+                placeholder="ABCDE-FGHJK-LMNPQ-RSTUV"
+                required
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                className="w-full bg-white/[0.04] border border-white/10 rounded-xl px-4 py-3 text-sm font-mono text-white placeholder-zinc-600 focus:outline-none focus:border-[#EC5B13]/60"
+              />
+              <p className="text-xs text-zinc-500">You saved this when you made your account.</p>
+            </div>
+          )}
+
           {/* Password */}
           <div className="space-y-1.5">
             <label htmlFor="auth-password" className="text-xs font-medium text-zinc-400 uppercase tracking-wider">
-              Password
+              {mode === "reset" ? "New Password" : "Password"}
             </label>
             <div className="relative">
               <input
@@ -153,7 +186,7 @@ const LoginPage = () => {
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
                 required
-                minLength={8}
+                minLength={mode === "login" ? undefined : 8}
                 autoComplete={mode === "login" ? "current-password" : "new-password"}
                 aria-invalid={Boolean(error)}
                 aria-describedby={error ? "auth-error" : undefined}
@@ -187,15 +220,26 @@ const LoginPage = () => {
             {loading ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                {mode === "login" ? "Signing in…" : "Creating account…"}
+                {COPY[mode].busy}
               </>
-            ) : mode === "login" ? (
-              "Sign In"
-            ) : (
-              "Create Account"
-            )}
+            ) : COPY[mode].action}
           </button>
         </form>
+        <button
+          type="button"
+          disabled={loading}
+          onClick={() => switchMode(mode === "reset" ? "login" : "reset")}
+          className="mt-4 min-h-[44px] w-full text-sm text-zinc-400 hover:text-white transition-colors"
+          data-testid="forgot-password-btn"
+        >
+          {mode === "reset" ? "Back to sign in" : "Forgot your password?"}
+        </button>
+        {mode === "register" && (
+          <p className="mt-2 text-center text-xs text-zinc-500">
+            By creating an account you agree to the <Link to="/terms" className="underline">terms</Link> and <Link to="/privacy" className="underline">privacy policy</Link>.
+          </p>
+        )}
+        </>)}
       </div>
 
       {/* Back link */}
