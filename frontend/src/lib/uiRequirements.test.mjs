@@ -17,6 +17,35 @@ test("Paint Shop Level Up cards are BETA-only with no prices", () => {
   assert.ok((section.match(/BETA/g) || []).length >= 3, "Every Level Up card must be marked BETA.");
 });
 
+test("Paint Shop offers 20 vehicles, each with a real local photo", () => {
+  const paintShop = readSource("src", "pages", "PaintShop.jsx");
+  const block = paintShop.match(/const TRUCK_MODELS = \{([\s\S]*?)\n\};/)?.[1] || "";
+  const ids = [...block.matchAll(/\n\s+id:\s*"([^"]+)"/g)].map((match) => match[1]);
+  const keys = [...block.matchAll(/\n  ([a-z0-9_]+): \{/g)].map((match) => match[1]);
+  const photos = [...block.matchAll(/photo:\s*"([^"]+)"/g)].map((match) => match[1]);
+
+  assert.equal(ids.length, 20);
+  assert.deepEqual(ids, keys, "Each vehicle id must match its key.");
+  assert.equal(new Set(ids).size, ids.length);
+  assert.equal(photos.length, ids.length);
+  assert.equal(new Set(photos).size, photos.length, "No two vehicles may share a photo.");
+  for (const photo of photos) {
+    assert.equal(existsSync(join(frontendRoot, "public", photo)), true, `${photo} must exist.`);
+  }
+});
+
+test("a vehicle without a color panel never shows another vehicle's panel", async () => {
+  const { hasPaintCatalogPanel } = await import("../config/paintCatalog.js");
+  const paintShop = readSource("src", "pages", "PaintShop.jsx");
+
+  assert.equal(hasPaintCatalogPanel("truck_01"), true);
+  assert.equal(hasPaintCatalogPanel("truck_06"), true);
+  assert.equal(hasPaintCatalogPanel("container_20ft"), false);
+  assert.equal(hasPaintCatalogPanel("toString"), false);
+  assert.match(paintShop, /hasPaintCatalogPanel\(truckState\.truckModel\) \? \(\s*<PaintCatalogPanel/);
+  assert.equal(paintShop.includes('data-testid="base-vehicle-preview"'), true);
+});
+
 test("Legacy Paint Shop is removed from source, routing, and sitemap", () => {
   const app = readSource("src", "App.jsx");
   const sitemap = readSource("public", "sitemap.xml");

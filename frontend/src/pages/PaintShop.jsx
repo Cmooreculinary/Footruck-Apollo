@@ -8,11 +8,12 @@ import {
   PAINT_CATALOG,
   getPaintById,
   getPaintCatalogPanel,
+  hasPaintCatalogPanel,
   getPaintIdByHex,
 } from "../config/paintCatalog";
 
 // ============================================================================
-// TRUCK CHASSIS LIBRARY - 6 Models with Black Background Images (processed)
+// VEHICLE LIBRARY - 6 original chassis + 14 foodservice formats, white on black
 // ============================================================================
 const TRUCK_MODELS = {
   truck_01: {
@@ -50,6 +51,92 @@ const TRUCK_MODELS = {
     name: "Open-Air Trailer",
     description: "Farmers markets, festivals",
     photo: "/trucks/truck_06.webp"
+  },
+  // Additional foodservice formats. These have a white base photo only —
+  // no pre-rendered 30-color panel yet (see hasPaintCatalogPanel).
+  concession_trailer: {
+    id: "concession_trailer",
+    name: "Concession Trailer",
+    description: "Fairs, events, towable full kitchen",
+    photo: "/trucks/formats/concession_trailer.webp"
+  },
+  euro_street_trailer: {
+    id: "euro_street_trailer",
+    name: "Street-Food Trailer",
+    description: "Markets, crepes, coffee, festivals",
+    photo: "/trucks/formats/euro_street_trailer.webp"
+  },
+  taqueria_trailer: {
+    id: "taqueria_trailer",
+    name: "Taqueria Trailer",
+    description: "Tacos, grills, street corners",
+    photo: "/trucks/formats/taqueria_trailer.webp"
+  },
+  kei_kitchen_car: {
+    id: "kei_kitchen_car",
+    name: "Kei Kitchen Car",
+    description: "Compact menus, narrow streets",
+    photo: "/trucks/formats/kei_kitchen_car.webp"
+  },
+  three_wheel_micro_truck: {
+    id: "three_wheel_micro_truck",
+    name: "Three-Wheel Micro Truck",
+    description: "Espresso, gelato, small events",
+    photo: "/trucks/formats/three_wheel_micro_truck.webp"
+  },
+  food_trike: {
+    id: "food_trike",
+    name: "Food Trike",
+    description: "Street food, markets, tight streets",
+    photo: "/trucks/formats/food_trike.webp"
+  },
+  food_cart: {
+    id: "food_cart",
+    name: "Mobile Food Cart",
+    description: "Street food, snacks, sidewalks",
+    photo: "/trucks/formats/food_cart.webp"
+  },
+  solar_ecargo_cart: {
+    id: "solar_ecargo_cart",
+    name: "Solar E-Cargo Cart",
+    description: "Coffee, snacks, pedestrian areas",
+    photo: "/trucks/formats/solar_ecargo_cart.webp"
+  },
+  open_kiosk: {
+    id: "open_kiosk",
+    name: "Open Kiosk",
+    description: "Home-style meals, counter service",
+    photo: "/trucks/formats/open_kiosk.webp"
+  },
+  prefab_kiosk_pod: {
+    id: "prefab_kiosk_pod",
+    name: "Prefab Kiosk Pod",
+    description: "Fixed spots, food parks, walk-up",
+    photo: "/trucks/formats/prefab_kiosk_pod.webp"
+  },
+  event_pod: {
+    id: "event_pod",
+    name: "Event Pod",
+    description: "Hot climates, premium events",
+    photo: "/trucks/formats/event_pod.webp"
+  },
+  self_service_pod: {
+    id: "self_service_pod",
+    name: "Self-Service Pod",
+    description: "Grab-and-go, campuses, offices",
+    photo: "/trucks/formats/self_service_pod.webp"
+  },
+  container_20ft: {
+    id: "container_20ft",
+    name: "20ft Container Kitchen",
+    description: "Food parks, semi-permanent sites",
+    photo: "/trucks/formats/container_20ft.webp"
+  },
+  container_40ft: {
+    id: "container_40ft",
+    name: "40ft Container Hub",
+    description: "Multi-window, high-volume sites",
+    photo: "/trucks/formats/container_40ft.webp"
   }
 };
 
@@ -1127,7 +1214,11 @@ const PaintShop = () => {
               <h2 className="font-heading text-lg font-semibold text-white mt-1">
                 {TRUCK_MODELS[truckState.truckModel]?.name || "Classic Step Van"}
               </h2>
-              <p className="text-xs text-zinc-500 mt-1">Compare all 30 finished renders. Select the exact truck you want.</p>
+              <p className="text-xs text-zinc-500 mt-1">
+                {hasPaintCatalogPanel(truckState.truckModel)
+                  ? "Compare all 30 finished renders. Select the exact truck you want."
+                  : "Shown in base white. Pick your color from the palette — it saves with your design."}
+              </p>
             </div>
             <div className="shrink-0 rounded-xl border border-[#EC5B13]/30 bg-[#EC5B13]/10 px-3 py-2 text-right">
               <p className="text-[9px] font-bold uppercase tracking-wider text-[#EC5B13]">Selected</p>
@@ -1135,12 +1226,29 @@ const PaintShop = () => {
             </div>
           </div>
 
-          <PaintCatalogPanel
-            truckModel={truckState.truckModel}
-            selectedPaintId={truckState.paintId}
-            onSelectPaint={selectPaint}
-          />
-          
+          {hasPaintCatalogPanel(truckState.truckModel) ? (
+            <PaintCatalogPanel
+              truckModel={truckState.truckModel}
+              selectedPaintId={truckState.paintId}
+              onSelectPaint={selectPaint}
+            />
+          ) : (
+            <div
+              className="relative overflow-hidden rounded-xl bg-[#0D0D0D] ring-1 ring-white/10"
+              data-testid="base-vehicle-preview"
+            >
+              <img
+                src={TRUCK_MODELS[truckState.truckModel]?.photo}
+                alt={`${TRUCK_MODELS[truckState.truckModel]?.name} in base white`}
+                className="w-full aspect-[3/2] object-contain select-none pointer-events-none"
+                draggable="false"
+              />
+              <p className="px-4 py-3 text-xs text-zinc-400 border-t border-white/10">
+                Color previews for this vehicle are not available yet. The photo stays base white.
+              </p>
+            </div>
+          )}
+
           {/* Truck Model Selector — Gallery */}
           <div className="mt-5">
             <label className="block text-xs font-bold uppercase tracking-[0.1em] text-zinc-400 mb-3">Select Chassis</label>
