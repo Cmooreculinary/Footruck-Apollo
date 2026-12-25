@@ -154,3 +154,45 @@ test("Trench Design fonts and colors are in place; retired fonts and colors are 
   const app = readSource("src", "App.jsx") + readSource("src", "pages", "LandingPage.jsx");
   assert.equal(/e8592f|0b0f17/i.test(app + allCss), false);
 });
+
+test("every chassis has one of the five vehicle categories and none is locked", () => {
+  const paintShop = readSource("src", "pages", "PaintShop.jsx");
+  const block = paintShop.match(/const TRUCK_MODELS = \{([\s\S]*?)\n\};/)?.[1] || "";
+  const entries = [...block.matchAll(/\n  [a-z0-9_]+: \{([\s\S]*?)\n  \}/g)].map((match) => match[1]);
+  const counts = {};
+
+  assert.equal(entries.length, 20);
+  for (const entry of entries) {
+    const category = entry.match(/category:\s*"([^"]+)"/)?.[1];
+    assert.ok(category, "Every vehicle must have a category.");
+    counts[category] = (counts[category] || 0) + 1;
+    assert.equal(/\blocked\b/.test(entry), false);
+  }
+  assert.deepEqual(counts, {
+    "Trucks & Vans": 5,
+    "Trailers": 5,
+    "Carts & Trikes": 4,
+    "Kiosks & Pods": 4,
+    "Containers": 2,
+  });
+});
+
+test("Paint Shop uses the tabbed VehiclePicker instead of the flat chassis grid", () => {
+  const paintShop = readSource("src", "pages", "PaintShop.jsx");
+
+  assert.ok(paintShop.includes('import VehiclePicker from "@/components/VehiclePicker";'));
+  assert.ok(paintShop.includes("<VehiclePicker"));
+  assert.equal(paintShop.includes("Truck Model Selector — Gallery"), false);
+});
+
+test("VehiclePicker uses brand font tokens, readable orange contrast, and tab roles", () => {
+  const picker = readSource("src", "components", "VehiclePicker.jsx");
+  const classStrings = picker.match(/"[^"\n]*"/g) || [];
+
+  assert.equal(picker.includes("font-['"), false);
+  assert.equal(
+    classStrings.some((value) => value.includes("bg-[#EC5B13]") && value.includes("text-white")),
+    false,
+  );
+  assert.ok(picker.includes('role="tablist"'));
+});
