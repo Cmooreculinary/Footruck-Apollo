@@ -169,6 +169,34 @@ def test_pro_is_bought_once_and_ends_with_a_refund(client, fake_stripe, shop_ope
     assert wallet(client)["pro"] is False
 
 
+def test_a_lost_bank_dispute_takes_the_purchase_back(client, fake_stripe, shop_open):
+    checkout(client, "pro")
+    pay(client, fake_stripe)
+    dispute = {"id": "dp_1", "payment_intent": "pi_cs_1"}
+    send_event(client, "charge.dispute.closed", {**dispute, "status": "won"})
+    assert wallet(client)["pro"] is True
+    send_event(client, "charge.dispute.closed", {**dispute, "status": "lost"})
+    refund(client)
+    assert wallet(client)["pro"] is False
+
+
+def test_pro_is_not_sold_twice_when_stripes_message_is_lost(client, fake_stripe, shop_open):
+    checkout(client, "pro")
+    fake_stripe.sessions["cs_1"].update(status="complete", payment_status="paid", payment_intent="pi_cs_1")
+    assert checkout(client, "pro").status_code == 409
+    assert wallet(client)["pro"] is True
+    assert len(fake_stripe.sessions) == 1
+
+
+def test_pro_is_not_sold_twice_while_a_bank_payment_clears(client, fake_stripe, shop_open):
+    checkout(client, "pro")
+    fake_stripe.sessions["cs_1"]["status"] = "complete"
+    assert checkout(client, "pro").status_code == 409
+    assert wallet(client)["pro"] is False
+    send_event(client, "checkout.session.async_payment_failed", {"id": "cs_1", "payment_status": "unpaid"})
+    assert checkout(client, "pro").status_code == 200
+
+
 def test_unknown_items_are_refused(client, fake_stripe, shop_open):
     assert checkout(client, "capital").status_code == 400
 

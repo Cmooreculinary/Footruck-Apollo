@@ -276,3 +276,11 @@ def test_checkout_status_is_private_to_the_buyer(client, fake_stripe):
     assert stranger.get(f"/api/subscription/checkout/status/{session_id}").status_code == 401
     stranger.post("/api/auth/register", json={"email": "x@example.com", "password": "long-enough", "name": "X"})
     assert stranger.get(f"/api/subscription/checkout/status/{session_id}").status_code == 404
+
+
+def test_a_plan_does_not_start_before_the_bank_payment_clears(client, fake_stripe):
+    event = {"id": "cs_1", "subscription": "sub_1", "metadata": {"user_id": client.user_id, "plan_id": "standard"}}
+    send_event(client, "checkout.session.completed", {**event, "payment_status": "unpaid"})
+    assert asyncio.run(server.db.subscriptions.find_one({"stripe_subscription_id": "sub_1"})) is None
+    send_event(client, "checkout.session.async_payment_succeeded", {**event, "payment_status": "paid"})
+    assert asyncio.run(server.db.subscriptions.find_one({"stripe_subscription_id": "sub_1"}))["status"] == "active"

@@ -980,10 +980,12 @@ async def buy_item(body: ShopCheckout, request: Request):
         raise HTTPException(status_code=400, detail="Invalid origin URL")
     configure_stripe()
     if item.pro:
+        # Two open payment pages could both be paid.
+        still_clearing = await close_open_payment_pages({**owner, "item_id": body.item_id})
         if (await get_wallet(user.user_id))["pro"]:
             raise HTTPException(status_code=409, detail="You already have Pro")
-        # Two open payment pages could both be paid.
-        await close_open_payment_pages({**owner, "item_id": body.item_id})
+        if still_clearing:
+            raise HTTPException(status_code=409, detail="Your bank is still confirming your Pro payment. Please check back later.")
     metadata = {"kind": "shop", "user_id": user.user_id}
     try:
         session = await asyncio.to_thread(
@@ -1010,22 +1012,29 @@ async def buy_item(body: ShopCheckout, request: Request):
     return {"url": session.url}
 
 
-async def close_open_payment_pages(query: Dict[str, str]) -> None:
+async def close_open_payment_pages(query: Dict[str, str]) -> bool:
+    """Close unpaid pages and deliver paid ones. True if a bank is still confirming a payment."""
     pending = await db.purchases.find({**query, "status": "pending"}).to_list(None)
     if not pending:
-        return
+        return False
     configure_stripe()
+    still_clearing = False
     try:
         for purchase in pending:
             session = await asyncio.to_thread(stripe.checkout.Session.retrieve, purchase["session_id"])
             if session.get("status") == "open":
                 await asyncio.to_thread(stripe.checkout.Session.expire, purchase["session_id"])
+            elif session.get("status") == "complete":
+                # Stripe's own message about this payment may be late or lost.
+                await deliver_purchase(session)
+                still_clearing = still_clearing or session.get("payment_status") == "unpaid"
     except stripe.error.StripeError as e:
         logging.error(f"Could not close a payment page: {e}")
         raise HTTPException(
             status_code=502,
             detail="We could not reach the payment service, so nothing was changed. Please try again.",
         )
+    return still_clearing
 
 
 async def change_wallet(purchase: Dict[str, Any], direction: int) -> None:
@@ -1052,15 +1061,31 @@ async def deliver_purchase(session: Any) -> None:
         await change_wallet(purchase, 1)
 
 
-async def _handle_charge_refunded(data: dict):
-    """A full refund takes back what was bought."""
-    if not data.get("refunded") or not data.get("payment_intent"):
+async def take_back_purchase(payment_intent: Optional[str], status: str) -> None:
+    if not payment_intent:
         return
-    refunded = {"payment_intent": data["payment_intent"], "status": "paid"}
-    purchase = await db.purchases.find_one(refunded)
-    result = await db.purchases.update_one(refunded, {"$set": {"status": "refunded"}})
+    paid = {"payment_intent": payment_intent, "status": "paid"}
+    purchase = await db.purchases.find_one(paid)
+    result = await db.purchases.update_one(paid, {"$set": {"status": status}})
     if purchase and result.modified_count:
         await change_wallet(purchase, -1)
+
+
+async def _handle_charge_refunded(data: dict):
+    """A full refund takes back what was bought."""
+    if data.get("refunded"):
+        await take_back_purchase(data.get("payment_intent"), "refunded")
+
+
+async def _handle_dispute_closed(data: dict):
+    """The buyer's bank took the money back, so what was bought goes back too."""
+    if data.get("status") == "lost":
+        await take_back_purchase(data.get("payment_intent"), "disputed")
+
+
+async def _handle_payment_failed(data: dict):
+    """A bank payment that was still clearing did not go through."""
+    await db.purchases.update_one({"session_id": data.get("id"), "status": "pending"}, {"$set": {"status": "failed"}})
 
 
 @api_router.get("/shop/checkout/{session_id}")
@@ -1397,6 +1422,9 @@ async def _handle_checkout_completed(data: dict):
     if metadata.get("kind") == "shop":
         await deliver_purchase(data)
         return
+    if data.get("payment_status") == "unpaid":
+        # A bank payment is still clearing. Stripe sends another event when it succeeds.
+        return
 
     await db.payment_transactions.update_one(
         {"session_id": session_id},
@@ -1453,7 +1481,9 @@ _WEBHOOK_HANDLERS = {
     "customer.subscription.deleted": _handle_subscription_cancelled,
     "customer.subscription.canceled": _handle_subscription_cancelled,
     "checkout.session.async_payment_succeeded": _handle_checkout_completed,
+    "checkout.session.async_payment_failed": _handle_payment_failed,
     "charge.refunded": _handle_charge_refunded,
+    "charge.dispute.closed": _handle_dispute_closed,
 }
 
 
