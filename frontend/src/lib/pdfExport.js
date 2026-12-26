@@ -260,7 +260,7 @@ export const exportKitchenLayoutToPDF = async (layoutData, canvasElement) => {
   y += 5;
   pdf.setTextColor(236, 91, 19);
   pdf.setFont('helvetica', 'bold');
-  pdf.text(`Total: $${totalCost.toLocaleString()}`, listX, y);
+  pdf.text(`Estimated total: $${totalCost.toLocaleString()}`, listX, y);
 
   // Footer
   pdf.setTextColor(100, 116, 139);

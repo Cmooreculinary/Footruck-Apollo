@@ -11,7 +11,7 @@ import { apiClient } from "@/lib/api";
 import { formatDollars } from "@/lib/breakEven.mjs";
 import { buildBusinessPlan, fromSavedBudget } from "@/lib/businessPlan.mjs";
 import { summarizeCrew } from "@/lib/payrollPlan.mjs";
-import { MONTHLY_LINES, ONE_TIME_LINES, analyzeBudget } from "@/lib/startupBudget.mjs";
+import { MONTHLY_LINES, ONE_TIME_LINES, analyzeBudget, isBlank } from "@/lib/startupBudget.mjs";
 
 const NOTES = [
   ["concept", "What is the business?", "What you sell, and what makes it worth a stop."],
@@ -39,18 +39,20 @@ const emptyBudget = () => ({
 const fromServer = (saved) => ({
   ...emptyBudget(),
   notes: saved.notes,
-  one_time: saved.one_time.map((line) => toLine(line.label, line.amount || "")),
-  monthly: saved.monthly.map((line) => toLine(line.label, line.amount || "")),
-  ...Object.fromEntries(NUMBERS.map(([key]) => [key, saved[key] || ""])),
+  one_time: saved.one_time.map((line) => toLine(line.label, line.amount ?? "")),
+  monthly: saved.monthly.map((line) => toLine(line.label, line.amount ?? "")),
+  ...Object.fromEntries(NUMBERS.map(([key]) => [key, saved[key] ?? ""])),
 });
+// A blank stays blank, so the plan can say what is missing instead of counting it as free.
+const numberOrBlank = (value) => (isBlank(value) ? null : Number(value));
 const linesToSave = (lines) => lines
-  .filter((line) => line.label.trim())
-  .map((line) => ({ label: line.label.trim(), amount: Number(line.amount) || 0 }));
+  .filter((line) => line.label.trim() || !isBlank(line.amount))
+  .map((line) => ({ label: line.label.trim() || "Cost with no name", amount: numberOrBlank(line.amount) }));
 const toServer = (budget) => ({
   notes: budget.notes,
   one_time: linesToSave(budget.one_time),
   monthly: linesToSave(budget.monthly),
-  ...Object.fromEntries(NUMBERS.map(([key]) => [key, Number(budget[key]) || 0])),
+  ...Object.fromEntries(NUMBERS.map(([key]) => [key, numberOrBlank(budget[key])])),
 });
 
 const LineEditor = ({ title, lines, onChange, suggestion, testId }) => {
@@ -180,19 +182,22 @@ const Budget = () => {
   const plan = buildBusinessPlan(saved);
   const weeklyWages = saved.payroll ? summarizeCrew(saved.payroll.crew_schedule).wages / 100 : 0;
   const summary = [
-    ["You need", formatDollars(totals.needed)],
+    [totals.neededIncomplete ? "You need, so far" : "You need", formatDollars(totals.needed)],
     ["You have, with the loan", formatDollars(totals.funding)],
-    totals.gap > 0 ? ["Still to find", formatDollars(totals.gap)] : ["Left over", formatDollars(-totals.gap)],
-    ["Bills each month", formatDollars(totals.monthlyTotal)],
+    totals.gap > 0
+      ? [totals.neededIncomplete ? "Still to find, so far" : "Still to find", formatDollars(totals.gap)]
+      : [totals.neededIncomplete ? "Left over, before the missing costs" : "Left over", formatDollars(-totals.gap)],
+    [totals.monthlyIncomplete ? "Bills each month, so far" : "Bills each month", formatDollars(totals.monthlyTotal)],
     ["Loan payment", totals.loanPayment === null ? "Add the loan length" : formatDollars(totals.loanPayment)],
     ["Months of bills your cash covers", totals.monthsCovered === null ? "Add your bills" : totals.monthsCovered.toFixed(1)],
   ];
+  const unpriced = [...totals.unpricedOneTime, ...totals.unpricedMonthly];
 
   return (
     <>
       {picker}
       <form onSubmit={save} className="space-y-6 print:hidden">
-        <p className="text-sm text-zinc-400">Nothing is filled in for you. Use real quotes where you can.</p>
+        <p className="text-sm text-zinc-400">Nothing is filled in for you. Use real quotes where you can. Enter 0 only if something is free, and remove what you do not need.</p>
         <LineEditor
           title="One-time costs" testId="one-time-costs" lines={budget.one_time} onChange={(one_time) => change({ one_time })}
           suggestion={saved.kitchen?.estimated_cost ? { label: "Kitchen equipment", amount: saved.kitchen.estimated_cost, text: `Use my kitchen estimate, ${formatDollars(saved.kitchen.estimated_cost)}` } : null}
@@ -219,6 +224,11 @@ const Budget = () => {
               <p className="mt-1 text-xl font-bold text-white">{value}</p>
             </div>
           ))}
+          {unpriced.length > 0 && (
+            <p className="col-span-full text-sm text-amber-200" data-testid="budget-unpriced">
+              Not counted, because they have no price yet: {unpriced.join(", ")}.
+            </p>
+          )}
         </section>
         <section className={cardClass}>
           <h2 className="font-heading text-xl font-bold">In your own words</h2>

@@ -365,6 +365,15 @@ def test_truck_limit(client, monkeypatch):
     assert [client.post("/api/trucks", json={"name": "x"}).status_code for _ in range(2)] == [200, 409]
 
 
+def test_a_blank_cost_is_saved_as_blank_and_zero_as_zero(client):
+    give_pro(client)
+    lines = [{"label": "Permits", "amount": None}, {"label": "Donated sign", "amount": 0}]
+    assert client.post("/api/startup-budgets", json={**BUDGET, "one_time": lines, "loan_rate_percent": None}).status_code == 200
+    saved = client.get("/api/business-plan").json()["budget"]
+    assert saved["one_time"] == lines
+    assert saved["loan_rate_percent"] is None
+
+
 @pytest.mark.parametrize("change", [{"own_cash": -1}, {"loan_months": 9999}, {"one_time": [{"label": "x", "amount": -5}]}])
 def test_impossible_budget_numbers_are_refused(client, change):
     give_pro(client)

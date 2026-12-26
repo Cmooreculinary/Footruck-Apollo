@@ -14,6 +14,10 @@ export const MONTHLY_LINES = [
   "Commissary or parking", "Insurance", "Fuel and propane", "Crew wages", "Phone, card reader and software", "Marketing",
 ];
 
+// Blank means not answered yet. A typed 0 is a real answer.
+export const isBlank = (value) => value === null || value === undefined || value === "";
+const blankLabels = (lines) => lines.filter((line) => isBlank(line.amount) && line.label.trim()).map((line) => line.label.trim());
+
 // Fixed monthly payment in cents. Null when the loan has no length yet.
 export const monthlyLoanPayment = (loanCents, ratePercent, months) => {
   if (!loanCents) return 0;
@@ -34,6 +38,9 @@ export const analyzeBudget = ({
   const reserve = Math.round(monthlyTotal * amount(reserveMonths));
   const needed = oneTimeTotal + contingency + reserve;
   const funding = cents(ownCash) + loan;
+  const unpricedOneTime = blankLabels(oneTime);
+  const unpricedMonthly = blankLabels(monthly);
+  const monthlyIncomplete = unpricedMonthly.length > 0 || (loan > 0 && (loanPayment === null || isBlank(loanRatePercent)));
   // Cash left on opening day, if the surprises money is spent too.
   const openingCash = funding - oneTimeTotal - contingency;
   return {
@@ -46,6 +53,11 @@ export const analyzeBudget = ({
     funding: funding / 100,
     gap: (needed - funding) / 100,
     openingCash: openingCash / 100,
+    unpricedOneTime,
+    unpricedMonthly,
+    monthlyIncomplete,
+    neededIncomplete: unpricedOneTime.length > 0 || isBlank(contingencyPercent) || isBlank(reserveMonths)
+      || (monthlyIncomplete && amount(reserveMonths) > 0),
     monthsCovered: monthlyTotal > 0 ? Math.max(0, openingCash) / monthlyTotal : null,
   };
 };

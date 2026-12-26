@@ -697,7 +697,7 @@ function Card({ item, selected, onSelect, onDetail }) {
       <div style={{ padding:"14px 16px 16px" }}>
         <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:8 }}>
           <TierBadge tier={item.tier}/>
-          <span style={{ color:tc, fontWeight:800, fontSize:15, fontFamily:"'IBM Plex Mono',monospace" }}>${item.price.toLocaleString()}</span>
+          <span style={{ color:tc, fontWeight:800, fontSize:15, fontFamily:"'IBM Plex Mono',monospace" }}>Est. ${item.price.toLocaleString()}</span>
         </div>
         <h3 style={{ color:"#f4f4f5", fontSize:15, fontWeight:700, marginBottom:4, fontFamily:"'DM Sans',sans-serif", lineHeight:1.3 }}>{item.name}</h3>
         <p style={{ color:"#8f929c", fontSize:12, marginBottom:10, fontFamily:"'DM Sans',sans-serif" }}>{item.dims}{item.specs?` · ${item.specs[0]}`:""}</p>
@@ -771,7 +771,7 @@ function Modal({ item, selected, onClose, onSelect }) {
             </div>
             <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", flexWrap:"wrap", gap:12, paddingTop:16, borderTop:"1px solid rgba(255,255,255,0.12)" }}>
               <div>
-                <div style={{ color:"#8f929c", fontSize:10, marginBottom:4, textTransform:"uppercase" }}>Price</div>
+                <div style={{ color:"#8f929c", fontSize:10, marginBottom:4, textTransform:"uppercase" }}>Estimated price</div>
                 <div style={{ color:tc, fontSize:28, fontWeight:800, fontFamily:"'IBM Plex Mono',monospace" }}>${item.price.toLocaleString()}</div>
               </div>
               <div style={{ display:"flex", gap:10 }}>
@@ -859,7 +859,7 @@ const KitchenOutfitter = () => {
           category: CATEGORIES.find(c => PRODUCTS[c.id]?.some(p => p.id === item.id))?.id
         })),
       });
-      toast.success("Build saved!", { description: `${selList.length} items totaling $${total.toLocaleString()}` });
+      toast.success("Build saved!", { description: `${selList.length} items, estimated at $${total.toLocaleString()}` });
     } catch (error) {
       toast.error("Failed to save", { description: error.message });
     } finally {
@@ -925,7 +925,7 @@ const KitchenOutfitter = () => {
             <span className="text-sm font-bold text-white">Your Build</span>
             <span className="text-xs font-bold text-[#F4793B]">{selList.length} items</span>
           </span>
-          <span className="block font-mono text-lg font-semibold text-white lg:mt-1">${total.toLocaleString()}</span>
+          <span className="block font-mono text-lg font-semibold text-white lg:mt-1">Est. ${total.toLocaleString()}</span>
         </button>
       </aside>
       
@@ -937,6 +937,7 @@ const KitchenOutfitter = () => {
               {CatIcon && <CatIcon className="h-7 w-7 text-[#EC5B13]" />} {catInfo?.name}
             </h1>
             <p style={{ color:"#8f929c", fontSize:13, marginTop:4 }}>{catInfo?.sub}</p>
+            <p className="mt-2 max-w-xl text-sm text-amber-200" data-testid="price-notice">Prices are rough estimates for planning, not quotes. Get a real quote before you buy or borrow.</p>
           </div>
           <div style={{ display:"flex", alignItems:"center", gap:12 }}>
             <input 
@@ -1019,7 +1020,7 @@ const KitchenOutfitter = () => {
                   <div key={item.id} style={{ display:"flex", alignItems:"center", justifyContent:"space-between", padding:"12px 0", borderBottom:"1px solid rgba(255,255,255,0.12)" }}>
                     <div>
                       <div style={{ color:"#f4f4f5", fontSize:12, fontWeight:600 }}>{item.name}</div>
-                      <div style={{ color:"#8f929c", fontSize:10 }}>${item.price.toLocaleString()}</div>
+                      <div style={{ color:"#8f929c", fontSize:10 }}>Est. ${item.price.toLocaleString()}</div>
                     </div>
                     <span 
                       onClick={()=>toggle(item)} 
@@ -1036,7 +1037,7 @@ const KitchenOutfitter = () => {
                     <span style={{ color:"#f4f4f5", fontSize:11, fontWeight:600 }}>{selList.length}</span>
                   </div>
                   <div style={{ display:"flex", justifyContent:"space-between", marginBottom:16 }}>
-                    <span style={{ color:"#8f929c", fontSize:11 }}>Total</span>
+                    <span style={{ color:"#8f929c", fontSize:11 }}>Estimated total</span>
                     <span style={{ color:"#F4A623", fontSize:16, fontWeight:800 }}>${total.toLocaleString()}</span>
                   </div>
                   <button 

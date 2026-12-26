@@ -357,7 +357,8 @@ class KitchenLayout(KitchenLayoutCreate):
 
 class BudgetLine(BaseModel):
     label: str = Field(max_length=120)
-    amount: float = Field(ge=0, le=100_000_000, allow_inf_nan=False)
+    # None means the owner has not priced it yet. Zero means it is free.
+    amount: Optional[float] = Field(default=None, ge=0, le=100_000_000, allow_inf_nan=False)
 
 
 class PlanNotes(BaseModel):
@@ -373,12 +374,13 @@ class StartupBudgetCreate(BaseModel):
     notes: PlanNotes = Field(default_factory=PlanNotes)
     one_time: List[BudgetLine] = Field(max_length=60)
     monthly: List[BudgetLine] = Field(max_length=60)
-    contingency_percent: float = Field(ge=0, le=100, allow_inf_nan=False)
-    reserve_months: float = Field(ge=0, le=24, allow_inf_nan=False)
-    own_cash: float = Field(ge=0, le=100_000_000, allow_inf_nan=False)
-    loan_amount: float = Field(ge=0, le=100_000_000, allow_inf_nan=False)
-    loan_rate_percent: float = Field(ge=0, le=100, allow_inf_nan=False)
-    loan_months: int = Field(ge=0, le=600)
+    # None means not answered yet.
+    contingency_percent: Optional[float] = Field(default=None, ge=0, le=100, allow_inf_nan=False)
+    reserve_months: Optional[float] = Field(default=None, ge=0, le=24, allow_inf_nan=False)
+    own_cash: Optional[float] = Field(default=None, ge=0, le=100_000_000, allow_inf_nan=False)
+    loan_amount: Optional[float] = Field(default=None, ge=0, le=100_000_000, allow_inf_nan=False)
+    loan_rate_percent: Optional[float] = Field(default=None, ge=0, le=100, allow_inf_nan=False)
+    loan_months: Optional[int] = Field(default=None, ge=0, le=600)
 
 
 class StartupBudget(StartupBudgetCreate):
