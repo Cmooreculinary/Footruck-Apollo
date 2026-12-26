@@ -44,14 +44,14 @@ test("the panel chefs are invented characters with an era no later than the 1980
   assert.equal(eras.every((era) => era <= 1980), true);
 });
 
-test("Paint Shop offers 20 vehicles, each with a real local photo", () => {
+test("Paint Shop offers 21 vehicles, each with a real local photo", () => {
   const paintShop = readSource("src", "pages", "PaintShop.jsx");
   const block = paintShop.match(/const TRUCK_MODELS = \{([\s\S]*?)\n\};/)?.[1] || "";
   const ids = [...block.matchAll(/\n\s+id:\s*"([^"]+)"/g)].map((match) => match[1]);
   const keys = [...block.matchAll(/\n  ([a-z0-9_]+): \{/g)].map((match) => match[1]);
   const photos = [...block.matchAll(/photo:\s*"([^"]+)"/g)].map((match) => match[1]);
 
-  assert.equal(ids.length, 20);
+  assert.equal(ids.length, 21);
   assert.deepEqual(ids, keys, "Each vehicle id must match its key.");
   assert.equal(new Set(ids).size, ids.length);
   assert.equal(photos.length, ids.length);
@@ -188,7 +188,7 @@ test("every chassis has one of the five vehicle categories and none is locked", 
   const entries = [...block.matchAll(/\n  [a-z0-9_]+: \{([\s\S]*?)\n  \}/g)].map((match) => match[1]);
   const counts = {};
 
-  assert.equal(entries.length, 20);
+  assert.equal(entries.length, 21);
   for (const entry of entries) {
     const category = entry.match(/category:\s*"([^"]+)"/)?.[1];
     assert.ok(category, "Every vehicle must have a category.");
@@ -196,7 +196,7 @@ test("every chassis has one of the five vehicle categories and none is locked", 
     assert.equal(/\blocked\b/.test(entry), false);
   }
   assert.deepEqual(counts, {
-    "Trucks & Vans": 5,
+    "Trucks & Vans": 6,
     "Trailers": 5,
     "Carts & Trikes": 4,
     "Kiosks & Pods": 4,

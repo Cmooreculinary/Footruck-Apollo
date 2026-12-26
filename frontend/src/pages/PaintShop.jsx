@@ -19,7 +19,7 @@ import {
 } from "../config/paintCatalog";
 
 // ============================================================================
-// VEHICLE LIBRARY - 6 original chassis + 14 foodservice formats, white on black
+// VEHICLE LIBRARY - 6 original chassis + 15 foodservice formats, white on black
 // ============================================================================
 const TRUCK_MODELS = {
   truck_01: {
@@ -92,6 +92,13 @@ const TRUCK_MODELS = {
     name: "Kei Kitchen Car",
     description: "Compact menus, narrow streets",
     photo: "/trucks/formats/kei_kitchen_car.webp",
+    category: "Trucks & Vans"
+  },
+  electric_kitchen_van: {
+    id: "electric_kitchen_van",
+    name: "Electric Kitchen Van",
+    description: "Quiet city service, short menus",
+    photo: "/trucks/formats/electric_kitchen_van.webp",
     category: "Trucks & Vans"
   },
   three_wheel_micro_truck: {

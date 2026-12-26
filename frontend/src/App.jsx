@@ -60,7 +60,7 @@ const Dashboard = () => {
       title: "Design & Build",
       desc: "Bring your truck to life",
       items: [
-        { path: "/paint-shop", name: "Paint Shop", icon: Paintbrush, desc: "20 vehicles, 30 paint colors, and upgrades to buy with your capital" },
+        { path: "/paint-shop", name: "Paint Shop", icon: Paintbrush, desc: "21 vehicles, 30 paint colors, and upgrades to buy with your capital" },
         { path: "/kitchen-builder", name: "Kitchen Builder", icon: ChefHat, desc: "Place equipment to scale and check that it fits", badge: null },
         { path: "/kitchen-outfitter", name: "Equipment Showroom", icon: Store, desc: "Browse 70+ illustrated commercial products across 8 categories", badge: null },
       ],

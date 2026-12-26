@@ -15,6 +15,7 @@ export const VEHICLE_FIT = {
   euro_street_trailer: place(25, 84, 22, 78, 61, 48, 82, 28),
   taqueria_trailer: place(23, 78, 22, 78, 61, 25, 63, 28),
   kei_kitchen_car: place(18, 74, 21, 80, 61, 53, 75, 28),
+  electric_kitchen_van: place(12, 86, 26, 82, 59, 54, 75, 37),
   three_wheel_micro_truck: place(18, 73, 25, 78, 57, 49, 73, 31),
   food_trike: place(17, 74, 22, 78, 57, 51, 75, 27),
   food_cart: place(34, 70, 21, 79, 62, 20, 81, 28),
