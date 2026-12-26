@@ -1,8 +1,9 @@
 import React, { lazy, Suspense } from "react";
 import "@/App.css";
 import { BrowserRouter, Routes, Route, Link } from "react-router-dom";
-import { Truck, Calculator, Utensils, Timer, School, ClipboardList, Banknote, Compass, BarChart2, UserCircle, BookMarked, Paintbrush, ChefHat, LogIn, User, Store, MessagesSquare, Landmark, Coins } from "lucide-react";
+import { Truck, Calculator, Utensils, Timer, School, Rocket, ClipboardList, Banknote, Compass, BarChart2, UserCircle, BookMarked, Paintbrush, ChefHat, LogIn, User, Store, MessagesSquare, Landmark, Coins } from "lucide-react";
 import { Toaster } from "sonner";
+import PhoneNav from "@/components/PhoneNav";
 import SEO from "@/components/SEO";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { useWallet } from "@/hooks/useWallet";
@@ -28,6 +29,7 @@ const TruckShowroom = lazy(() => import("@/pages/TruckShowroom"));
 const LoginPage = lazy(() => import("@/pages/LoginPage"));
 const AccountPage = lazy(() => import("@/pages/AccountPage"));
 const ChefPanel = lazy(() => import("@/pages/ChefPanel"));
+const LaunchChecklist = lazy(() => import("@/pages/LaunchChecklist"));
 const StartupBudget = lazy(() => import("@/pages/StartupBudget"));
 const LegalPage = lazy(() => import("@/pages/LegalPage"));
 
@@ -87,6 +89,7 @@ const Dashboard = () => {
       title: "Operations",
       desc: "Run like a pro",
       items: [
+        { path: "/launch-checklist", name: "Launch Checklist", icon: Rocket, desc: "Steps to check off before opening day, with a countdown", badge: "New" },
         { path: "/day-one", name: "Day One Simulator", icon: Timer, desc: "Practice rush-hour decisions and see how each one turns out", badge: null },
         { path: "/crew-quarters", name: "Crew Training", icon: School, desc: "Training checklists and a place to keep your documents", badge: null },
         { path: "/payroll", name: "Payroll Planning", icon: Banknote, desc: "Weekly crew hours and base wage estimates", badge: null },
@@ -228,10 +231,12 @@ const AppContent = () => {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/account" element={<AccountPage />} />
         <Route path="/chef-panel" element={<ChefPanel />} />
+        <Route path="/launch-checklist" element={<LaunchChecklist />} />
         <Route path="/startup-budget" element={<StartupBudget />} />
         <Route path="/privacy" element={<LegalPage document="privacy" />} />
         <Route path="/terms" element={<LegalPage document="terms" />} />
       </Routes>
+      <PhoneNav />
     </Suspense>
   );
 };
@@ -247,7 +252,7 @@ function App() {
         theme="dark"
         toastOptions={{
           style: {
-            background: '#1d1f24',
+            background: '#1c252e',
             border: '1px solid rgba(255,255,255,0.14)',
             color: '#fff',
           },

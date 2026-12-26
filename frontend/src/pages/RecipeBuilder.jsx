@@ -305,7 +305,7 @@ const RecipeBuilder = () => {
               ["Servings per batch", batchYield, setBatchYield, 1, "yield-input"],
               ["Waste (%)", wastePercent, setWastePercent, 0, "waste-input"],
             ].map(([label, value, setValue, min, testId]) => (
-              <label key={testId} className="px-4 py-3 bg-[#17181c]">
+              <label key={testId} className="px-4 py-3 bg-[#1a232d]">
                 <span className={smallLabel}>{label}</span>
                 <input
                   type="number" min={min} max={testId === "waste-input" ? 100 : undefined} value={value} data-testid={testId}
@@ -314,7 +314,7 @@ const RecipeBuilder = () => {
                 />
               </label>
             ))}
-            <div className="px-4 py-3 bg-[#17181c] col-span-2 lg:col-span-1">
+            <div className="px-4 py-3 bg-[#1a232d] col-span-2 lg:col-span-1">
               <p className={smallLabel}>Cost per serving</p>
               <p className="text-2xl font-header font-bold text-primary" data-testid="cost-per-serving">{cost.costPerServing === null ? "Add servings" : `$${cost.costPerServing.toFixed(2)}`}</p>
             </div>

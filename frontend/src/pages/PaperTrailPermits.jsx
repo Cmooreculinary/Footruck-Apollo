@@ -19,6 +19,7 @@ const PaperTrailPermits = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState("");
+  const [filter, setFilter] = useState("all");
 
   const loadPermits = useCallback(async () => {
     setIsLoading(true);
@@ -79,6 +80,7 @@ const PaperTrailPermits = () => {
 
   const today = localDate();
   const summary = summarizePermits(permits, today);
+  const shown = permits.filter((permit) => filter === "all" || (permit.status === "complete") === (filter === "approved"));
   const listed = new Set(permits.map((permit) => permit.name.toLowerCase()));
   const suggestions = COMMON_REQUIREMENTS.filter((item) => !listed.has(item.name.toLowerCase()));
 
@@ -120,9 +122,17 @@ const PaperTrailPermits = () => {
             <div className="lg:col-span-2 space-y-4">
               <section className="smoke rounded-xl" data-testid="permit-list" aria-labelledby="permit-list-heading">
                 <h2 id="permit-list-heading" className="font-bold uppercase tracking-wide text-sm px-6 py-4 border-b border-border-col">Your list</h2>
+                {permits.length > 0 && (
+                  <div className="mx-6 mt-4 grid grid-cols-3 gap-1 rounded-xl bg-black/40 p-1" role="group" aria-label="Show permits">
+                    {[["all", "All"], ["open", "Still open"], ["approved", "Approved"]].map(([id, label]) => (
+                      <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)} data-testid={`permit-filter-${id}`} className={`rounded-lg text-sm font-semibold ${filter === id ? "bg-white/15 text-white" : "text-slate-400 hover:text-white"}`}>{label}</button>
+                    ))}
+                  </div>
+                )}
+                {permits.length > 0 && shown.length === 0 && <p className="px-6 py-5 text-sm text-slate-400">Nothing here right now.</p>}
                 {permits.length === 0 && <p className="px-6 py-5 text-sm text-slate-400">Nothing here yet. Add a permit below, or start from the common ones.</p>}
                 <ul className="divide-y divide-border-col">
-                  {permits.map((permit) => (
+                  {shown.map((permit) => (
                     <li key={permit.id} className="px-6 py-4 flex flex-col sm:flex-row sm:items-center gap-3">
                       <div className="flex-1 min-w-0">
                         <p className="font-medium break-words">{permit.name}</p>

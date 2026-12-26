@@ -743,7 +743,7 @@ function Modal({ item, selected, onClose, onSelect }) {
       <div 
         onClick={e=>e.stopPropagation()} 
         data-testid="product-modal"
-        style={{ background:"#17181c", borderRadius:20, maxWidth:700, width:"100%", overflow:"hidden", border:"1px solid rgba(255,255,255,0.12)" }}
+        style={{ background:"#1a232d", borderRadius:20, maxWidth:700, width:"100%", overflow:"hidden", border:"1px solid rgba(255,255,255,0.12)" }}
       >
         <div className="flex max-h-[85vh] flex-col overflow-y-auto sm:flex-row">
           <div style={{ flex:"0 0 auto", minWidth:260, background:"#000", display:"flex", alignItems:"center", justifyContent:"center", padding:30 }}>
@@ -1006,7 +1006,7 @@ const KitchenOutfitter = () => {
       
       {/* Build Drawer */}
       {drawer && (
-        <div style={{ position:"fixed", right:0, top:0, bottom:0, width:"min(360px, 100%)", background:"#17181c", borderLeft:"1px solid rgba(255,255,255,0.12)", padding:24, overflow:"auto", zIndex:100 }}>
+        <div style={{ position:"fixed", right:0, top:0, bottom:0, width:"min(360px, 100%)", background:"#1a232d", borderLeft:"1px solid rgba(255,255,255,0.12)", padding:24, overflow:"auto", zIndex:100 }}>
           <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:20 }}>
             <h2 style={{ color:"#f4f4f5", fontSize:18, fontWeight:700, margin:0 }}>Your Build</h2>
             <span onClick={()=>setDrawer(false)} style={{ cursor:"pointer", color:"#b0b3bc", fontSize:16 }}>✕</span>

@@ -1378,7 +1378,7 @@ const PaintShop = () => {
 
       {/* Sticky Save Bar */}
       {truckState.truckModel && truckState.primaryColor && (
-        <div className="fixed bottom-0 left-0 right-0 z-50 border-t border-[#EC5B13]/40 bg-[#0D0D0D]/95 backdrop-blur-sm px-6 py-3">
+        <div className="smoke-bar fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] left-0 right-0 z-30 border-t border-[#EC5B13]/40 px-4 py-2 sm:px-6 lg:bottom-0 lg:py-3">
           <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
               <img

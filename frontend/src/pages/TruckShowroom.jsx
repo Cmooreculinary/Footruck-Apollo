@@ -51,13 +51,7 @@ const TruckShowroom = () => {
 
       {/* Hero Header */}
       <div
-        className="relative overflow-hidden border-b border-white/10"
-        style={{
-          backgroundImage:
-            "linear-gradient(rgba(13,13,13,0.92) 0%, rgba(13,13,13,0.98) 100%), " +
-            "repeating-linear-gradient(0deg, transparent, transparent 39px, rgba(255,255,255,0.03) 39px, rgba(255,255,255,0.03) 40px), " +
-            "repeating-linear-gradient(90deg, transparent, transparent 39px, rgba(255,255,255,0.03) 39px, rgba(255,255,255,0.03) 40px)",
-        }}
+        className="smoke-bar relative overflow-hidden border-b border-white/10"
       >
         <div className="max-w-7xl mx-auto px-6 py-14">
           <Link

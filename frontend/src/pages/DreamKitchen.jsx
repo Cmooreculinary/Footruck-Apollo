@@ -107,7 +107,7 @@ const DreamKitchen = () => {
             {/* Hero Section */}
             <div className="relative smoke rounded-2xl overflow-hidden min-h-[240px] flex flex-col justify-end p-6 sm:p-8">
               <div className="absolute inset-0 z-0">
-                <div className="absolute inset-0 bg-gradient-to-t from-[#0D0D0D] via-[#0D0D0D]/70 to-transparent z-10"></div>
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0f151c] via-[#0f151c]/70 to-transparent z-10"></div>
               </div>
               <div className="relative z-20 max-w-2xl">
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/20 border border-primary/30 text-[#F4793B] text-xs font-bold uppercase tracking-wider mb-4">

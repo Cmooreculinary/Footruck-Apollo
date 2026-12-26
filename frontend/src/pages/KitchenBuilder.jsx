@@ -610,7 +610,7 @@ const KitchenBuilder = () => {
           >
             <div
               ref={floorPlanRef}
-              className="relative shrink-0 bg-[#1d1f25] border-4 border-white/20 rounded-lg shadow-2xl"
+              className="relative shrink-0 bg-[#1c252e] border-4 border-white/20 rounded-lg shadow-2xl"
               style={{
                 width: `${interior.width * 2.5 * zoom}px`,
                 height: `${interior.depth * 2.5 * zoom}px`,

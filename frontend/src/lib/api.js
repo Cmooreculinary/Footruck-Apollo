@@ -309,6 +309,17 @@ class ApiClient {
     return this.request('/api/training-progress');
   }
 
+  async getLaunchChecklist() {
+    return this.request('/api/launch-checklist');
+  }
+
+  async saveLaunchChecklist(checklist) {
+    return this.request('/api/launch-checklist', {
+      method: 'PUT',
+      body: JSON.stringify(checklist),
+    });
+  }
+
   // Training Documents
   async uploadTrainingDocument(doc) {
     return this.request('/api/training-documents', {

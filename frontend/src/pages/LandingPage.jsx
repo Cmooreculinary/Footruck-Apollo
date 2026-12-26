@@ -72,11 +72,11 @@ const LandingPage = () => {
       </nav>
 
       {/* === HERO === */}
-      <section className="relative min-h-[100vh] flex items-end lg:items-center pb-12 sm:pb-20 pt-[18.5rem] sm:pt-32" data-testid="hero-section">
+      <section className="relative min-h-[100vh] flex items-end lg:items-center pb-12 sm:pb-20 pt-[19.25rem] sm:pt-32" data-testid="hero-section">
         {/* The truck photo has a black background, so "lighten" lets it sit in the smoke with no edges. */}
         <div className="pointer-events-none absolute inset-0">
-          <img src={HERO_IMG} alt="" className="absolute right-[-8%] top-16 w-[116%] max-w-none mix-blend-lighten sm:right-0 sm:top-24 sm:w-[80%] lg:top-1/2 lg:w-[62%] lg:-translate-y-1/2" loading="eager" fetchPriority="high" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0D0D0D] via-[#0D0D0D]/30 to-transparent lg:via-transparent" />
+          <img src={HERO_IMG} alt="" className="absolute right-[-8%] top-16 w-[116%] max-w-none mix-blend-lighten sm:right-0 sm:top-24 sm:w-[80%] lg:top-1/2 lg:w-[55%] lg:-translate-y-1/2" loading="eager" fetchPriority="high" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0f151c] via-[#0f151c]/30 to-transparent lg:via-transparent" />
         </div>
         <div className="relative z-10 max-w-7xl mx-auto px-6 w-full">
           <div className="max-w-2xl">

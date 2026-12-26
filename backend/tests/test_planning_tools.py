@@ -80,3 +80,25 @@ def test_break_even_can_be_saved_when_price_is_below_cost(signed_in):
     })
     assert response.status_code == 200
     assert response.json()["break_even_units"] is None
+
+
+def test_launch_checklist_is_kept_per_owner_and_replaced_on_save(client, signed_in):
+    assert signed_in.get("/api/launch-checklist").json() == {"done": [], "launch_date": None}
+    signed_in.put("/api/launch-checklist", json={"done": ["social", "maps"], "launch_date": "2027-04-01"})
+    signed_in.put("/api/launch-checklist", json={"done": ["maps"], "launch_date": "2027-04-01"})
+    assert signed_in.get("/api/launch-checklist").json() == {"done": ["maps"], "launch_date": "2027-04-01"}
+    assert len(signed_in.get("/api/auth/export").json()["launch_checklists"]) == 1
+
+    signed_in.cookies.clear()
+    assert client.get("/api/launch-checklist").status_code == 401
+    assert client.put("/api/launch-checklist", json={"done": []}).status_code == 401
+    client.post("/api/auth/register", json={
+        "name": "Someone Else", "email": "other@example.com", "password": "correct-horse-1",
+    })
+    assert client.get("/api/launch-checklist").json()["done"] == []
+
+
+def test_launch_checklist_refuses_oversized_or_invalid_input(signed_in):
+    assert signed_in.put("/api/launch-checklist", json={"done": ["x" * 41]}).status_code == 422
+    assert signed_in.put("/api/launch-checklist", json={"done": ["x"] * 61}).status_code == 422
+    assert signed_in.put("/api/launch-checklist", json={"done": [], "launch_date": "soon"}).status_code == 422

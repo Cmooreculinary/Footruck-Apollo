@@ -18,7 +18,7 @@ from pydantic import AfterValidator, BaseModel, EmailStr, Field, ConfigDict, Str
 from typing import Annotated, List, Literal, NamedTuple, Optional, Dict, Any
 import uuid
 from urllib.parse import urlsplit
-from datetime import datetime, timezone, timedelta
+from datetime import date, datetime, timezone, timedelta
 import stripe
 
 
@@ -406,6 +406,13 @@ class ScaledBatchCreate(BaseModel):
     ingredients: List[Dict[str, Any]]
 
 
+class LaunchChecklist(BaseModel):
+    """Steps an owner has checked off before opening day, and the date they plan to open."""
+    model_config = ConfigDict(extra="ignore")
+    done: List[Annotated[str, Field(min_length=1, max_length=40)]] = Field(default_factory=list, max_length=60)
+    launch_date: Optional[date] = None
+
+
 PAYROLL_PLAN_VERSION = 2
 DailyMinutes = Annotated[int, Field(strict=True, ge=0, le=1440)]
 
@@ -781,7 +788,7 @@ async def sign_out_everywhere(body: PasswordConfirmation, request: Request, resp
 OWNED_COLLECTIONS = (
     "truck_designs", "recipes", "customer_profiles", "dishes", "assessments", "break_even_scenarios",
     "permits", "kitchen_layouts", "scaled_batches", "payroll_plans", "startup_budgets",
-    "training_progress", "training_documents", "simulation_progress",
+    "training_progress", "training_documents", "simulation_progress", "launch_checklists",
     "subscriptions", "payment_transactions", "wallets", "purchases",
     "panel_reviews", "trucks",
 )
@@ -1847,6 +1854,20 @@ async def get_training_progress(request: Request):
     query = owner_query(user)
     progress = await db.training_progress.find(query, {"_id": 0}).sort("created_at", -1).to_list(100)
     return [deserialize_doc(p) for p in progress]
+
+
+# Launch checklist: one per owner, replaced each time it is saved.
+@api_router.get("/launch-checklist", response_model=LaunchChecklist)
+async def get_launch_checklist(request: Request):
+    owner = owner_query(await get_current_user(request))
+    return await db.launch_checklists.find_one(owner, {"_id": 0}) or LaunchChecklist()
+
+
+@api_router.put("/launch-checklist", response_model=LaunchChecklist)
+async def save_launch_checklist(input: LaunchChecklist, request: Request):
+    owner = owner_query(await get_current_user(request))
+    await db.launch_checklists.update_one(owner, {"$set": {**input.model_dump(mode="json"), **owner}}, upsert=True)
+    return input
 
 
 # Simulation Progress endpoints
