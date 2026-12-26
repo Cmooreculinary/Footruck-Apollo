@@ -19,6 +19,7 @@ class FakeStripe:
     def __init__(self):
         self.subscriptions = {}
         self.sessions = {}
+        self.requests = []
         self.calls = []
         self.down = False
 
@@ -65,6 +66,7 @@ class FakeStripe:
 
     def create_session(self, **kwargs):
         self._call("session.create")
+        self.requests.append(kwargs)
         session_id = f"cs_{len(self.sessions) + 1}"
         self.sessions[session_id] = {
             "id": session_id, "object": "checkout.session", "url": f"https://stripe.test/{session_id}",

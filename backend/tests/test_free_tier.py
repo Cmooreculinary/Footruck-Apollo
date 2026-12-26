@@ -133,6 +133,15 @@ def test_the_prices_are_the_ones_the_owner_approved(client, shop_open):
     assert prices == {"reviews_5": 500, "pro": 3900}
 
 
+def test_stripe_adds_the_sales_tax_on_top_of_the_price(client, fake_stripe, shop_open):
+    checkout(client, "pro")
+    request = fake_stripe.requests[0]
+    price = request["line_items"][0]["price_data"]
+    assert request["managed_payments"] == {"enabled": True}
+    assert (price["unit_amount"], price["tax_behavior"]) == (3900, "exclusive")
+    assert all(item.tax_code.startswith("txcd_10") for item in server.SHOP_ITEMS.values())
+
+
 def test_simulated_capital_is_never_sold():
     assert not [name for name in server.ShopItem._fields if "capital" in name or "balance" in name]
 

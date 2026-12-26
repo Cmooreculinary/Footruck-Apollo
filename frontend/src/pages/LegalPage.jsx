@@ -16,7 +16,7 @@ const DOCUMENTS = {
       ["Crew names", ["If you type the names or pay of your crew, you are responsible for having the right to do that. Nicknames work just as well."]],
       ["Who else handles it", [
         "Fly.io runs the server that stores your work. Cloudflare delivers the website.",
-        "Stripe takes payments and receives your email.",
+        "Stripe sells you the upgrade through its Link service. It takes the payment, adds any sales tax, and receives your email and billing address.",
         "Anthropic runs the AI behind the chef panel. When you ask for a review, it receives your recipes, signature dish, prices, and customer choices. It does not receive your name, email, or payment details, unless you typed them into those fields.",
         "Google supplies letter styles, so it can see your internet address when a page loads.",
       ]],
@@ -50,6 +50,7 @@ const DOCUMENTS = {
       ]],
       ["Refunds", [
         "[Proposed] Ask within 14 days of paying and we will refund Pro, or a pack of reviews you have not started using. A refund removes what you bought.",
+        "Your receipt and card statement will say Link, which is part of Stripe. You can also ask Link for help with a payment or a refund.",
         "This does not take away any refund right the law gives you where you live.",
       ]],
       ["Older monthly plans", ["If you still have a monthly plan, it renews until you cancel it on the Pricing page. You keep the time you have paid for."]],

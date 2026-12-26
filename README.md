@@ -93,6 +93,7 @@ Secrets live on Fly, never in Git: `fly secrets set --app bca-foodtruck-apollo-a
 JWT_SECRET=... STRIPE_API_KEY=... STRIPE_WEBHOOK_SECRET=... CORS_ORIGINS=...`.
 The deploy workflow only checks that these names exist. One-time prices live in `SHOP_ITEMS`
 in `backend/server.py` and stay off sale until `SHOP_ENABLED=1`. Monthly plans are no longer sold.
+Stripe Managed Payments must be switched on in the Stripe Dashboard first; it adds and files the sales tax.
 
 **Stripe webhook.** Point one endpoint at `/api/webhook/stripe`, set its API version to the one in
 `stripe.api_version` for the pinned SDK, and send these events: `checkout.session.completed`,

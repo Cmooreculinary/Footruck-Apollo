@@ -165,7 +165,7 @@ const PricingPage = () => {
             <section key={offer.id} className={`${cardClass} flex flex-col`} data-testid={`offer-${offer.id}`}>
               <h2 className="font-heading text-2xl font-bold">{offer.name}</h2>
               {offer.id === "free" && <p className="mt-1 text-2xl font-bold">$0</p>}
-              {item && <p className="mt-1"><span className="text-2xl font-bold">{formatPrice(item.price_cents)}</span> <span className="text-sm text-zinc-400">one payment, USD</span></p>}
+              {item && <p className="mt-1"><span className="text-2xl font-bold">{formatPrice(item.price_cents)}</span> <span className="text-sm text-zinc-400">one payment, USD, plus any sales tax</span></p>}
               <p className="mt-2 text-zinc-400">{offer.text}</p>
               <ul className="my-5 flex-1 space-y-2 text-sm">
                 {offer.features.map((feature) => (

@@ -852,6 +852,7 @@ class ShopItem(NamedTuple):
     name: str
     description: str
     price_cents: int
+    tax_code: str
     reviews: int = 0
     pro: bool = False
 
@@ -859,12 +860,13 @@ class ShopItem(NamedTuple):
 # Prices approved by the owner on 2026-12-26. Nothing can be bought until SHOP_ENABLED=1, which waits for
 # a full Stripe test-mode run.
 # Every item is a one-time payment. Simulated capital is never sold.
+# Tax codes must be on Stripe's Managed Payments list: AI service and online software, both for business use.
 SHOP_ITEMS = {
-    "reviews_5": ShopItem("5 chef panel reviews", "Five more reviews from the simulated chef panel.", 500, reviews=5),
+    "reviews_5": ShopItem("5 chef panel reviews", "Five more reviews from the simulated chef panel.", 500, "txcd_10105002", reviews=5),
     "pro": ShopItem(
         "Foodtruck Apollo Pro",
         "Your own real budget, up to 10 trucks, every truck upgrade, and a business plan to take to a lender.",
-        3900, pro=True,
+        3900, "txcd_10103001", pro=True,
     ),
 }
 
@@ -991,10 +993,13 @@ async def buy_item(body: ShopCheckout, request: Request):
         session = await asyncio.to_thread(
             stripe.checkout.Session.create,
             mode="payment",
+            # Stripe is the seller of record: it adds, files and pays sales tax (owner's choice, 2026-12-26).
+            managed_payments={"enabled": True},
             line_items=[{"quantity": 1, "price_data": {
                 "currency": "usd",
                 "unit_amount": item.price_cents,
-                "product_data": {"name": item.name, "description": item.description},
+                "tax_behavior": "exclusive",
+                "product_data": {"name": item.name, "description": item.description, "tax_code": item.tax_code},
             }}],
             success_url=f"{origin}/pricing?purchase={{CHECKOUT_SESSION_ID}}",
             cancel_url=f"{origin}/pricing",
