@@ -28,6 +28,11 @@ test("the chef panel is labelled as simulated and never vouches for food safety"
   assert.match(panel, /sent to Anthropic/);
 });
 
+test("no screen borrows the name of a trademarked cooking show", () => {
+  const pages = join(frontendRoot, "src", "pages");
+  for (const file of readdirSync(pages)) assert.doesNotMatch(readFileSync(join(pages, file), "utf8"), /iron chef/i, file);
+});
+
 test("the panel chefs are invented characters with an era no later than the 1980s", () => {
   const panel = readSource("src", "pages", "ChefPanel.jsx");
   const personas = readSource("src", "config", "panelPersonas.js");

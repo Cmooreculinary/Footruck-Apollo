@@ -80,7 +80,7 @@ const ScalingPrepCalculator = () => {
         <aside className="hidden lg:flex w-52 border-r border-border-col bg-surface flex-col shrink-0 print:hidden">
           <div className="p-5 border-b border-border-col flex items-center gap-3">
             <X className="w-6 h-6 text-primary" />
-            <h2 className="text-white font-header text-lg font-bold uppercase tracking-wide">Iron Chef</h2>
+            <h2 className="text-white font-header text-lg font-bold uppercase tracking-wide">Menu &amp; Recipes</h2>
           </div>
           <div className="p-4">
             <p className="text-[9px] text-slate-500 uppercase tracking-widest font-bold mb-3 px-2">Kitchen Ops</p>

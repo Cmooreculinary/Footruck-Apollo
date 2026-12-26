@@ -417,19 +417,17 @@ const BreakEvenAnalyzer = () => {
                   </div>
 
                   {/* Visualizer Bar */}
-                  <div className="relative w-full h-16 bg-background-dark rounded-lg border border-border-dark overflow-hidden flex items-center">
+                  <div className="relative w-full h-24 bg-background-dark rounded-lg border border-border-dark overflow-hidden flex items-center">
                     <div className="absolute inset-0 flex">
-                      <div className="h-full bg-red-900/20 border-r border-red-500/30 flex items-center justify-center relative" style={{width: `${breakEvenPercentage}%`}}>
-                        <span className="text-[10px] text-red-400 uppercase tracking-wider font-bold absolute bottom-2 left-2">Loss</span>
-                      </div>
-                      <div className="h-full bg-green-900/10 flex-1 relative">
-                        <span className="text-[10px] text-green-400 uppercase tracking-wider font-bold absolute bottom-2 right-2">Profit</span>
-                      </div>
+                      <div className="h-full bg-red-900/20 border-r border-red-500/30" style={{width: `${breakEvenPercentage}%`}} />
+                      <div className="h-full bg-green-900/10 flex-1" />
                     </div>
+                    {/* Each label slides back by its own position, so it stays inside the bar at both ends. */}
                     {canBreakEven && (
-                      <div className="absolute top-0 bottom-0 border-l-2 border-dashed border-white z-10 flex flex-col items-center" style={{left: `${breakEvenPercentage}%`}}>
-                        <div className="bg-white text-background-dark text-[10px] font-bold px-1 py-0.5 rounded-sm -mt-3 uppercase">Break Even</div>
-                      </div>
+                      <>
+                        <div className="absolute top-0 bottom-0 border-l-2 border-dashed border-white z-10" style={{left: `${breakEvenPercentage}%`}} />
+                        <div className="absolute top-1 z-30 bg-white text-background-dark text-[10px] font-bold px-1.5 py-0.5 rounded-sm uppercase whitespace-nowrap" style={{left: `${breakEvenPercentage}%`, transform: `translateX(-${breakEvenPercentage}%)`}}>Break even</div>
+                      </>
                     )}
                     {/* Current Progress Bar */}
                     <div 
@@ -437,10 +435,8 @@ const BreakEvenAnalyzer = () => {
                       style={{width: `${currentPositionPercentage}%`}}
                     ></div>
                     {/* Position Indicator */}
-                    <div className="absolute top-0 bottom-0 z-30 flex flex-col items-center" style={{left: `${currentPositionPercentage}%`}}>
-                      <div className="w-4 h-4 rounded-full bg-primary border-2 border-white mt-[26px]"></div>
-                      <div className="mt-2 bg-surface-dark border border-primary text-primary text-[10px] font-bold px-2 py-1 rounded shadow-lg uppercase whitespace-nowrap">You are here</div>
-                    </div>
+                    <div className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-30 w-4 h-4 rounded-full bg-primary border-2 border-white" style={{left: `${currentPositionPercentage}%`}} />
+                    <div className="absolute bottom-1 z-30 bg-surface-dark border border-primary text-primary text-[10px] font-bold px-1.5 py-0.5 rounded uppercase whitespace-nowrap" style={{left: `${currentPositionPercentage}%`, transform: `translateX(-${currentPositionPercentage}%)`}}>You are here</div>
                   </div>
 
                   {/* Analysis Grid */}

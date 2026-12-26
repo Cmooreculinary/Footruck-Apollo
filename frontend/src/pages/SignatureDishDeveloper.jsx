@@ -167,7 +167,7 @@ const SignatureDishDeveloper = () => {
       <main className="flex-1 px-4 lg:px-40 py-8">
         {/* Breadcrumb */}
         <nav className="flex flex-wrap gap-2 items-center mb-6 text-slate-400">
-          <Link to="/dashboard" className="hover:text-primary transition-colors text-sm font-medium">Phase 3: IRON CHEF</Link>
+          <Link to="/dashboard" className="hover:text-primary transition-colors text-sm font-medium">Menu &amp; Recipes</Link>
           <ChevronRight className="w-3 h-3" />
           <span className="hover:text-primary transition-colors text-sm font-medium">Signature Dish Developer</span>
           <ChevronRight className="w-3 h-3" />
