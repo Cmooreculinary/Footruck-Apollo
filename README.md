@@ -91,5 +91,5 @@ The machine stops when idle and wakes on the next request.
 
 Secrets live on Fly, never in Git: `fly secrets set --app bca-foodtruck-apollo-api
 JWT_SECRET=... STRIPE_API_KEY=... STRIPE_WEBHOOK_SECRET=... CORS_ORIGINS=...`.
-The deploy workflow only checks that these names exist. Stripe price IDs can be
-overridden with `FOODTRUCK_STANDARD_PRICE_ID` and `FOODTRUCK_PRO_PRICE_ID`.
+The deploy workflow only checks that these names exist. One-time prices live in `SHOP_ITEMS`
+in `backend/server.py` and stay off sale until `SHOP_ENABLED=1`. Monthly plans are no longer sold.

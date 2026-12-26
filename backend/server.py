@@ -115,28 +115,6 @@ async def get_current_user(request: Request) -> Optional[User]:
 
 # ==================== STRIPE SUBSCRIPTION MODELS ====================
 
-# Subscription plans - NEVER accept prices from frontend
-SUBSCRIPTION_PLANS = {
-    "standard": {
-        "name": "Standard",
-        "first_month_price": 10.00,
-        "regular_price": 14.00,
-        "stripe_price_id": os.environ.get("FOODTRUCK_STANDARD_PRICE_ID", "price_1TEEq1HAM0vSVVVHrdIhHNWE"),
-        "features": ["All 14 Apollo modules", "Equipment Showroom", "Recipe Builder with PDF export"]
-    },
-    "pro": {
-        "name": "Pro", 
-        "first_month_price": 15.00,
-        "regular_price": 20.00,
-        "stripe_price_id": os.environ.get("FOODTRUCK_PRO_PRICE_ID", "price_1TEErmHAM0vSVVVHp1OvOsGx"),
-        "features": ["Everything in Standard", "Kitchen Builder Pro", "Paint Shop premium wraps", "Priority support"]
-    }
-}
-
-class SubscriptionRequest(BaseModel):
-    plan_id: str
-    origin_url: str
-
 class PaymentTransaction(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
@@ -871,7 +849,8 @@ class ShopItem(NamedTuple):
     pro: bool = False
 
 
-# PROPOSED prices. Nothing can be bought until the owner approves them and sets SHOP_ENABLED=1.
+# Prices approved by the owner on 2026-12-26. Nothing can be bought until SHOP_ENABLED=1, which waits for
+# a full Stripe test-mode run.
 # Every item is a one-time payment. Simulated capital is never sold.
 SHOP_ITEMS = {
     "reviews_5": ShopItem("5 chef panel reviews", "Five more reviews from the simulated chef panel.", 500, reviews=5),
@@ -924,7 +903,7 @@ def wallet_view(wallet: Dict[str, Any]) -> Dict[str, Any]:
 
 @api_router.get("/shop")
 async def read_shop():
-    """What is on sale. Prices stay hidden until they are approved."""
+    """What is on sale. Prices stay hidden until the shop is switched on."""
     return {"items": [
         {"id": key, "name": item.name, "description": item.description, "price_cents": item.price_cents}
         for key, item in SHOP_ITEMS.items()
@@ -1235,55 +1214,14 @@ async def get_business_plan(request: Request, truck_id: Optional[str] = None):
 
 # ==================== SUBSCRIPTION ENDPOINTS ====================
 
-@api_router.get("/subscription/plans")
-async def get_subscription_plans():
-    """Get available subscription plans"""
-    return {"plans": SUBSCRIPTION_PLANS}
+MONTHLY_PLANS_CLOSED = "Monthly plans are no longer sold. If you already have one, it keeps working and you can cancel it any time."
 
 
 @api_router.post("/subscription/start-trial")
-async def start_trial(request: Request):
-    """Start a 24-hour free trial"""
-    user = await get_current_user(request)
-    if not user:
-        raise HTTPException(status_code=401, detail="Login required to start trial")
-    
-    body = await request.json()
-    plan_id = body.get("plan_id")
-    
-    if plan_id not in SUBSCRIPTION_PLANS:
-        raise HTTPException(status_code=400, detail="Invalid plan")
-    
-    # Check if user already has a subscription or trial
-    existing = await db.subscriptions.find_one({"user_id": user.user_id}, {"_id": 0})
-    if existing:
-        return {
-            "message": "Trial already started or subscription exists",
-            "subscription": existing
-        }
-    
-    # Create trial subscription
-    now = datetime.now(timezone.utc)
-    trial_ends = now + timedelta(hours=24)
-    
-    subscription = {
-        "user_id": user.user_id,
-        "email": user.email,
-        "plan_id": plan_id,
-        "status": "trial",
-        "trial_started_at": now.isoformat(),
-        "trial_ends_at": trial_ends.isoformat(),
-        "created_at": now.isoformat(),
-        "updated_at": now.isoformat()
-    }
-    
-    await db.subscriptions.insert_one(subscription)
-    subscription.pop("_id", None)
-    
-    return {
-        "message": f"24-hour trial started for {SUBSCRIPTION_PLANS[plan_id]['name']} plan",
-        "subscription": subscription
-    }
+@api_router.post("/subscription/checkout")
+async def monthly_plans_closed():
+    """Sales ended on 2026-12-26. Status, cancel and webhooks stay for people who already have a plan."""
+    raise HTTPException(status_code=410, detail=MONTHLY_PLANS_CLOSED)
 
 
 @api_router.get("/subscription/status")
@@ -1316,89 +1254,6 @@ async def get_subscription_status(request: Request):
             )
     
     return {"status": subscription.get("status"), "subscription": subscription}
-
-
-@api_router.post("/subscription/checkout")
-async def create_checkout_session(request: Request):
-    """Create Stripe checkout session for subscription"""
-    
-    user = await get_current_user(request)
-    if not user:
-        raise HTTPException(status_code=401, detail="Login required")
-    
-    body = await request.json()
-    plan_id = body.get("plan_id")
-    origin_url = body.get("origin_url")
-    
-    if plan_id not in SUBSCRIPTION_PLANS:
-        raise HTTPException(status_code=400, detail="Invalid plan")
-    
-    if not origin_url:
-        raise HTTPException(status_code=400, detail="Origin URL required")
-
-    # Never build Stripe redirect URLs from an unchecked, caller-supplied origin.
-    origin_url = allowed_origin(origin_url)
-    if not origin_url:
-        raise HTTPException(status_code=400, detail="Origin URL not allowed")
-    
-    plan = SUBSCRIPTION_PLANS[plan_id]
-    price_id = plan.get("stripe_price_id")
-    
-    if not price_id:
-        raise HTTPException(status_code=500, detail="Price ID not configured for this plan")
-    
-    configure_stripe()
-    await refuse_second_subscription(user.user_id)
-
-    # Create checkout session with subscription mode
-    success_url = f"{origin_url}/pricing?session_id={{CHECKOUT_SESSION_ID}}&success=true"
-    cancel_url = f"{origin_url}/pricing?cancelled=true"
-    
-    try:
-        session = await asyncio.to_thread(
-            stripe.checkout.Session.create,
-            mode="subscription",
-            payment_method_types=["card"],
-            line_items=[{
-                "price": price_id,
-                "quantity": 1
-            }],
-            success_url=success_url,
-            cancel_url=cancel_url,
-            customer_email=user.email,
-            metadata={
-                "user_id": user.user_id,
-                "email": user.email,
-                "plan_id": plan_id
-            },
-            subscription_data={
-                "metadata": {
-                    "user_id": user.user_id,
-                    "plan_id": plan_id
-                }
-            }
-        )
-        
-        # Create payment transaction record
-        transaction = {
-            "id": str(uuid.uuid4()),
-            "user_id": user.user_id,
-            "email": user.email,
-            "plan_id": plan_id,
-            "amount": plan["regular_price"],
-            "currency": "usd",
-            "session_id": session.id,
-            "payment_status": "pending",
-            "metadata": {"price_id": price_id},
-            "created_at": datetime.now(timezone.utc).isoformat(),
-            "updated_at": datetime.now(timezone.utc).isoformat()
-        }
-        await db.payment_transactions.insert_one(transaction)
-        
-        return {"url": session.url, "session_id": session.id}
-        
-    except stripe.error.StripeError as e:
-        raise HTTPException(status_code=400, detail=str(e))
 
 
 # A Stripe subscription in one of these states can never charge the customer again.
@@ -1490,19 +1345,6 @@ async def live_stripe_subscriptions(user_id: str, expire_open_checkouts: bool = 
         if subscription.get("status") not in ENDED_STRIPE_STATUSES:
             live.append(subscription)
     return live
-
-
-async def refuse_second_subscription(user_id: str) -> None:
-    try:
-        live = await live_stripe_subscriptions(user_id, expire_open_checkouts=True)
-    except stripe.error.StripeError as e:
-        logging.error(f"Could not check existing subscriptions for user {user_id}: {e}")
-        raise HTTPException(status_code=502, detail="We could not reach the payment service. You were not charged. Please try again.")
-    if live:
-        raise HTTPException(
-            status_code=409,
-            detail="You already have a paid plan, so we did not start a second one. Contact support to change plans.",
-        )
 
 
 @api_router.get("/subscription/checkout/status/{session_id}")

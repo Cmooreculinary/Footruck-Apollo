@@ -4,14 +4,25 @@ import { Bot, Loader2 } from "lucide-react";
 import PageShell, { cardClass, primaryButton } from "@/components/PageShell";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api";
+import { PERSONAS } from "@/config/panelPersonas";
 
-const SEATS = { food_cost: "Food cost seat", line_speed: "Line speed seat", menu_fit: "Menu fit seat" };
 const RATINGS = {
   strong: ["Strong", "text-emerald-300 border-emerald-500/40"],
   workable: ["Workable", "text-sky-300 border-sky-500/40"],
   needs_work: ["Needs work", "text-amber-300 border-amber-500/40"],
   not_enough_information: ["Needs more information", "text-zinc-300 border-white/20"],
 };
+
+const Persona = ({ persona: { name, seat, style, outlook, Icon, tone }, detail = false }) => (
+  <div className="flex gap-3">
+    <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${tone}`}><Icon className="h-5 w-5" aria-hidden="true" /></span>
+    <div>
+      <h3 className="font-bold text-white">{name}</h3>
+      <p className="text-sm text-zinc-300">{seat}</p>
+      {detail && <p className="mt-2 text-sm text-zinc-400">{style}. {outlook}</p>}
+    </div>
+  </div>
+);
 
 const Review = ({ review }) => (
   <article className={cardClass} data-testid="panel-review">
@@ -24,8 +35,8 @@ const Review = ({ review }) => (
         const [label, tone] = RATINGS[seat.rating];
         return (
           <section key={seat.seat} className="rounded-xl border border-white/10 bg-[#0d1018] p-4">
-            <h3 className="font-bold text-white">{SEATS[seat.seat]}</h3>
-            <span className={`mt-1 inline-block rounded-full border px-2.5 py-0.5 text-xs font-semibold ${tone}`}>{label}</span>
+            <Persona persona={PERSONAS[seat.seat]} />
+            <span className={`mt-3 inline-block rounded-full border px-2.5 py-0.5 text-xs font-semibold ${tone}`}>{label}</span>
             <dl className="mt-3 space-y-3 text-sm">
               {[["What works", seat.strength], ["Main concern", seat.concern], ["Do this week", seat.next_step]].map(([term, text]) => (
                 <div key={term}><dt className="font-semibold text-zinc-400">{term}</dt><dd className="text-zinc-200">{text}</dd></div>
@@ -72,14 +83,22 @@ const ChefPanel = () => {
   const recipes = panel?.facts.recipes.map((recipe) => recipe.name) ?? [];
 
   return (
-    <PageShell title="Chef Panel" path="/chef-panel" wide intro="Three points of view on what you plan to sell: food cost, line speed, and menu fit.">
+    <PageShell title="Chef Panel" path="/chef-panel" wide intro="Three made-up chefs look at what you plan to sell: food cost, line speed, and menu fit.">
       <aside className="flex gap-3 rounded-2xl border border-[#EC5B13]/40 bg-[#EC5B13]/[0.07] p-4 text-sm text-zinc-200" data-testid="panel-disclosure">
         <Bot className="h-5 w-5 shrink-0 text-[#F4793B]" />
         <p>
-          <strong>This panel is simulated.</strong> No real chefs take part. An AI writes every review and it can be wrong.
+          <strong>This panel is simulated.</strong> No real chefs take part. The three characters are invented, and an AI writes every review. It can be wrong.
           It cannot tell you that food is safe, fully cooked, or allergen-free. Ask your health department about those.
         </p>
       </aside>
+
+      <section className={cardClass} data-testid="panel-personas">
+        <h2 className="font-heading text-xl font-bold">Meet the panel</h2>
+        <div className="mt-4 grid gap-5 md:grid-cols-3">
+          {Object.entries(PERSONAS).map(([seat, persona]) => <Persona key={seat} persona={persona} detail />)}
+        </div>
+        <p className="mt-4 text-xs text-zinc-500">Each character is inspired by a cooking style and era, not by any one person.</p>
+      </section>
 
       {!loading && !user && <p><Link className="text-[#F4793B] underline" to="/login">Sign in</Link> for one free review.</p>}
       {error && <p role="alert" className="text-red-400">{error}</p>}

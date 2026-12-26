@@ -24,7 +24,7 @@ const OFFERS = [
     id: "reviews_5",
     name: "5 chef panel reviews",
     text: "Change your menu, then ask the simulated panel again.",
-    features: ["Food cost, line speed, and menu fit", "Written by AI, not by real chefs", "Reviews do not expire"],
+    features: ["Food cost, line speed, and menu fit", "Made-up characters, written by AI, not real chefs", "Reviews do not expire"],
   },
   {
     id: "pro",

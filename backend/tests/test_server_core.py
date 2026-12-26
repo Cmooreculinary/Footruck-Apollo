@@ -199,6 +199,7 @@ def test_cors_allows_deployed_frontend_origin(client):
 def test_checkout_rejects_origin_not_on_allowlist(client, fake_db, monkeypatch):
     headers = seed_user(fake_db, token="token_checkout", user_id="user_checkout")
     monkeypatch.setenv("STRIPE_API_KEY", "sk_test_placeholder")
+    monkeypatch.setenv("SHOP_ENABLED", "1")
     created = []
     monkeypatch.setattr(
         server.stripe.checkout.Session,
@@ -209,21 +210,21 @@ def test_checkout_rejects_origin_not_on_allowlist(client, fake_db, monkeypatch):
 
     for bad_origin in ("https://evil.example", "https://apollo.bcappz.com.evil.example", "javascript:alert(1)", "https://user:pw@apollo.bcappz.com"):
         response = client.post(
-            "/api/subscription/checkout",
+            "/api/shop/checkout",
             headers=headers,
-            json={"plan_id": "standard", "origin_url": bad_origin},
+            json={"item_id": "reviews_5", "origin_url": bad_origin},
         )
         assert response.status_code == 400, bad_origin
     assert created == []
 
     ok = client.post(
-        "/api/subscription/checkout",
+        "/api/shop/checkout",
         headers=headers,
-        json={"plan_id": "standard", "origin_url": "https://apollo.bcappz.com/some/path?x=1"},
+        json={"item_id": "reviews_5", "origin_url": "https://apollo.bcappz.com/some/path?x=1"},
     )
     assert ok.status_code == 200
     assert created[0]["success_url"].startswith("https://apollo.bcappz.com/pricing?")
-    assert created[0]["cancel_url"] == "https://apollo.bcappz.com/pricing?cancelled=true"
+    assert created[0]["cancel_url"] == "https://apollo.bcappz.com/pricing"
 
 
 def test_authenticated_truck_designs_are_upserted_and_filtered_by_user(client, fake_db):
@@ -374,31 +375,9 @@ def test_payroll_rejects_client_supplied_totals_and_legacy_payloads(client, fake
     assert created.json()["base_wages_cents"] == 999_999 * 24 * 7 * 50
 
 
-def test_subscription_trial_flow_validates_auth_plan_and_expiration(client, fake_db):
+def test_an_old_trial_still_expires(client, fake_db):
     headers = seed_user(fake_db, token="trial_token", user_id="trial_user")
-
-    unauthenticated = client.post("/api/subscription/start-trial", json={"plan_id": "standard"})
-    assert unauthenticated.status_code == 401
-
-    invalid_plan = client.post(
-        "/api/subscription/start-trial",
-        json={"plan_id": "enterprise"},
-        headers=headers,
-    )
-    assert invalid_plan.status_code == 400
-    assert invalid_plan.json()["detail"] == "Invalid plan"
-
-    trial_response = client.post(
-        "/api/subscription/start-trial",
-        json={"plan_id": "standard"},
-        headers=headers,
-    )
-    assert trial_response.status_code == 200
-    subscription = trial_response.json()["subscription"]
-    assert subscription["user_id"] == "trial_user"
-    assert subscription["status"] == "trial"
-    assert subscription["plan_id"] == "standard"
-
+    fake_db.subscriptions.docs.append({"user_id": "trial_user", "plan_id": "standard"})
     stored_subscription = fake_db.subscriptions.docs[0]
     stored_subscription["trial_ends_at"] = (
         datetime.now(timezone.utc) - timedelta(seconds=1)

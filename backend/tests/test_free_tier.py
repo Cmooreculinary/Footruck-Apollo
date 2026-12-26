@@ -122,10 +122,15 @@ def shop_open(monkeypatch):
     monkeypatch.setenv("SHOP_ENABLED", "1")
 
 
-def test_nothing_is_on_sale_until_the_prices_are_approved(client, fake_stripe):
+def test_nothing_is_on_sale_until_the_shop_is_switched_on(client, fake_stripe):
     assert client.get("/api/shop").json() == {"items": []}
     assert checkout(client).status_code == 403
     assert fake_stripe.calls == []
+
+
+def test_the_prices_are_the_ones_the_owner_approved(client, shop_open):
+    prices = {item["id"]: item["price_cents"] for item in client.get("/api/shop").json()["items"]}
+    assert prices == {"reviews_5": 500, "pro": 3900}
 
 
 def test_simulated_capital_is_never_sold():

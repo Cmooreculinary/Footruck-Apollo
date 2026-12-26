@@ -1,4 +1,5 @@
 """Billing tests. Stripe is replaced by an in-memory stand-in: no network, no real cards."""
+import asyncio
 import json
 import time
 
@@ -120,10 +121,13 @@ def send_event(client, event_type, data):
     assert response.status_code == 200, response.text
 
 
-def start_checkout(client, plan="standard"):
-    return client.post(
-        "/api/subscription/checkout", json={"plan_id": plan, "origin_url": "https://apollo.bcappz.com"}
-    )
+def open_old_checkout(client, plan="standard"):
+    """A monthly checkout as the app recorded it before monthly sales ended."""
+    session_id = stripe.checkout.Session.create()["id"]
+    asyncio.run(server.db.payment_transactions.insert_one({
+        "user_id": client.user_id, "plan_id": plan, "session_id": session_id, "payment_status": "pending",
+    }))
+    return session_id
 
 
 def checkout_event(client, session_id, subscription_id, plan="standard"):
@@ -134,7 +138,7 @@ def checkout_event(client, session_id, subscription_id, plan="standard"):
 
 
 def buy(client, fake_stripe, subscription_id="sub_1", plan="standard"):
-    session_id = start_checkout(client, plan).json()["session_id"]
+    session_id = open_old_checkout(client, plan)
     fake_stripe.pay(session_id, subscription_id)
     checkout_event(client, session_id, subscription_id, plan)
     return session_id
@@ -150,6 +154,17 @@ def invoice(subscription_id, shape):
     return {"id": "in_1", "object": "invoice", "parent": {
         "type": "subscription_details", "subscription_details": {"subscription": subscription_id},
     }}
+
+
+@pytest.mark.parametrize("path", ["start-trial", "checkout"])
+def test_monthly_plans_are_no_longer_sold(client, fake_stripe, path):
+    response = client.post(
+        f"/api/subscription/{path}", json={"plan_id": "standard", "origin_url": "https://apollo.bcappz.com"}
+    )
+    assert response.status_code == 410
+    assert "you can cancel" in response.json()["detail"]
+    assert fake_stripe.calls == []
+    assert status(client)["status"] == "none"
 
 
 def test_cancel_stops_the_card_from_being_charged_again(client, fake_stripe):
@@ -181,7 +196,7 @@ def test_cancel_never_claims_success_when_stripe_is_unreachable(client, fake_str
 
 
 def test_cancel_works_when_the_payment_webhook_never_arrived(client, fake_stripe):
-    session_id = start_checkout(client).json()["session_id"]
+    session_id = open_old_checkout(client)
     fake_stripe.pay(session_id, "sub_1")
     assert client.get(f"/api/subscription/checkout/status/{session_id}").json()["payment_status"] == "paid"
     assert status(client)["status"] == "active"
@@ -202,7 +217,6 @@ def test_cancel_finds_every_subscription_an_older_double_checkout_created(client
 
 def test_customer_who_cancelled_under_the_old_code_can_really_cancel(client, fake_stripe):
     buy(client, fake_stripe)
-    import asyncio
     # What the old endpoint left behind: "cancelled" here, still billing in Stripe.
     asyncio.run(server.db.subscriptions.update_one({"user_id": client.user_id}, {"$set": {"status": "cancelled"}}))
     assert client.post("/api/subscription/cancel").status_code == 200
@@ -219,44 +233,12 @@ def test_cancel_during_an_overdue_payment_ends_it_immediately(client, fake_strip
 
 
 def test_free_trial_cancels_without_stripe(client, fake_stripe):
-    client.post("/api/subscription/start-trial", json={"plan_id": "pro"})
+    asyncio.run(server.db.subscriptions.insert_one({"user_id": client.user_id, "plan_id": "pro", "status": "trial"}))
     response = client.post("/api/subscription/cancel")
     assert response.json()["status"] == "cancelled"
     assert fake_stripe.calls == []
     assert client.post("/api/subscription/cancel").status_code == 404
 
-
-def test_paying_customer_cannot_start_a_second_subscription(client, fake_stripe):
-    buy(client, fake_stripe)
-    response = start_checkout(client, "pro")
-    assert response.status_code == 409
-    assert len(fake_stripe.sessions) == 1
-
-
-def test_second_subscription_is_refused_before_the_webhook_arrives(client, fake_stripe):
-    session_id = start_checkout(client).json()["session_id"]
-    fake_stripe.pay(session_id, "sub_1")
-    assert start_checkout(client).status_code == 409
-
-
-def test_new_checkout_closes_the_previous_unpaid_one(client, fake_stripe):
-    first = start_checkout(client).json()["session_id"]
-    second = start_checkout(client).json()["session_id"]
-    assert fake_stripe.sessions[first]["status"] == "expired"
-    assert fake_stripe.sessions[second]["status"] == "open"
-
-
-def test_customer_can_subscribe_again_after_the_plan_ended(client, fake_stripe):
-    buy(client, fake_stripe, "sub_1")
-    client.post("/api/subscription/cancel")
-    fake_stripe.subscriptions["sub_1"]["status"] = "canceled"
-    send_event(client, "customer.subscription.deleted", {"id": "sub_1", "object": "subscription"})
-    assert status(client)["status"] == "cancelled"
-
-    buy(client, fake_stripe, "sub_2", "pro")
-    assert status(client)["status"] == "active"
-    assert status(client)["subscription"]["plan_id"] == "pro"
-    assert status(client)["subscription"]["cancel_at_period_end"] is False
 
 
 @pytest.mark.parametrize("shape", ["before 2025-03-31", "2025-03-31 and later"])
@@ -289,7 +271,7 @@ def test_subscription_update_reads_the_period_end_from_items(client, fake_stripe
 
 
 def test_checkout_status_is_private_to_the_buyer(client, fake_stripe):
-    session_id = start_checkout(client).json()["session_id"]
+    session_id = open_old_checkout(client)
     stranger = TestClient(server.app, base_url="https://testserver")
     assert stranger.get(f"/api/subscription/checkout/status/{session_id}").status_code == 401
     stranger.post("/api/auth/register", json={"email": "x@example.com", "password": "long-enough", "name": "X"})

@@ -28,6 +28,17 @@ test("the chef panel is labelled as simulated and never vouches for food safety"
   assert.match(panel, /sent to Anthropic/);
 });
 
+test("the panel chefs are invented characters with an era no later than the 1980s", () => {
+  const panel = readSource("src", "pages", "ChefPanel.jsx");
+  const personas = readSource("src", "config", "panelPersonas.js");
+  const eras = [...personas.matchAll(/style: "[^"]*?(\d{4})s/g)].map((match) => Number(match[1]));
+
+  assert.match(panel, /three characters are invented/);
+  assert.match(panel, /not by any one person/);
+  assert.equal(eras.length, 3);
+  assert.equal(eras.every((era) => era <= 1980), true);
+});
+
 test("Paint Shop offers 20 vehicles, each with a real local photo", () => {
   const paintShop = readSource("src", "pages", "PaintShop.jsx");
   const block = paintShop.match(/const TRUCK_MODELS = \{([\s\S]*?)\n\};/)?.[1] || "";
