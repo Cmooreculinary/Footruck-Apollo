@@ -518,9 +518,9 @@ const PaintCatalogPanel = ({ truckModel, selectedPaintId, onSelectPaint }) => {
                 ? "ring-2 ring-[#EC5B13] bg-[#EC5B13]/10 shadow-[0_0_18px_rgba(236,91,19,0.65)]"
                 : "hover:ring-2 hover:ring-white/60 hover:bg-white/5"}`}
             style={{
-              left: `${1.7 + column * 16.25}%`,
+              left: `${3.2 + column * 16.05}%`,
               top: `${10.3 + row * 16.65}%`,
-              width: "14.9%",
+              width: "15.8%",
               height: "15.4%",
             }}
             data-testid={`paint-catalog-option-${paint.id}`}
@@ -831,7 +831,7 @@ const PaintShop = () => {
   
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#0a0d14] flex items-center justify-center">
+      <div className="min-h-screen bg-transparent flex items-center justify-center">
         <div className="text-center">
           <div className="w-12 h-12 border-4 border-[#EC5B13] border-t-transparent rounded-full animate-spin mx-auto mb-4" />
           <p className="text-zinc-500 font-medium">Loading Paint Shop...</p>
@@ -841,19 +841,19 @@ const PaintShop = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#0a0d14]" data-testid="paint-shop">
+    <div className="min-h-screen bg-transparent" data-testid="paint-shop">
       {/* Header */}
-      <header className="sticky top-0 z-50 glass">
-        <div className="max-w-7xl mx-auto px-6 py-3 flex items-center justify-between">
+      <header className="sticky top-0 z-50 smoke-bar border-b border-white/10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-2">
           <button
             onClick={() => navigate("/dashboard")}
             className="flex items-center gap-2 text-zinc-500 hover:text-white transition-colors text-sm font-medium"
           >
             <ChevronLeft className="w-4 h-4" />
-            <span>Dashboard</span>
+            <span className="sr-only sm:not-sr-only">Dashboard</span>
           </button>
           
-          <h1 className="font-heading text-lg font-bold text-white flex items-center gap-2.5">
+          <h1 className="font-heading whitespace-nowrap text-xl font-bold text-white flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-[#EC5B13] flex items-center justify-center">
               <Palette className="w-4 h-4 text-white" />
             </div>
@@ -872,7 +872,7 @@ const PaintShop = () => {
             <button
               onClick={saveDesign}
               disabled={isSaving}
-              className="flex items-center gap-2 px-5 py-2 bg-[#EC5B13] hover:bg-[#F2742F] text-[#0D0D0D] text-sm font-semibold rounded-full transition-colors disabled:opacity-50"
+              className="flex items-center gap-2 whitespace-nowrap px-4 sm:px-5 py-2 bg-[#EC5B13] hover:bg-[#F2742F] text-[#0D0D0D] text-sm font-semibold rounded-full transition-colors disabled:opacity-50"
               data-testid="save-design-btn"
             >
               <Save className="w-4 h-4" />
@@ -890,7 +890,7 @@ const PaintShop = () => {
       <div className="max-w-7xl mx-auto p-6 grid grid-cols-1 lg:grid-cols-[1.2fr_1fr] gap-6">
         
         {/* Left: Truck Preview */}
-        <div className="rounded-2xl border border-white/5 bg-white/[0.02] p-5">
+        <div className="smoke rounded-2xl p-5">
           <div className="flex items-start justify-between gap-4 mb-4">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#EC5B13]">Standard Paint Catalog</p>
@@ -945,7 +945,7 @@ const PaintShop = () => {
         </div>
         
         {/* Right: Control Panel */}
-        <div className="rounded-2xl border border-white/5 bg-white/[0.02] p-5">
+        <div className="smoke rounded-2xl p-5">
           <ControlTabs activeTab={activeTab} setActiveTab={setActiveTab} />
           {wallet && (
             <p className="mb-4 flex items-center gap-2 text-sm text-zinc-300" data-testid="capital-balance">

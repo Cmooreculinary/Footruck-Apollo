@@ -6,14 +6,14 @@ import SupportLink from "@/components/SupportLink";
 
 const DreamKitchen = () => {
   return (
-    <div className="bg-background-dark text-white font-work min-h-screen flex flex-col overflow-x-hidden antialiased selection:bg-primary selection:text-white">
+    <div className="bg-transparent text-white font-work min-h-screen flex flex-col overflow-x-hidden antialiased selection:bg-primary selection:text-white">
       <SEO 
         title="Dream Kitchen"
         description="Start planning your food truck: define your customer, find your break-even point, and list your permits."
         url="/dream-kitchen"
       />
       {/* Header */}
-      <header className="sticky top-0 z-50 w-full border-b border-border-dark bg-[#181311]/95 backdrop-blur-sm">
+      <header className="sticky top-0 z-50 w-full smoke-bar border-b border-white/10">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
             <div className="flex items-center gap-3">
@@ -37,7 +37,7 @@ const DreamKitchen = () => {
         <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-8 lg:gap-12 items-start">
           {/* Left Sidebar */}
           <aside className="w-full lg:sticky lg:top-24">
-            <div className="bg-surface-dark border border-border-dark rounded-xl p-6 shadow-xl">
+            <div className="smoke rounded-xl p-6 shadow-xl">
               <div className="mb-6">
                 <h3 className="text-text-muted text-xs font-bold uppercase tracking-widest mb-1">Your Journey</h3>
                 <h2 className="text-white text-xl font-bold">Phase 1: Dream Kitchen</h2>
@@ -94,7 +94,7 @@ const DreamKitchen = () => {
             </div>
 
             {/* Chef's Tip */}
-            <div className="mt-6 bg-gradient-to-br from-gray-800 to-gray-900 border border-border-dark rounded-xl p-5 relative overflow-hidden">
+            <div className="mt-6 smoke rounded-xl p-5 relative overflow-hidden">
               <p className="text-primary font-bold text-sm mb-2 uppercase tracking-wide">Chef's Tip</p>
               <p className="text-gray-300 text-sm italic leading-relaxed">
                 "Don't build a menu for everyone. Build a menu for someone specific, and make it unforgettable."
@@ -105,9 +105,9 @@ const DreamKitchen = () => {
           {/* Main Content */}
           <section className="flex flex-col gap-8">
             {/* Hero Section */}
-            <div className="relative rounded-2xl overflow-hidden bg-surface-dark min-h-[240px] flex flex-col justify-end p-8 border border-border-dark">
+            <div className="relative smoke rounded-2xl overflow-hidden min-h-[240px] flex flex-col justify-end p-6 sm:p-8">
               <div className="absolute inset-0 z-0">
-                <div className="absolute inset-0 bg-gradient-to-t from-[#181311] via-[#181311]/80 to-transparent z-10"></div>
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0D0D0D] via-[#0D0D0D]/70 to-transparent z-10"></div>
               </div>
               <div className="relative z-20 max-w-2xl">
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/20 border border-primary/30 text-[#F4793B] text-xs font-bold uppercase tracking-wider mb-4">
@@ -122,7 +122,7 @@ const DreamKitchen = () => {
             </div>
 
             {/* Assessment Card */}
-            <div className="bg-surface-dark border border-border-dark rounded-xl p-1 shadow-2xl relative overflow-hidden group" data-testid="assessment-card">
+            <div className="smoke rounded-xl p-1 shadow-2xl relative overflow-hidden group" data-testid="assessment-card">
               <div className="absolute top-0 left-0 w-1 h-full bg-primary"></div>
               <div className="flex flex-col md:flex-row">
                 <div className="md:w-3/5 p-6 md:p-8 flex flex-col justify-center relative z-10">
@@ -145,8 +145,8 @@ const DreamKitchen = () => {
 
             {/* Feature Cards */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
-              <Link to="/target-customer" className="block bg-surface-dark border border-border-dark rounded-lg p-6 hover:border-primary/50 transition-colors group">
-                <div className="size-12 rounded-lg bg-[#392e28] flex items-center justify-center text-primary mb-4 group-hover:bg-primary group-hover:text-white transition-colors">
+              <Link to="/target-customer" className="block smoke rounded-lg p-6 hover:border-primary/50 transition-colors group">
+                <div className="size-12 rounded-lg bg-[#EC5B13]/10 flex items-center justify-center text-primary mb-4 group-hover:bg-primary group-hover:text-white transition-colors">
                   <svg className="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                     <circle cx="12" cy="12" r="10"/>
                     <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
@@ -158,8 +158,8 @@ const DreamKitchen = () => {
                 </p>
               </Link>
 
-              <Link to="/paper-trail" className="block bg-surface-dark border border-border-dark rounded-lg p-6 hover:border-primary/50 transition-colors group">
-                <div className="size-12 rounded-lg bg-[#392e28] flex items-center justify-center text-primary mb-4 group-hover:bg-primary group-hover:text-white transition-colors">
+              <Link to="/paper-trail" className="block smoke rounded-lg p-6 hover:border-primary/50 transition-colors group">
+                <div className="size-12 rounded-lg bg-[#EC5B13]/10 flex items-center justify-center text-primary mb-4 group-hover:bg-primary group-hover:text-white transition-colors">
                   <Shield className="w-7 h-7" />
                 </div>
                 <h3 className="text-white text-lg font-bold mb-2">Permits</h3>
@@ -168,8 +168,8 @@ const DreamKitchen = () => {
                 </p>
               </Link>
 
-              <Link to="/break-even" className="block bg-surface-dark border border-border-dark rounded-lg p-6 hover:border-primary/50 transition-colors group">
-                <div className="size-12 rounded-lg bg-[#392e28] flex items-center justify-center text-primary mb-4 group-hover:bg-primary group-hover:text-white transition-colors">
+              <Link to="/break-even" className="block smoke rounded-lg p-6 hover:border-primary/50 transition-colors group">
+                <div className="size-12 rounded-lg bg-[#EC5B13]/10 flex items-center justify-center text-primary mb-4 group-hover:bg-primary group-hover:text-white transition-colors">
                   <DollarSign className="w-7 h-7" />
                 </div>
                 <h3 className="text-white text-lg font-bold mb-2">Break-Even</h3>
@@ -183,7 +183,7 @@ const DreamKitchen = () => {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-border-dark mt-12 py-8 bg-[#181311]">
+      <footer className="smoke-bar border-t border-white/10 mt-12 py-8">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row justify-between items-center gap-4">
           <p className="text-text-muted text-sm">© {new Date().getFullYear()} Foodtruck Apollo. All rights reserved.</p>
           <div className="flex gap-6">

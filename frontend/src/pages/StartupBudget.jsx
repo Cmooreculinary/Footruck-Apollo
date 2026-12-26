@@ -214,7 +214,7 @@ const Budget = () => {
         </section>
         <section className="grid grid-cols-2 gap-3 lg:grid-cols-3" aria-label="Your totals" data-testid="budget-summary">
           {summary.map(([label, value]) => (
-            <div key={label} className="rounded-xl border border-white/10 bg-[#0d1018] p-4">
+            <div key={label} className="smoke-well rounded-xl p-4">
               <p className="text-sm text-zinc-400">{label}</p>
               <p className="mt-1 text-xl font-bold text-white">{value}</p>
             </div>

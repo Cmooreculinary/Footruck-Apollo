@@ -38,7 +38,7 @@ const initialSteps = [
   },
 ];
 
-const inputClass = "w-full min-w-0 bg-surface border border-border-col rounded px-2 py-1.5 text-sm text-slate-200 focus:outline-none focus:border-primary";
+const inputClass = "w-full min-w-0 bg-black/40 border border-border-col rounded px-2 py-1.5 text-sm text-slate-200 focus:outline-none focus:border-primary";
 const smallLabel = "block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1";
 
 const RecipeBuilder = () => {
@@ -192,7 +192,7 @@ const RecipeBuilder = () => {
   };
 
   return (
-    <div className="bg-[#0a0d14] font-display text-slate-100 min-h-screen">
+    <div className="bg-transparent font-display text-slate-100 min-h-screen">
       <h1 className="sr-only">Recipe Builder</h1>
       <SEO 
         title="Recipe Builder"
@@ -201,7 +201,7 @@ const RecipeBuilder = () => {
       />
       <div className="flex min-h-screen lg:h-screen flex-col lg:overflow-hidden">
         {/* Top Nav */}
-        <header className="flex flex-wrap items-center justify-between gap-4 px-4 lg:px-8 py-4 border-b border-border-col bg-surface shrink-0">
+        <header className="flex flex-wrap items-center justify-between gap-4 px-4 lg:px-8 py-4 smoke-bar border-b border-white/10 shrink-0">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <div className="flex items-center gap-2">
               <Truck className="w-6 h-6 text-primary" />
@@ -218,7 +218,7 @@ const RecipeBuilder = () => {
             {library.length > 0 && (
               <select
                 aria-label="Open a saved recipe"
-                className="max-w-48 bg-surface border border-border-col rounded-lg px-3 py-2 text-sm text-slate-300 focus:outline-none focus:border-primary"
+                className="max-w-48 bg-black/40 border border-border-col rounded-lg px-3 py-2 text-sm text-slate-300 focus:outline-none focus:border-primary"
                 value={selectedId}
                 onChange={(e) => {
                   const recipe = library.find((item) => item.id === e.target.value);
@@ -254,7 +254,7 @@ const RecipeBuilder = () => {
         ) : (
           <>
         {/* Recipe Header Bar */}
-        <div className="px-4 lg:px-8 py-5 border-b border-border-col bg-surface/80 shrink-0">
+        <div className="px-4 lg:px-8 py-5 smoke-bar border-b border-white/10 shrink-0">
           <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">{selectedId ? "Saved recipe" : library.length ? "New recipe" : "Example recipe: change anything, then save it as your own"}</p>
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-2 min-w-0">
@@ -305,7 +305,7 @@ const RecipeBuilder = () => {
               ["Servings per batch", batchYield, setBatchYield, 1, "yield-input"],
               ["Waste (%)", wastePercent, setWastePercent, 0, "waste-input"],
             ].map(([label, value, setValue, min, testId]) => (
-              <label key={testId} className="px-4 py-3 bg-surface">
+              <label key={testId} className="px-4 py-3 bg-[#17181c]">
                 <span className={smallLabel}>{label}</span>
                 <input
                   type="number" min={min} max={testId === "waste-input" ? 100 : undefined} value={value} data-testid={testId}
@@ -314,7 +314,7 @@ const RecipeBuilder = () => {
                 />
               </label>
             ))}
-            <div className="px-4 py-3 bg-surface col-span-2 lg:col-span-1">
+            <div className="px-4 py-3 bg-[#17181c] col-span-2 lg:col-span-1">
               <p className={smallLabel}>Cost per serving</p>
               <p className="text-2xl font-header font-bold text-primary" data-testid="cost-per-serving">{cost.costPerServing === null ? "Add servings" : `$${cost.costPerServing.toFixed(2)}`}</p>
             </div>
@@ -328,7 +328,7 @@ const RecipeBuilder = () => {
         {/* Main Two-Column */}
         <div className="flex flex-col lg:flex-row flex-1 lg:overflow-hidden">
           {/* Left: Ingredients */}
-          <aside className="w-full lg:w-96 border-r border-border-col bg-surface flex flex-col shrink-0 overflow-y-auto">
+          <aside className="w-full lg:w-96 smoke-bar border-r border-white/10 flex flex-col shrink-0 overflow-y-auto">
             <div className="p-5 border-b border-border-col flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Layers className="w-5 h-5 text-primary" />
@@ -345,7 +345,7 @@ const RecipeBuilder = () => {
             </div>
             <div className="p-4 space-y-3 flex-1" data-testid="ingredients-list">
               {ingredients.map((item, index) => (
-                <div key={item.id} className="bg-[#0a0d14] border border-border-col rounded-xl p-4">
+                <div key={item.id} className="smoke-well rounded-xl p-4">
                   <div className="flex items-center gap-2 mb-3">
                     <input
                       aria-label={`Ingredient ${index + 1} name`} placeholder="Ingredient name" value={item.name}
@@ -373,7 +373,7 @@ const RecipeBuilder = () => {
                 </div>
               ))}
             </div>
-            <div className="p-5 border-t border-border-col bg-[#0a0d14]/50">
+            <div className="p-5 border-t border-border-col bg-black/20">
               <div className="flex justify-between text-sm mb-2">
                 <span className="text-slate-400 font-medium">Ingredient Subtotal</span>
                 <span className="text-white font-bold">${cost.subtotal.toFixed(2)}</span>
@@ -386,7 +386,7 @@ const RecipeBuilder = () => {
           </aside>
 
           {/* Right: Cooking Method */}
-          <main className="flex-1 lg:overflow-y-auto p-4 lg:p-8 bg-[#0a0d14]">
+          <main className="flex-1 lg:overflow-y-auto p-4 lg:p-8">
             <div className="flex items-center justify-between mb-6">
               <h2 className="font-header text-2xl font-bold uppercase tracking-wide">Cooking Method</h2>
               <button 
@@ -401,7 +401,7 @@ const RecipeBuilder = () => {
               {steps.map((step, index) => (
                 <div 
                   key={step.id} 
-                  className={`bg-surface rounded-xl overflow-hidden cursor-pointer ${activeStep === step.id ? 'border-l-4 border-primary' : 'border border-border-col'}`}
+                  className={`smoke rounded-xl overflow-hidden cursor-pointer ${activeStep === step.id ? 'border-l-4 border-l-primary' : ''}`}
                   onClick={() => setActiveStep(step.id)}
                 >
                   <div className="flex items-center justify-between px-6 py-4 border-b border-border-col">
@@ -433,7 +433,7 @@ const RecipeBuilder = () => {
                       </div>
                       <textarea 
                         aria-label={`Instructions for step ${index + 1}`}
-                        className="w-full bg-[#0a0d14] border border-border-col rounded-lg p-4 text-slate-300 text-sm leading-relaxed focus:outline-none focus:border-primary resize-none h-24"
+                        className="w-full bg-black/40 border border-border-col rounded-lg p-4 text-slate-300 text-sm leading-relaxed focus:outline-none focus:border-primary resize-none h-24"
                         value={step.content}
                         onChange={(e) => updateStep(step.id, "content", e.target.value)}
                       />

@@ -54,7 +54,7 @@ const LoginPage = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#0a0d14] flex flex-col items-center justify-center px-4">
+    <div className="min-h-screen bg-transparent flex flex-col items-center justify-center px-4">
       <SEO
         title={`${COPY[mode].title} — Foodtruck Apollo`}
         description="Sign in or create your Foodtruck Apollo account."
@@ -76,7 +76,7 @@ const LoginPage = () => {
       </Link>
 
       {/* Card */}
-      <div className="w-full max-w-md rounded-2xl border border-white/8 bg-white/[0.03] p-8">
+      <div className="w-full max-w-md smoke rounded-2xl p-8">
 
         {newCode ? (
           <RecoveryCode code={newCode} onDone={() => navigate("/dashboard", { replace: true })} />
@@ -127,7 +127,7 @@ const LoginPage = () => {
                 placeholder="Jane Smith"
                 required
                 autoComplete="name"
-                className="w-full bg-white/[0.04] border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-[#EC5B13]/60 focus:bg-white/[0.06] transition-all"
+                className="w-full bg-white/[0.04] border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-[#EC5B13]/60 focus:bg-white/[0.06] transition-all"
               />
             </div>
           )}
@@ -147,7 +147,7 @@ const LoginPage = () => {
               autoComplete="email"
               aria-invalid={Boolean(error)}
               aria-describedby={error ? "auth-error" : undefined}
-              className="w-full bg-white/[0.04] border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-[#EC5B13]/60 focus:bg-white/[0.06] transition-all"
+              className="w-full bg-white/[0.04] border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-[#EC5B13]/60 focus:bg-white/[0.06] transition-all"
             />
           </div>
 
@@ -167,7 +167,7 @@ const LoginPage = () => {
                 autoComplete="off"
                 autoCapitalize="characters"
                 spellCheck={false}
-                className="w-full bg-white/[0.04] border border-white/10 rounded-xl px-4 py-3 text-sm font-mono text-white placeholder-zinc-600 focus:outline-none focus:border-[#EC5B13]/60"
+                className="w-full bg-white/[0.04] border border-white/10 rounded-xl px-4 py-3 text-sm font-mono text-white placeholder-zinc-500 focus:outline-none focus:border-[#EC5B13]/60"
               />
               <p className="text-xs text-zinc-500">You saved this when you made your account.</p>
             </div>
@@ -190,7 +190,7 @@ const LoginPage = () => {
                 autoComplete={mode === "login" ? "current-password" : "new-password"}
                 aria-invalid={Boolean(error)}
                 aria-describedby={error ? "auth-error" : undefined}
-                className="w-full bg-white/[0.04] border border-white/10 rounded-xl px-4 py-3 pr-11 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-[#EC5B13]/60 focus:bg-white/[0.06] transition-all"
+                className="w-full bg-white/[0.04] border border-white/10 rounded-xl px-4 py-3 pr-11 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-[#EC5B13]/60 focus:bg-white/[0.06] transition-all"
               />
               <button
                 type="button"

@@ -115,14 +115,14 @@ const CrewQuartersTraining = () => {
   };
 
   return (
-    <div className="relative flex h-auto min-h-screen w-full flex-col overflow-x-hidden bg-[#1a1614] font-lexend text-slate-100">
+    <div className="relative flex h-auto min-h-screen w-full flex-col overflow-x-hidden bg-transparent font-lexend text-slate-100">
       <SEO 
         title="Crew Quarters - Training Bible"
         description="Keep track of crew training for your food truck. Training checklist and a private place for your crew documents."
         url="/crew-quarters"
       />
       {/* Header */}
-      <header className="flex items-center justify-between border-b border-industrial bg-[#1a1614] px-4 lg:px-10 py-4 sticky top-0 z-50">
+      <header className="flex items-center justify-between smoke-bar border-b border-white/10 px-4 lg:px-10 py-4 sticky top-0 z-50">
         <div className="flex flex-wrap items-center gap-x-8 gap-y-2">
           <div className="flex items-center gap-3 text-primary">
             <Truck className="w-7 h-7" />
@@ -154,7 +154,7 @@ const CrewQuartersTraining = () => {
           {/* Left Sidebar */}
           <aside className="lg:col-span-3 flex flex-col gap-6">
             {/* Categories */}
-            <div className="bg-industrial/50 rounded-xl p-6 border border-steel/20">
+            <div className="smoke rounded-xl p-6">
               <h3 className="text-slate-100 text-xs font-bold uppercase tracking-widest mb-4 border-b border-steel/30 pb-2">Training Categories</h3>
               <nav className="flex flex-col gap-2">
                 <button 
@@ -191,7 +191,7 @@ const CrewQuartersTraining = () => {
             </div>
 
             {/* Documentation Vault */}
-            <div className="bg-industrial/50 rounded-xl p-6 border border-steel/20">
+            <div className="smoke rounded-xl p-6">
               <h3 className="text-slate-100 text-xs font-bold uppercase tracking-widest mb-4 border-b border-steel/30 pb-2 flex items-center justify-between">
                 <span>Documentation Vault</span>
                 <span className="text-[10px] text-primary normal-case tracking-normal">{documents.length} files</span>
@@ -201,7 +201,7 @@ const CrewQuartersTraining = () => {
                 {documents.map((doc) => (
                   <div 
                     key={doc.id} 
-                    className="group flex items-center justify-between p-3 bg-background-dark rounded border border-steel/30 hover:border-primary/40 transition-colors"
+                    className="group flex items-center justify-between p-3 bg-black/40 rounded border border-steel/30 hover:border-primary/40 transition-colors"
                     data-testid={`doc-row-${doc.id}`}
                   >
                     <button
@@ -271,7 +271,7 @@ const CrewQuartersTraining = () => {
               <p className="text-slate-400 text-sm">Teach these topics yourself, then mark them off. Lessons and videos are not included yet, and this is not a food safety certificate.</p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4" data-testid="training-modules">
                 {trainingModulesState.map((module) => (
-                  <div key={module.id} className="bg-industrial/40 border border-steel/20 rounded-xl overflow-hidden flex flex-col">
+                  <div key={module.id} className="smoke rounded-xl overflow-hidden flex flex-col">
                     <div className="p-5 flex flex-col flex-1">
                       <h4 className="text-slate-100 font-bold text-lg mb-2">{module.title}</h4>
                       <p className="text-slate-400 text-sm mb-4 flex-1">{module.description}</p>
@@ -329,7 +329,7 @@ const CrewQuartersTraining = () => {
       </main>
 
       {/* Footer */}
-      <footer className="mt-auto px-4 lg:px-10 py-6 border-t border-industrial bg-[#1a1614] text-slate-500 text-sm flex justify-between items-center">
+      <footer className="mt-auto px-4 lg:px-10 py-6 smoke-bar border-t border-white/10 text-slate-500 text-sm flex justify-between items-center">
         <div className="flex items-center gap-2">
           © {new Date().getFullYear()} Foodtruck Apollo - Phase 6: Crew Quarters
         </div>

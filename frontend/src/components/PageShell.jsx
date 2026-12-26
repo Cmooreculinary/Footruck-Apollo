@@ -10,13 +10,13 @@ export const LegalLinks = () => (
   </>
 );
 
-export const fieldClass = "w-full min-h-[44px] rounded-lg border border-white/15 bg-[#14171f] px-3 py-2 text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#EC5B13]";
+export const fieldClass = "w-full min-h-[44px] rounded-lg border border-white/15 bg-black/40 px-3 py-2 text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#EC5B13]";
 export const primaryButton = "inline-flex items-center justify-center gap-2 min-h-[44px] rounded-xl bg-[#EC5B13] px-5 text-sm font-bold text-[#0D0D0D] hover:bg-[#F2742F] disabled:opacity-50";
 export const secondaryButton = "inline-flex items-center justify-center gap-2 min-h-[44px] rounded-xl border border-white/15 px-5 text-sm font-semibold text-zinc-200 hover:bg-white/5 disabled:opacity-50";
-export const cardClass = "rounded-2xl border border-white/10 bg-white/[0.03] p-5 sm:p-6";
+export const cardClass = "smoke rounded-2xl p-5 sm:p-6";
 
 const PageShell = ({ title, heading = title, intro, path, wide = false, children }) => (
-  <div className="flex min-h-screen flex-col bg-[#0a0d14] text-zinc-100">
+  <div className="flex min-h-screen flex-col bg-transparent text-zinc-100">
     <SEO title={`${title} - Foodtruck Apollo`} description={intro} url={path} />
     <header className="border-b border-white/5 print:hidden">
       <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3 sm:px-6">

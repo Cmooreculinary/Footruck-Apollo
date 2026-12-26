@@ -69,7 +69,7 @@ const ScalingPrepCalculator = () => {
   };
 
   return (
-    <div className="bg-background-dark font-display text-slate-100 min-h-screen print:bg-white print:text-black">
+    <div className="bg-transparent font-display text-slate-100 min-h-screen print:bg-white print:text-black">
       <SEO 
         title="Scaling & Prep Calculator"
         description="Scale your saved recipes to any number of servings. See ingredient quantities, how much to buy, and cost per serving."
@@ -77,7 +77,7 @@ const ScalingPrepCalculator = () => {
       />
       <div className="flex min-h-screen">
         {/* Sidebar */}
-        <aside className="hidden lg:flex w-52 border-r border-border-col bg-surface flex-col shrink-0 print:hidden">
+        <aside className="hidden lg:flex w-52 smoke-bar border-r border-white/10 flex-col shrink-0 print:hidden">
           <div className="p-5 border-b border-border-col flex items-center gap-3">
             <X className="w-6 h-6 text-primary" />
             <h2 className="text-white font-header text-lg font-bold uppercase tracking-wide">Menu &amp; Recipes</h2>
@@ -97,7 +97,7 @@ const ScalingPrepCalculator = () => {
 
         {/* Main */}
         <div className="flex-1 min-w-0 flex flex-col">
-          <header className="px-4 md:px-8 py-4 border-b border-border-col bg-surface print:hidden">
+          <header className="px-4 md:px-8 py-4 smoke-bar border-b border-white/10 print:hidden">
             <nav className="flex items-center gap-6 md:gap-8 text-sm">
               <Link to="/dashboard" className="text-slate-400 hover:text-slate-200">Dashboard</Link>
               <Link to="/recipe-builder" className="text-slate-400 hover:text-slate-200">Recipes</Link>
@@ -135,7 +135,7 @@ const ScalingPrepCalculator = () => {
             {isLoading && <p role="status" className="text-slate-400">Loading your recipes…</p>}
             {loadError && <p role="alert" className="text-red-400">Your recipes could not be loaded. {loadError}</p>}
             {!isLoading && !loadError && recipes.length === 0 && (
-              <div className="bg-surface border border-border-col rounded-xl p-6" data-testid="no-recipes">
+              <div className="smoke rounded-xl p-6" data-testid="no-recipes">
                 <p className="font-bold mb-1">{user ? "No saved recipes yet" : "Sign in to scale your recipes"}</p>
                 <p className="text-slate-400 text-sm">
                   {user
@@ -148,7 +148,7 @@ const ScalingPrepCalculator = () => {
             {recipe && (
               <>
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-                  <div className="lg:col-span-2 bg-surface border border-border-col rounded-xl p-6 print:border-0 print:bg-white print:p-0" data-testid="scaling-parameters">
+                  <div className="lg:col-span-2 smoke rounded-xl p-6 print:border-0 print:bg-white print:p-0" data-testid="scaling-parameters">
                     <div className="flex items-center gap-2 mb-5 print:hidden">
                       <SlidersHorizontal className="w-5 h-5 text-primary" />
                       <h2 className="font-bold text-lg">Scaling Parameters</h2>
@@ -160,7 +160,7 @@ const ScalingPrepCalculator = () => {
                         <select 
                           value={selectedId}
                           onChange={(e) => handleSelectRecipe(e.target.value)}
-                          className="w-full bg-background-dark border border-border-col rounded-lg px-3 py-3 text-slate-200 focus:outline-none focus:border-primary"
+                          className="w-full bg-black/40 border border-border-col rounded-lg px-3 py-3 text-slate-200 focus:outline-none focus:border-primary"
                           data-testid="recipe-select"
                         >
                           {recipes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -173,13 +173,13 @@ const ScalingPrepCalculator = () => {
                           min="1"
                           value={targetServings}
                           onChange={(e) => setTargetServings(e.target.value)}
-                          className="w-full bg-background-dark border border-border-col rounded-lg px-3 py-3 text-slate-200 focus:outline-none focus:border-primary text-lg font-bold"
+                          className="w-full bg-black/40 border border-border-col rounded-lg px-3 py-3 text-slate-200 focus:outline-none focus:border-primary text-lg font-bold"
                           data-testid="servings-input"
                         />
                       </label>
                     </div>
                   </div>
-                  <div className="bg-surface border border-border-col rounded-xl p-6 print:border-0 print:bg-white print:p-0">
+                  <div className="smoke rounded-xl p-6 print:border-0 print:bg-white print:p-0">
                     <div className="flex items-center gap-2 mb-3">
                       <Clock className="w-5 h-5 text-primary" />
                       <h2 className="font-bold">Time for the original batch</h2>
@@ -191,7 +191,7 @@ const ScalingPrepCalculator = () => {
 
                 {!scaled && <p role="status" className="text-primary">Enter at least 1 serving to see quantities.</p>}
                 {scaled && (
-                  <div className="bg-surface border border-border-col rounded-xl overflow-hidden mb-6 print:border-black print:bg-white" data-testid="ingredient-matrix">
+                  <div className="smoke rounded-xl overflow-hidden mb-6 print:border-black print:bg-white" data-testid="ingredient-matrix">
                     <div className="flex flex-wrap items-center justify-between gap-2 px-4 md:px-6 py-4 border-b border-border-col">
                       <h2 className="font-bold uppercase tracking-wide text-sm flex items-center gap-2">
                         <BarChart2 className="w-5 h-5 text-primary" /> Ingredients
@@ -200,7 +200,7 @@ const ScalingPrepCalculator = () => {
                     </div>
                     <div className="overflow-x-auto">
                       <table className="w-full text-sm">
-                        <thead className="bg-background-dark/50 print:bg-white">
+                        <thead className="bg-black/40 print:bg-white">
                           <tr className="text-[10px] uppercase tracking-widest text-slate-400">
                             <th className="text-left px-4 md:px-6 py-3 font-bold">Ingredient</th>
                             <th className="px-3 py-3 font-bold text-right">Original</th>
@@ -222,7 +222,7 @@ const ScalingPrepCalculator = () => {
                         </tbody>
                       </table>
                     </div>
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 px-4 md:px-6 py-4 border-t border-border-col bg-background-dark/30 print:bg-white">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 px-4 md:px-6 py-4 border-t border-border-col bg-black/40 print:bg-white">
                       <p className="text-xs text-slate-400 flex items-start gap-2">
                         <Info className="w-4 h-4 shrink-0" />
                         <span>
@@ -247,7 +247,7 @@ const ScalingPrepCalculator = () => {
             )}
           </main>
 
-          <footer className="border-t border-border-col bg-surface px-4 md:px-8 py-3 text-xs text-slate-500 print:hidden">
+          <footer className="smoke-bar border-t border-white/10 px-4 md:px-8 py-3 text-xs text-slate-500 print:hidden">
             © {new Date().getFullYear()} Foodtruck Apollo
           </footer>
         </div>

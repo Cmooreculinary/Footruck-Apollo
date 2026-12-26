@@ -67,7 +67,7 @@ const TargetCustomerProfiling = () => {
   const primaryArchetype = archetypes.find(a => a.id === selectedArchetypes[0]) || archetypes[0];
 
   return (
-    <div className="bg-background-dark font-display text-slate-100 min-h-screen">
+    <div className="bg-transparent font-display text-slate-100 min-h-screen">
       <SEO 
         title="Target Customer Profiling"
         description="Define your ideal food truck customer. Build customer archetypes, set demographics, and generate real-time persona profiles."
@@ -75,7 +75,7 @@ const TargetCustomerProfiling = () => {
       />
       <div className="flex min-h-screen lg:h-screen lg:overflow-hidden">
         {/* Sidebar */}
-        <aside className="hidden lg:flex w-64 border-r border-border-col bg-surface flex-col shrink-0">
+        <aside className="hidden lg:flex w-64 smoke-bar border-r border-white/10 flex-col shrink-0">
           <div className="p-5 border-b border-border-col flex items-center gap-3">
             <div className="flex gap-1">
               <div className="w-3 h-3 bg-primary rounded-sm"></div>
@@ -127,7 +127,7 @@ const TargetCustomerProfiling = () => {
             <p className="text-slate-400 mb-8">Build the archetype of the person waiting in line at your truck.</p>
 
             {/* Core Archetypes */}
-            <div className="bg-surface border border-border-col rounded-xl p-6 mb-6" data-testid="archetypes-section">
+            <div className="smoke rounded-xl p-6 mb-6" data-testid="archetypes-section">
               <div className="flex items-center justify-between mb-5">
                 <div className="flex items-center gap-3">
                   <span className="size-7 rounded-full bg-primary/20 flex items-center justify-center text-xs font-black text-[#F4793B]">01</span>
@@ -165,7 +165,7 @@ const TargetCustomerProfiling = () => {
             </div>
 
             {/* Demographic Details */}
-            <div className="bg-surface border border-border-col rounded-xl p-6" data-testid="demographics-section">
+            <div className="smoke rounded-xl p-6" data-testid="demographics-section">
               <div className="flex items-center gap-3 mb-5">
                 <span className="size-7 rounded-full bg-primary/20 flex items-center justify-center text-xs font-black text-[#F4793B]">02</span>
                 <h2 className="font-bold text-lg">Demographic Details</h2>
@@ -216,7 +216,7 @@ const TargetCustomerProfiling = () => {
           </main>
 
           {/* Profile Preview Panel */}
-          <aside className="w-full lg:w-72 border-l border-border-col bg-surface flex flex-col shrink-0 overflow-y-auto p-6">
+          <aside className="w-full lg:w-72 smoke-bar border-l border-white/10 flex flex-col shrink-0 overflow-y-auto p-6">
             <div className="flex items-center justify-between mb-5">
               <div>
                 <p className="text-[10px] text-slate-500 uppercase tracking-widest font-bold">Profile Preview</p>
@@ -234,11 +234,11 @@ const TargetCustomerProfiling = () => {
             </div>
             {/* Stats */}
             <div className="grid grid-cols-2 gap-3 mb-5">
-              <div className="bg-background-dark rounded-xl p-4">
+              <div className="bg-black/40 rounded-xl p-4">
                 <p className="text-[10px] text-slate-500 uppercase tracking-widest mb-1">Example Spend</p>
                 <p className="text-xl font-black text-white">{primaryArchetype.estSpend}</p>
               </div>
-              <div className="bg-background-dark rounded-xl p-4">
+              <div className="bg-black/40 rounded-xl p-4">
                 <p className="text-[10px] text-slate-500 uppercase tracking-widest mb-1">Example Peak</p>
                 <p className="text-xl font-black text-white">{primaryArchetype.peakTime}</p>
               </div>
@@ -248,7 +248,7 @@ const TargetCustomerProfiling = () => {
               <p className="text-[10px] text-slate-500 uppercase tracking-widest font-bold mb-2">Key Drivers</p>
               <div className="flex flex-wrap gap-2">
                 {primaryArchetype.drivers.map((driver, idx) => (
-                  <span key={idx} className="px-3 py-1 bg-background-dark border border-border-col rounded-full text-xs font-bold text-slate-300">{driver}</span>
+                  <span key={idx} className="px-3 py-1 bg-black/40 border border-border-col rounded-full text-xs font-bold text-slate-300">{driver}</span>
                 ))}
               </div>
             </div>

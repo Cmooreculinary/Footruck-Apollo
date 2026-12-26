@@ -91,14 +91,14 @@ const DayOneSimulator = () => {
   };
 
   return (
-    <div className="relative flex h-auto min-h-screen w-full flex-col bg-background-dark concrete-overlay font-display text-slate-100">
+    <div className="relative flex h-auto min-h-screen w-full flex-col bg-transparent font-display text-slate-100">
       <SEO 
         title="Day One Simulator"
         description="Interactive scenario-based training for food truck operators. Practice rush hour decisions and see why each answer works."
         url="/day-one"
       />
       {/* Header */}
-      <header className="flex items-center justify-between border-b border-steel px-6 md:px-10 py-4 bg-background-dark/80 backdrop-blur-md sticky top-0 z-50">
+      <header className="flex items-center justify-between border-b border-steel px-6 md:px-10 py-4 smoke-bar sticky top-0 z-50">
         <div className="flex items-center gap-4">
           <Link to="/dashboard" className="text-primary">
             <Truck className="w-9 h-9" />
@@ -122,7 +122,7 @@ const DayOneSimulator = () => {
       <main className="flex flex-1 flex-col lg:flex-row max-w-[1400px] mx-auto w-full p-6 gap-8">
         {/* Left Sidebar - Mission Control */}
         <aside className="w-full lg:w-80 flex flex-col gap-6">
-          <div className="bg-white/5 p-6 rounded-xl border border-steel">
+          <div className="smoke p-6 rounded-xl">
             <div className="flex flex-col mb-6">
               <h3 className="font-header text-2xl font-bold uppercase tracking-tight">Mission Control</h3>
               <p className="text-slate-400 text-sm">Practice questions for opening day</p>
@@ -183,7 +183,7 @@ const DayOneSimulator = () => {
 
         {/* Main Scenario Area */}
         <section className="flex-1 flex flex-col gap-6">
-          <div className="bg-white/5 border border-steel p-8 rounded-xl scenario-glow" data-testid="scenario-card">
+          <div className="smoke p-5 sm:p-8 rounded-xl scenario-glow" data-testid="scenario-card">
             <div className="flex justify-between items-start mb-8">
               <div>
                 <span className="bg-primary/20 text-[#F4793B] text-[10px] font-bold px-2 py-1 rounded uppercase tracking-widest mb-2 inline-block">
@@ -214,10 +214,10 @@ const DayOneSimulator = () => {
                     className={`group flex items-start gap-4 p-5 rounded-lg border-2 transition-all text-left ${
                       isSelected 
                         ? 'border-primary bg-primary/5' 
-                        : 'border-steel hover:border-primary bg-background-dark/50'
+                        : 'border-steel hover:border-primary bg-black/40'
                     }`}
                   >
-                    <span className={`size-8 rounded-full flex items-center justify-center font-bold text-sm ${
+                    <span className={`size-8 shrink-0 rounded-full flex items-center justify-center font-bold text-sm ${
                       isSelected 
                         ? 'bg-primary text-background-dark' 
                         : 'border-2 border-steel group-hover:border-primary'
@@ -260,7 +260,7 @@ const DayOneSimulator = () => {
           </div>
 
           {/* Progress Bar */}
-          <div className="bg-white/5 p-4 rounded-xl border border-steel mt-auto">
+          <div className="smoke p-4 rounded-xl mt-auto">
             <div className="flex justify-between items-center mb-2">
               <span className="text-xs font-bold uppercase text-slate-500">Practice Progress</span>
               <span className="text-xs font-bold text-primary">{progress}% Complete</span>
@@ -273,7 +273,7 @@ const DayOneSimulator = () => {
 
         {/* Right Sidebar - Score */}
         <aside className="w-full lg:w-72 flex flex-col gap-6">
-          <div className="bg-white/5 p-6 rounded-xl border border-steel" data-testid="practice-score">
+          <div className="smoke p-6 rounded-xl" data-testid="practice-score">
             <h3 className="font-header text-xl font-bold uppercase mb-4 border-b border-steel pb-2">Your Score</h3>
             <p className="text-2xl font-header font-bold text-primary">{strongAnswers} of {answered}</p>
             <p className="text-sm text-slate-400 mt-1">strong first answers</p>
@@ -283,7 +283,7 @@ const DayOneSimulator = () => {
       </main>
 
       {/* Footer Navigation */}
-      <footer className="mt-auto border-t border-steel bg-white/5 backdrop-blur-sm px-6 py-4 flex flex-col md:flex-row justify-between items-center gap-4">
+      <footer className="mt-auto smoke-bar border-t border-white/10 px-6 py-4 flex flex-col md:flex-row justify-between items-center gap-4">
         <button 
           onClick={handlePrevious}
           disabled={currentScenario === 0}

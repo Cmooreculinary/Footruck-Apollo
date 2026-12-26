@@ -144,7 +144,7 @@ const BreakEvenAnalyzer = () => {
   };
 
   return (
-    <div className="bg-background-dark text-white font-work overflow-x-hidden antialiased min-h-screen">
+    <div className="bg-transparent text-white font-work overflow-x-hidden antialiased min-h-screen">
       <SEO 
         title="Break-Even Analyzer"
         description="Calculate your food truck break-even point. Model fixed costs, unit economics, and sales volume to understand your path to profitability."
@@ -152,7 +152,7 @@ const BreakEvenAnalyzer = () => {
       />
       <div className="relative flex min-h-screen flex-col">
         {/* Header */}
-        <header className="sticky top-0 z-50 w-full border-b border-solid border-border-dark bg-background-dark/95 backdrop-blur-sm px-5 py-3 md:px-10">
+        <header className="sticky top-0 z-50 w-full border-b border-solid border-border-dark smoke-bar px-5 py-3 md:px-10">
           <div className="mx-auto flex max-w-[1200px] items-center justify-between">
             <div className="flex items-center gap-3 text-white">
               <div className="flex items-center justify-center text-primary">
@@ -173,7 +173,7 @@ const BreakEvenAnalyzer = () => {
         {/* Main */}
         <main className="flex-1 flex flex-col items-center w-full pb-20">
           {/* Breadcrumb */}
-          <div className="w-full border-b border-border-dark bg-surface-dark/50 py-4 px-4">
+          <div className="w-full smoke-bar border-b border-white/10 py-4 px-4">
             <div className="mx-auto max-w-[1200px] flex items-center gap-2 text-sm">
               <Link to="/dashboard" className="text-text-muted hover:text-white">Financial Reality Check</Link>
               <span className="text-border-dark">/</span>
@@ -232,13 +232,13 @@ const BreakEvenAnalyzer = () => {
               {/* Left Column - Inputs */}
               <div className="lg:col-span-4 flex flex-col gap-6">
                 {/* Monthly Fixed Costs */}
-                <div className="rounded-xl border border-border-dark bg-surface-dark overflow-hidden" data-testid="fixed-costs-card">
-                  <div className="p-4 border-b border-border-dark flex justify-between items-center bg-[#2c231f]">
+                <div className="smoke rounded-xl overflow-hidden" data-testid="fixed-costs-card">
+                  <div className="p-4 border-b border-border-dark flex justify-between items-center bg-white/[0.04]">
                     <h3 className="text-white font-bold uppercase tracking-wide text-sm flex items-center gap-2">
                       <Wallet className="w-5 h-5 text-primary" />
                       Monthly Fixed Costs
                     </h3>
-                    <span className="text-xs text-text-muted bg-background-dark px-2 py-1 rounded border border-border-dark">You enter this</span>
+                    <span className="text-xs text-text-muted bg-black/40 px-2 py-1 rounded border border-border-dark">You enter this</span>
                   </div>
                   <div className="p-6 flex flex-col gap-4">
                     <div className="flex flex-col gap-1">
@@ -250,7 +250,7 @@ const BreakEvenAnalyzer = () => {
                           aria-label="Total fixed expenses"
                           value={fixedExpenses}
                           onChange={(e) => setFixedExpenses(parseFloat(e.target.value) || 0)}
-                          className="w-full bg-background-dark border border-border-dark rounded-lg py-2 pl-8 pr-4 text-white focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all font-mono"
+                          className="w-full bg-black/40 border border-border-dark rounded-lg py-2 pl-8 pr-4 text-white focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all font-mono"
                           data-testid="fixed-expenses-input"
                         />
                       </div>
@@ -260,8 +260,8 @@ const BreakEvenAnalyzer = () => {
                 </div>
 
                 {/* Unit Economics */}
-                <div className="rounded-xl border border-border-dark bg-surface-dark overflow-hidden" data-testid="unit-economics-card">
-                  <div className="p-4 border-b border-border-dark flex justify-between items-center bg-[#2c231f]">
+                <div className="smoke rounded-xl overflow-hidden" data-testid="unit-economics-card">
+                  <div className="p-4 border-b border-border-dark flex justify-between items-center bg-white/[0.04]">
                     <h3 className="text-white font-bold uppercase tracking-wide text-sm flex items-center gap-2">
                       <ShoppingBag className="w-5 h-5 text-primary" />
                       Unit Economics
@@ -281,7 +281,7 @@ const BreakEvenAnalyzer = () => {
                           aria-label="Average menu price"
                           value={avgMenuPrice}
                           onChange={(e) => setAvgMenuPrice(parseFloat(e.target.value) || 0)}
-                          className="w-full bg-background-dark border border-border-dark rounded-lg py-2 pl-8 pr-4 text-white focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all font-mono"
+                          className="w-full bg-black/40 border border-border-dark rounded-lg py-2 pl-8 pr-4 text-white focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all font-mono"
                           data-testid="menu-price-input"
                         />
                       </div>
@@ -299,12 +299,12 @@ const BreakEvenAnalyzer = () => {
                           aria-label="Average cost per plate"
                           value={avgCostPerPlate}
                           onChange={(e) => setAvgCostPerPlate(parseFloat(e.target.value) || 0)}
-                          className="w-full bg-background-dark border border-border-dark rounded-lg py-2 pl-8 pr-4 text-white focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all font-mono"
+                          className="w-full bg-black/40 border border-border-dark rounded-lg py-2 pl-8 pr-4 text-white focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all font-mono"
                           data-testid="cost-per-plate-input"
                         />
                       </div>
                     </div>
-                    <div className="p-3 bg-background-dark/50 rounded border border-border-dark flex justify-between items-center">
+                    <div className="p-3 bg-black/40 rounded border border-border-dark flex justify-between items-center">
                       <span className="text-sm text-text-muted">Contribution Margin:</span>
                       <span className="text-primary font-bold font-mono">{formatDollars(contributionMargin)}</span>
                     </div>
@@ -312,8 +312,8 @@ const BreakEvenAnalyzer = () => {
                 </div>
 
                 {/* Sales Volume */}
-                <div className="rounded-xl border border-border-dark bg-surface-dark overflow-hidden" data-testid="sales-volume-card">
-                  <div className="p-4 border-b border-border-dark flex justify-between items-center bg-[#2c231f]">
+                <div className="smoke rounded-xl overflow-hidden" data-testid="sales-volume-card">
+                  <div className="p-4 border-b border-border-dark flex justify-between items-center bg-white/[0.04]">
                     <h3 className="text-white font-bold uppercase tracking-wide text-sm flex items-center gap-2">
                       <Calendar className="w-5 h-5 text-primary" />
                       Sales Volume
@@ -330,14 +330,14 @@ const BreakEvenAnalyzer = () => {
                           aria-label="Operating days per month"
                           value={operatingDays}
                           onChange={(e) => setOperatingDays(Math.min(31, Math.max(0, parseInt(e.target.value) || 0)))}
-                          className="w-full h-2 bg-background-dark rounded-lg appearance-none cursor-pointer accent-primary"
+                          className="w-full h-2 bg-black/40 rounded-lg appearance-none cursor-pointer accent-primary"
                         />
                         <input 
                           type="number"
                           aria-label="Operating days per month"
                           value={operatingDays}
                           onChange={(e) => setOperatingDays(Math.min(31, Math.max(0, parseInt(e.target.value) || 0)))}
-                          className="w-16 bg-background-dark border border-border-dark rounded-lg py-1 px-2 text-white text-center font-mono focus:border-primary outline-none"
+                          className="w-16 bg-black/40 border border-border-dark rounded-lg py-1 px-2 text-white text-center font-mono focus:border-primary outline-none"
                         />
                       </div>
                     </div>
@@ -351,14 +351,14 @@ const BreakEvenAnalyzer = () => {
                           aria-label="Average customers per day"
                           value={avgCustomersPerDay}
                           onChange={(e) => setAvgCustomersPerDay(Math.max(0, parseInt(e.target.value) || 0))}
-                          className="w-full h-2 bg-background-dark rounded-lg appearance-none cursor-pointer accent-primary"
+                          className="w-full h-2 bg-black/40 rounded-lg appearance-none cursor-pointer accent-primary"
                         />
                         <input 
                           type="number"
                           aria-label="Average customers per day"
                           value={avgCustomersPerDay}
                           onChange={(e) => setAvgCustomersPerDay(Math.max(0, parseInt(e.target.value) || 0))}
-                          className="w-16 bg-background-dark border border-border-dark rounded-lg py-1 px-2 text-white text-center font-mono focus:border-primary outline-none"
+                          className="w-16 bg-black/40 border border-border-dark rounded-lg py-1 px-2 text-white text-center font-mono focus:border-primary outline-none"
                           data-testid="customers-input"
                         />
                       </div>
@@ -386,12 +386,12 @@ const BreakEvenAnalyzer = () => {
                         : "Each plate costs as much as it sells for, or more. Raise the price or lower the cost."}
                     </p>
                   </div>
-                  <div className="bg-surface-dark border border-border-dark p-6 rounded-xl relative overflow-hidden">
+                  <div className="smoke p-6 rounded-xl relative overflow-hidden">
                     <h4 className="text-text-muted text-xs uppercase font-bold tracking-wider mb-2">Projected Sales</h4>
                     <div className="text-4xl font-black text-white mb-1 font-mono">{projectedSales.toLocaleString()} <span className="text-sm font-medium text-text-muted font-work">units</span></div>
                     <p className="text-sm text-text-muted">Based on {operatingDays} days @ {avgCustomersPerDay} customers</p>
                   </div>
-                  <div className="bg-surface-dark border border-border-dark p-6 rounded-xl relative overflow-hidden">
+                  <div className="smoke p-6 rounded-xl relative overflow-hidden">
                     <h4 className="text-text-muted text-xs uppercase font-bold tracking-wider mb-2">Est. Net Profit</h4>
                     <div className={`text-2xl xl:text-3xl font-black mb-1 font-mono ${netProfit >= 0 ? 'text-green-500' : 'text-red-500'}`}>
                       {netProfit > 0 ? '+' : ''}{formatDollars(netProfit)}
@@ -401,7 +401,7 @@ const BreakEvenAnalyzer = () => {
                 </div>
 
                 {/* Performance Visualizer */}
-                <div className="bg-surface-dark border border-border-dark rounded-xl p-6 md:p-8 flex flex-col gap-8" data-testid="performance-visualizer">
+                <div className="smoke rounded-xl p-6 md:p-8 flex flex-col gap-8" data-testid="performance-visualizer">
                   <div className="flex justify-between items-end">
                     <h3 className="text-white text-xl font-bold uppercase tracking-tight">Performance Visualizer</h3>
                     <div className="flex gap-4 text-xs">
@@ -417,7 +417,7 @@ const BreakEvenAnalyzer = () => {
                   </div>
 
                   {/* Visualizer Bar */}
-                  <div className="relative w-full h-24 bg-background-dark rounded-lg border border-border-dark overflow-hidden flex items-center">
+                  <div className="relative w-full h-24 bg-black/40 rounded-lg border border-border-dark overflow-hidden flex items-center">
                     <div className="absolute inset-0 flex">
                       <div className="h-full bg-red-900/20 border-r border-red-500/30" style={{width: `${breakEvenPercentage}%`}} />
                       <div className="h-full bg-green-900/10 flex-1" />
@@ -490,7 +490,7 @@ const BreakEvenAnalyzer = () => {
                 </div>
 
                 {/* Tip & CTA */}
-                <div className="flex flex-col sm:flex-row gap-4 justify-between sm:items-center bg-surface-dark p-4 rounded-xl border border-border-dark">
+                <div className="flex flex-col sm:flex-row gap-4 justify-between sm:items-center smoke p-4 rounded-xl">
                   <div className="text-sm text-text-muted">
                     <span className="text-primary font-bold">Tip:</span> Try adjusting your "Avg. Customers / Day" to see how sensitive your profit is to foot traffic.
                   </div>
@@ -511,7 +511,7 @@ const BreakEvenAnalyzer = () => {
         </main>
 
         {/* Footer */}
-        <footer className="w-full border-t border-border-dark bg-[#120e0c] py-12 px-4">
+        <footer className="w-full smoke-bar border-t border-white/10 py-12 px-4">
           <div className="mx-auto flex max-w-[1200px] flex-col md:flex-row justify-between gap-10">
             <div className="flex flex-col gap-4 max-w-xs">
               <div className="flex items-center gap-2 text-white">

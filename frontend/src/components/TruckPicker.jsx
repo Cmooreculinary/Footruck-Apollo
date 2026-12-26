@@ -31,7 +31,7 @@ const TruckPicker = ({ trucks, truckId, chooseTruck, addTruck, removeTruck, hasU
         <select
           value={truckId ?? ""} disabled={busy}
           onChange={(event) => { if (mayLeave()) chooseTruck(event.target.value); }}
-          className="min-h-[44px] max-w-[200px] rounded-lg border border-white/15 bg-[#14171f] px-3 text-sm text-white"
+          className="min-h-[44px] max-w-[200px] rounded-lg border border-white/15 bg-black/40 px-3 text-sm text-white"
         >
           {trucks.map((truck) => <option key={truck.id ?? ""} value={truck.id ?? ""}>{truck.name}</option>)}
         </select>
@@ -55,7 +55,7 @@ const TruckPicker = ({ trucks, truckId, chooseTruck, addTruck, removeTruck, hasU
           <input
             autoFocus required maxLength={60} value={name} aria-label="Name for the new truck" placeholder="Name this truck"
             onChange={(event) => setName(event.target.value)}
-            className="min-h-[44px] w-40 rounded-lg border border-white/15 bg-[#14171f] px-3 text-sm text-white"
+            className="min-h-[44px] w-40 rounded-lg border border-white/15 bg-black/40 px-3 text-sm text-white"
           />
           <button type="submit" className={buttonClass} disabled={busy}>Save</button>
           <button type="button" className={buttonClass} onClick={() => setName(null)}>Cancel</button>

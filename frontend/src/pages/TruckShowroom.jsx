@@ -47,11 +47,11 @@ const TruckShowroom = () => {
   );
 
   return (
-    <div className="min-h-screen bg-[#0D0D0D] text-zinc-100">
+    <div className="min-h-screen bg-transparent text-zinc-100">
 
       {/* Hero Header */}
       <div
-        className="relative overflow-hidden border-b border-[#2a2a2a]"
+        className="relative overflow-hidden border-b border-white/10"
         style={{
           backgroundImage:
             "linear-gradient(rgba(13,13,13,0.92) 0%, rgba(13,13,13,0.98) 100%), " +
@@ -86,7 +86,7 @@ const TruckShowroom = () => {
               className={`px-4 py-1.5 rounded-full text-sm font-semibold border transition-all ${
                 activeFilter === f
                   ? "bg-[#EC5B13] border-[#EC5B13] text-[#0D0D0D]"
-                  : "border-[#2a2a2a] text-zinc-400 hover:border-white/20 hover:text-white"
+                  : "border-white/10 text-zinc-400 hover:border-white/20 hover:text-white"
               }`}
             >
               {f}
@@ -104,7 +104,7 @@ const TruckShowroom = () => {
           {filtered.map(truck => (
             <div
               key={truck.id}
-              className="rounded-2xl border border-[#2a2a2a] bg-[#1a1a1a] overflow-hidden flex flex-col"
+              className="smoke rounded-2xl overflow-hidden flex flex-col"
             >
               {/* Image area */}
               <div className="relative h-48 bg-[#0D0D0D] overflow-hidden">

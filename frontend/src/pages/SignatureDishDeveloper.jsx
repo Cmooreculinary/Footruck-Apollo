@@ -133,14 +133,14 @@ const SignatureDishDeveloper = () => {
   };
 
   return (
-    <div className="relative flex h-auto min-h-screen w-full flex-col overflow-x-hidden bg-background-dark font-work text-slate-100 antialiased">
+    <div className="relative flex h-auto min-h-screen w-full flex-col overflow-x-hidden bg-transparent font-work text-slate-100 antialiased">
       <SEO 
         title="Signature Dish Developer"
         description="Create your food truck's hero item with industrial-luxe precision. Build dish narratives, highlight ingredients, and craft your brand's calling card."
         url="/signature-dish"
       />
       {/* Header */}
-      <header className="flex items-center justify-between border-b border-industrial-gray px-6 lg:px-10 py-3 bg-background-dark/80 backdrop-blur-md sticky top-0 z-50">
+      <header className="flex items-center justify-between smoke-bar border-b border-white/10 px-4 sm:px-6 lg:px-10 py-3 sticky top-0 z-50">
         <div className="flex items-center gap-8">
           <div className="flex items-center gap-4 text-primary">
             <Utensils className="w-8 h-8" />
@@ -198,7 +198,7 @@ const SignatureDishDeveloper = () => {
           {/* Left Column - Forms */}
           <div className="lg:col-span-2 space-y-10">
             {/* Dish Narrative */}
-            <section className="bg-industrial-gray/20 p-8 rounded-xl border border-industrial-gray" data-testid="dish-narrative-section">
+            <section className="smoke p-5 sm:p-8 rounded-xl" data-testid="dish-narrative-section">
               <div className="flex items-center gap-3 mb-6">
                 <BookOpen className="w-6 h-6 text-primary-dark" />
                 <h2 className="text-primary-dark text-2xl font-bold uppercase tracking-wider">Dish Narrative</h2>
@@ -209,7 +209,7 @@ const SignatureDishDeveloper = () => {
                   <textarea
                     value={narrative}
                     onChange={(e) => setNarrative(e.target.value)}
-                    className="w-full rounded-lg text-slate-100 focus:ring-primary/50 border border-steel bg-background-dark/50 focus:border-primary min-h-40 placeholder:text-slate-500 p-4 text-base leading-relaxed outline-none transition-colors"
+                    className="w-full rounded-lg text-slate-100 focus:ring-primary/50 border border-steel bg-black/40 focus:border-primary min-h-40 placeholder:text-slate-500 p-4 text-base leading-relaxed outline-none transition-colors"
                     placeholder="Describe the inspiration, heritage, and unique flair of this signature item..."
                     data-testid="dish-narrative-input"
                   />
@@ -219,7 +219,7 @@ const SignatureDishDeveloper = () => {
             </section>
 
             {/* Ingredient Highlights */}
-            <section className="bg-industrial-gray/20 p-8 rounded-xl border border-industrial-gray" data-testid="ingredient-section">
+            <section className="smoke p-5 sm:p-8 rounded-xl" data-testid="ingredient-section">
               <div className="flex items-center gap-3 mb-6">
                 <Utensils className="w-6 h-6 text-primary-dark" />
                 <h2 className="text-primary-dark text-2xl font-bold uppercase tracking-wider">Ingredient Highlights</h2>
@@ -231,7 +231,7 @@ const SignatureDishDeveloper = () => {
                     type="text"
                     value={primaryComponent}
                     onChange={(e) => setPrimaryComponent(e.target.value)}
-                    className="bg-background-dark/50 border border-steel focus:border-primary rounded-lg text-slate-100 px-4 py-3 outline-none transition-colors"
+                    className="bg-black/40 border border-steel focus:border-primary rounded-lg text-slate-100 px-4 py-3 outline-none transition-colors"
                     placeholder="e.g. 48-hour Braised Short Rib"
                     data-testid="primary-component-input"
                   />
@@ -242,7 +242,7 @@ const SignatureDishDeveloper = () => {
                     type="text"
                     value={xFactor}
                     onChange={(e) => setXFactor(e.target.value)}
-                    className="bg-background-dark/50 border border-steel focus:border-primary rounded-lg text-slate-100 px-4 py-3 outline-none transition-colors"
+                    className="bg-black/40 border border-steel focus:border-primary rounded-lg text-slate-100 px-4 py-3 outline-none transition-colors"
                     placeholder="e.g. House-made Yuzu Chimichurri"
                     data-testid="x-factor-input"
                   />
@@ -295,7 +295,7 @@ const SignatureDishDeveloper = () => {
 
           {/* Right Column - Photo Upload */}
           <div className="space-y-10">
-            <section className="bg-industrial-gray/20 p-8 rounded-xl border border-industrial-gray h-full flex flex-col" data-testid="photo-section">
+            <section className="smoke p-5 sm:p-8 rounded-xl h-full flex flex-col" data-testid="photo-section">
               <div className="flex items-center gap-3 mb-6">
                 <Camera className="w-6 h-6 text-primary-dark" />
                 <h2 className="text-primary-dark text-2xl font-bold uppercase tracking-wider">Visual Presentation</h2>
@@ -307,13 +307,13 @@ const SignatureDishDeveloper = () => {
                 </div>
                 <div 
                   onClick={() => toast.info("Image upload coming soon", { description: "This feature is in development." })}
-                  className="relative flex-1 min-h-[300px] border-2 border-dashed border-steel rounded-xl flex flex-col items-center justify-center bg-background-dark/30 hover:bg-background-dark/50 transition-all cursor-pointer group"
+                  className="relative flex-1 min-h-[300px] border-2 border-dashed border-steel rounded-xl flex flex-col items-center justify-center bg-black/40 hover:bg-black/40 transition-all cursor-pointer group"
                 >
                   <Upload className="w-12 h-12 text-steel group-hover:text-primary transition-colors mb-4" />
                   <p className="text-slate-400 font-medium group-hover:text-slate-200">Drop image here or click to browse</p>
                   <p className="text-slate-500 text-xs mt-2 uppercase tracking-widest">JPG, PNG up to 10MB</p>
                 </div>
-                <div className="mt-10 p-6 bg-background-dark/80 rounded-lg border border-primary-dark/20 italic text-slate-400 text-sm relative">
+                <div className="mt-10 p-6 bg-black/40 rounded-lg border border-primary-dark/20 italic text-slate-400 text-sm relative">
                   <div className="absolute -top-3 -left-3 bg-primary-dark text-white rounded-full p-1">
                     <Lightbulb className="w-4 h-4" />
                   </div>
@@ -357,7 +357,7 @@ const SignatureDishDeveloper = () => {
       </main>
 
       {/* Footer */}
-      <footer className="px-4 lg:px-40 py-10 bg-background-dark text-slate-500 text-xs uppercase tracking-[0.2em] border-t border-industrial-gray mt-10">
+      <footer className="px-4 lg:px-40 py-10 bg-black/40 text-slate-500 text-xs uppercase tracking-[0.2em] border-t border-industrial-gray mt-10">
         <div className="flex flex-col md:flex-row justify-between items-center gap-4">
           <p>© {new Date().getFullYear()} Foodtruck Apollo</p>
           <div className="flex gap-8">

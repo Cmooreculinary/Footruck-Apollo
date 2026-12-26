@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { Truck, ArrowLeft } from "lucide-react";
+import { Truck, Flame, Snowflake, CookingPot, Fan, Droplets, Zap, Store, Search } from "lucide-react";
 import { toast } from "sonner";
 import SEO from "@/components/SEO";
 import { apiClient } from "@/lib/api";
@@ -31,14 +31,14 @@ const PRODUCT_IMAGES = {
 };
 
 const CATEGORIES = [
-  { id: "chassis", name: "Chassis", icon: "🚛", sub: "Base Vehicle Selection" },
-  { id: "cooking", name: "Cooking", icon: "🔥", sub: "Griddles, Fryers, Ovens & More" },
-  { id: "refrigeration", name: "Refrigeration", icon: "❄️", sub: "Coolers, Freezers & Prep Tables" },
-  { id: "smallwares", name: "Smallwares", icon: "🍳", sub: "Pans, Utensils & Supplies" },
-  { id: "hvac", name: "HVAC", icon: "💨", sub: "Hoods, Fans & Climate" },
-  { id: "plumbing", name: "Plumbing", icon: "🚿", sub: "Sinks, Tanks & Water" },
-  { id: "electrical", name: "Electrical", icon: "⚡", sub: "Power, Panels & Lighting" },
-  { id: "serving", name: "Serving & POS", icon: "🏷️", sub: "Windows, Displays & Registers" },
+  { id: "chassis", name: "Chassis", icon: Truck, sub: "Base Vehicle Selection" },
+  { id: "cooking", name: "Cooking", icon: Flame, sub: "Griddles, Fryers, Ovens & More" },
+  { id: "refrigeration", name: "Refrigeration", icon: Snowflake, sub: "Coolers, Freezers & Prep Tables" },
+  { id: "smallwares", name: "Smallwares", icon: CookingPot, sub: "Pans, Utensils & Supplies" },
+  { id: "hvac", name: "HVAC", icon: Fan, sub: "Hoods, Fans & Climate" },
+  { id: "plumbing", name: "Plumbing", icon: Droplets, sub: "Sinks, Tanks & Water" },
+  { id: "electrical", name: "Electrical", icon: Zap, sub: "Power, Panels & Lighting" },
+  { id: "serving", name: "Serving & POS", icon: Store, sub: "Windows, Displays & Registers" },
 ];
 
 // ═══════════════════════════════════════════════════════════════
@@ -191,7 +191,7 @@ function ProductSVG({ item, size = 160 }) {
   const bg = (
     <>
       <rect width="200" height="200" fill="#0D0D0D"/>
-      <rect x="40" y="150" width="120" height="3" rx="1" fill="#1E293B"/>
+      <rect x="40" y="150" width="120" height="3" rx="1" fill="rgba(255,255,255,0.10)"/>
     </>
   );
 
@@ -200,11 +200,11 @@ function ProductSVG({ item, size = 160 }) {
   if (t === "truck" || t === "van") {
     content = (
       <g>
-        <rect x="30" y="85" width="140" height="55" rx="6" fill="#1E293B"/>
-        <rect x="130" y="75" width="40" height="35" rx="4" fill="#1E293B"/>
+        <rect x="30" y="85" width="140" height="55" rx="6" fill="rgba(255,255,255,0.10)"/>
+        <rect x="130" y="75" width="40" height="35" rx="4" fill="rgba(255,255,255,0.10)"/>
         <rect x="135" y="80" width="25" height="20" rx="2" fill="#0D0D0D" stroke={tc} strokeWidth="1"/>
-        <circle cx="55" cy="140" r="15" fill="#0D0D0D" stroke="#2A3A4E" strokeWidth="3"/>
-        <circle cx="145" cy="140" r="15" fill="#0D0D0D" stroke="#2A3A4E" strokeWidth="3"/>
+        <circle cx="55" cy="140" r="15" fill="#0D0D0D" stroke="#3f424b" strokeWidth="3"/>
+        <circle cx="145" cy="140" r="15" fill="#0D0D0D" stroke="#3f424b" strokeWidth="3"/>
         <rect x="45" y="100" width="70" height="25" rx="3" fill={tc} opacity="0.15"/>
       </g>
     );
@@ -212,17 +212,17 @@ function ProductSVG({ item, size = 160 }) {
     content = (
       <g>
         <ellipse cx="100" cy="100" rx="70" ry="35" fill={tc} opacity="0.1"/>
-        <rect x="30" y="75" width="140" height="60" rx="30" fill="#1E293B"/>
-        <rect x="35" y="80" width="130" height="50" rx="25" fill="#2A3A4E"/>
-        <circle cx="60" cy="140" r="12" fill="#0D0D0D" stroke="#2A3A4E" strokeWidth="3"/>
-        <circle cx="140" cy="140" r="12" fill="#0D0D0D" stroke="#2A3A4E" strokeWidth="3"/>
-        <rect x="15" y="105" width="15" height="6" rx="2" fill="#2A3A4E"/>
+        <rect x="30" y="75" width="140" height="60" rx="30" fill="rgba(255,255,255,0.10)"/>
+        <rect x="35" y="80" width="130" height="50" rx="25" fill="#3f424b"/>
+        <circle cx="60" cy="140" r="12" fill="#0D0D0D" stroke="#3f424b" strokeWidth="3"/>
+        <circle cx="140" cy="140" r="12" fill="#0D0D0D" stroke="#3f424b" strokeWidth="3"/>
+        <rect x="15" y="105" width="15" height="6" rx="2" fill="#3f424b"/>
       </g>
     );
   } else if (t === "vintage") {
     content = (
       <g>
-        <rect x="40" y="80" width="120" height="55" rx="25" fill="#1E293B"/>
+        <rect x="40" y="80" width="120" height="55" rx="25" fill="rgba(255,255,255,0.10)"/>
         <rect x="45" y="85" width="30" height="25" rx="12" fill="#0D0D0D" stroke={tc} strokeWidth="1"/>
         <rect x="125" y="85" width="30" height="25" rx="12" fill="#0D0D0D" stroke={tc} strokeWidth="1"/>
         <circle cx="60" cy="140" r="16" fill="#0D0D0D" stroke={tc} strokeWidth="2"/>
@@ -233,8 +233,8 @@ function ProductSVG({ item, size = 160 }) {
   } else if (t === "griddle") {
     content = (
       <g>
-        <rect x="35" y="75" width="130" height="65" rx="6" fill="#1E293B"/>
-        <rect x="40" y="80" width="120" height="40" rx="3" fill="#2A3A4E"/>
+        <rect x="35" y="75" width="130" height="65" rx="6" fill="rgba(255,255,255,0.10)"/>
+        <rect x="40" y="80" width="120" height="40" rx="3" fill="#3f424b"/>
         {[50,80,110,140].map((x)=><rect key={x} x={x} y="85" width="15" height="30" rx="2" fill="#0D0D0D" opacity="0.5"/>)}
         <rect x="35" y="125" width="130" height="15" rx="4" fill="#0D0D0D"/>
         <text x="100" y="136" fill={tc} fontSize="8" textAnchor="middle" fontWeight="bold">{name.match(/\d+"/)?.[0] || "FLAT TOP"}</text>
@@ -245,10 +245,10 @@ function ProductSVG({ item, size = 160 }) {
     const wellWidth = wells === 2 ? 40 : 78;
     content = (
       <g>
-        <rect x="45" y="65" width="110" height="80" rx="6" fill="#1E293B"/>
+        <rect x="45" y="65" width="110" height="80" rx="6" fill="rgba(255,255,255,0.10)"/>
         {Array.from({ length: wells }, (_, index) => {
           const x = wells === 2 ? 55 + index * 50 : 61;
-          return <rect key={x} x={x} y="75" width={wellWidth} height="50" rx="4" fill="#0D0D0D" stroke="#2A3A4E"/>;
+          return <rect key={x} x={x} y="75" width={wellWidth} height="50" rx="4" fill="#0D0D0D" stroke="#3f424b"/>;
         })}
         {Array.from({ length: wells }, (_, index) => (
           <circle key={index} cx={wells === 2 ? 75 + index * 50 : 100} cy="135" r="5" fill={tc}/>
@@ -258,14 +258,14 @@ function ProductSVG({ item, size = 160 }) {
   } else if (t === "oven") {
     content = (
       <g>
-        <rect x="45" y="55" width="110" height="95" rx="8" fill="#1E293B"/>
+        <rect x="45" y="55" width="110" height="95" rx="8" fill="rgba(255,255,255,0.10)"/>
         <rect x="50" y="60" width="100" height="70" rx="4" fill="#0D0D0D"/>
         {lowerName.includes("pizza") ? (
           <circle cx="100" cy="93" r="25" fill="none" stroke={tc} strokeWidth="2" opacity="0.6"/>
         ) : (
-          [72,89,106].map((y)=><rect key={y} x="55" y={y} width="90" height="2" fill="#2A3A4E"/>)
+          [72,89,106].map((y)=><rect key={y} x="55" y={y} width="90" height="2" fill="#3f424b"/>)
         )}
-        <rect x="55" y="135" width="90" height="10" rx="3" fill="#2A3A4E"/>
+        <rect x="55" y="135" width="90" height="10" rx="3" fill="#3f424b"/>
         {[65,95,125].map((x)=><circle key={x} cx={x} cy="140" r="3" fill={tc} opacity="0.6"/>)}
       </g>
     );
@@ -281,33 +281,33 @@ function ProductSVG({ item, size = 160 }) {
         });
     content = (
       <g>
-        <rect x="45" y="75" width="110" height="70" rx="6" fill="#1E293B"/>
+        <rect x="45" y="75" width="110" height="70" rx="6" fill="rgba(255,255,255,0.10)"/>
         <rect x="50" y="80" width="100" height="45" rx="3" fill="#0D0D0D"/>
         {burnerPositions.map(([x, y], index)=><circle key={index} cx={x} cy={y} r={burnerCount === 1 ? 22 : 10} fill="none" stroke={tc} strokeWidth="2"/>)}
-        {[55,80,105,130].map((x)=><circle key={x} cx={x} cy="135" r="4" fill="#2A3A4E"/>)}
+        {[55,80,105,130].map((x)=><circle key={x} cx={x} cy="135" r="4" fill="#3f424b"/>)}
       </g>
     );
   } else if (t === "grill") {
     const isRoller = lowerName.includes("roller");
     content = (
       <g>
-        <rect x="50" y="60" width="100" height="80" rx="6" fill="#1E293B"/>
+        <rect x="50" y="60" width="100" height="80" rx="6" fill="rgba(255,255,255,0.10)"/>
         <rect x="55" y="65" width="90" height="55" rx="3" fill="#0D0D0D"/>
         {isRoller
-          ? Array.from({ length: 8 }, (_, index) => <rect key={index} x="60" y={70 + index * 6} width="80" height="3" rx="1" fill={index % 2 ? tc : "#2A3A4E"}/>)
-          : [72,82,92,102].map((y)=><rect key={y} x="60" y={y} width="80" height="3" rx="1" fill="#2A3A4E"/>)}
-        <rect x="55" y="125" width="90" height="10" rx="3" fill="#2A3A4E"/>
+          ? Array.from({ length: 8 }, (_, index) => <rect key={index} x="60" y={70 + index * 6} width="80" height="3" rx="1" fill={index % 2 ? tc : "#3f424b"}/>)
+          : [72,82,92,102].map((y)=><rect key={y} x="60" y={y} width="80" height="3" rx="1" fill="#3f424b"/>)}
+        <rect x="55" y="125" width="90" height="10" rx="3" fill="#3f424b"/>
       </g>
     );
   } else if (t === "fridge" || t === "freezer") {
     const doors = lowerName.includes("double") ? 2 : 1;
     content = (
       <g>
-        <rect x="55" y="55" width="90" height="95" rx="6" fill="#1E293B"/>
+        <rect x="55" y="55" width="90" height="95" rx="6" fill="rgba(255,255,255,0.10)"/>
         <rect x="60" y="60" width="80" height="85" rx="4" fill="#0D0D0D"/>
-        {doors === 2 && <rect x="99" y="60" width="2" height="85" fill="#2A3A4E"/>}
+        {doors === 2 && <rect x="99" y="60" width="2" height="85" fill="#3f424b"/>}
         {Array.from({ length: doors }, (_, index) => (
-          <rect key={index} x={doors === 2 ? 92 + index * 16 : 133} y="85" width="4" height="30" rx="2" fill="#2A3A4E"/>
+          <rect key={index} x={doors === 2 ? 92 + index * 16 : 133} y="85" width="4" height="30" rx="2" fill="#3f424b"/>
         ))}
         {t==="freezer" && <><rect x="70" y="75" width="60" height="2" fill={tc} opacity="0.5"/>
         <rect x="70" y="95" width="60" height="2" fill={tc} opacity="0.5"/></>}
@@ -316,8 +316,8 @@ function ProductSVG({ item, size = 160 }) {
   } else if (t === "prep") {
     content = (
       <g>
-        <rect x="25" y="80" width="150" height="65" rx="6" fill="#1E293B"/>
-        <rect x="30" y="85" width="140" height="15" rx="3" fill="#2A3A4E"/>
+        <rect x="25" y="80" width="150" height="65" rx="6" fill="rgba(255,255,255,0.10)"/>
+        <rect x="30" y="85" width="140" height="15" rx="3" fill="#3f424b"/>
         {[30,55,80,105,130,148].map((x)=><rect key={x} x={x} y="87" width="15" height="10" rx="2" fill="#0D0D0D"/>)}
         <rect x="30" y="105" width="140" height="35" rx="3" fill="#0D0D0D"/>
       </g>
@@ -325,7 +325,7 @@ function ProductSVG({ item, size = 160 }) {
   } else if (t === "ice") {
     content = (
       <g>
-        <rect x="55" y="60" width="90" height="85" rx="6" fill="#1E293B"/>
+        <rect x="55" y="60" width="90" height="85" rx="6" fill="rgba(255,255,255,0.10)"/>
         <rect x="60" y="65" width="80" height="40" rx="4" fill="#0D0D0D"/>
         {[60,70,80,90,100].map((x,i)=>[65,75,85,95].map((y,j)=>
           <rect key={`${i}-${j}`} x={x+5} y={y} width="6" height="6" rx="1" fill={tc} opacity="0.3"/>
@@ -336,17 +336,17 @@ function ProductSVG({ item, size = 160 }) {
   } else if (t === "hood") {
     content = (
       <g>
-        <path d="M30 120 L40 70 L160 70 L170 120 Z" fill="#1E293B"/>
+        <path d="M30 120 L40 70 L160 70 L170 120 Z" fill="rgba(255,255,255,0.10)"/>
         <rect x="45" y="75" width="110" height="35" rx="4" fill="#0D0D0D"/>
-        {[55,85,115,145].map((x)=><rect key={x} x={x} y="80" width="20" height="25" rx="2" fill="#2A3A4E"/>)}
-        <rect x="30" y="115" width="140" height="8" rx="2" fill="#2A3A4E"/>
+        {[55,85,115,145].map((x)=><rect key={x} x={x} y="80" width="20" height="25" rx="2" fill="#3f424b"/>)}
+        <rect x="30" y="115" width="140" height="8" rx="2" fill="#3f424b"/>
       </g>
     );
   } else if (t === "safety") {
     content = (
       <g>
         <rect x="60" y="50" width="80" height="100" rx="8" fill="#EF4444" opacity="0.2"/>
-        <rect x="65" y="55" width="70" height="90" rx="6" fill="#1E293B"/>
+        <rect x="65" y="55" width="70" height="90" rx="6" fill="rgba(255,255,255,0.10)"/>
         {[40,87,134].map((x)=><circle key={x} cx={x+40} cy="90" r="8" fill="#EF4444" opacity="0.6"/>)}
         <rect x="85" y="125" width="30" height="12" rx="3" fill="#EF4444"/>
         <text x="100" y="134" fill="#FFF" fontSize="8" textAnchor="middle" fontWeight="bold">PULL</text>
@@ -355,13 +355,13 @@ function ProductSVG({ item, size = 160 }) {
   } else if (t === "fan") {
     content = (
       <g>
-        <rect x="55" y="55" width="90" height="95" rx="8" fill="#1E293B"/>
-        <circle cx="100" cy="95" r="35" fill="#0D0D0D" stroke="#2A3A4E" strokeWidth="2"/>
+        <rect x="55" y="55" width="90" height="95" rx="8" fill="rgba(255,255,255,0.10)"/>
+        <circle cx="100" cy="95" r="35" fill="#0D0D0D" stroke="#3f424b" strokeWidth="2"/>
         {[0,60,120,180,240,300].map((a,i)=>{
           const r=20;const x=100+r*Math.cos(a*Math.PI/180);const y=95+r*Math.sin(a*Math.PI/180);
           return <circle key={i} cx={x} cy={y} r="8" fill={tc} opacity="0.4"/>
         })}
-        <circle cx="100" cy="95" r="8" fill="#2A3A4E"/>
+        <circle cx="100" cy="95" r="8" fill="#3f424b"/>
       </g>
     );
   } else if (t === "ac") {
@@ -371,23 +371,23 @@ function ProductSVG({ item, size = 160 }) {
       <g>
         {isMakeUpAir ? (
           <>
-            <rect x="35" y="65" width="130" height="75" rx="7" fill="#1E293B"/>
+            <rect x="35" y="65" width="130" height="75" rx="7" fill="rgba(255,255,255,0.10)"/>
             <rect x="45" y="75" width="48" height="55" rx="4" fill="#0D0D0D"/>
-            {[82,94,106,118].map(y => <path key={y} d={`M50 ${y} H88`} stroke="#2A3A4E" strokeWidth="4"/>)}
+            {[82,94,106,118].map(y => <path key={y} d={`M50 ${y} H88`} stroke="#3f424b" strokeWidth="4"/>)}
             <circle cx="127" cy="102" r="24" fill="#0D0D0D" stroke={tc} strokeWidth="3"/>
             <path d="M127 83 V121 M108 102 H146" stroke={tc} strokeWidth="4"/>
           </>
         ) : isEvaporative ? (
           <>
-            <rect x="62" y="45" width="76" height="100" rx="8" fill="#1E293B"/>
-            {[60,72,84,96,108,120].map(y => <path key={y} d={`M72 ${y} H128`} stroke="#2A3A4E" strokeWidth="4"/>)}
+            <rect x="62" y="45" width="76" height="100" rx="8" fill="rgba(255,255,255,0.10)"/>
+            {[60,72,84,96,108,120].map(y => <path key={y} d={`M72 ${y} H128`} stroke="#3f424b" strokeWidth="4"/>)}
             <circle cx="76" cy="148" r="7" fill="#0D0D0D" stroke={tc}/>
             <circle cx="124" cy="148" r="7" fill="#0D0D0D" stroke={tc}/>
           </>
         ) : (
           <>
-            <rect x="40" y="70" width="120" height="30" rx="6" fill="#1E293B"/>
-            <rect x="50" y="110" width="80" height="45" rx="4" fill="#1E293B"/>
+            <rect x="40" y="70" width="120" height="30" rx="6" fill="rgba(255,255,255,0.10)"/>
+            <rect x="50" y="110" width="80" height="45" rx="4" fill="rgba(255,255,255,0.10)"/>
             <rect x="55" y="115" width="70" height="35" rx="3" fill="#0D0D0D"/>
             {[0,45,90,135,180,225,270,315].map((a,i)=>{
               const r=10;const x=90+r*Math.cos(a*Math.PI/180);const y=140+r*Math.sin(a*Math.PI/180);
@@ -402,14 +402,14 @@ function ProductSVG({ item, size = 160 }) {
     const basinWidth = basinCount === 3 ? 40 : 78;
     content = (
       <g>
-        <rect x="20" y="80" width="160" height="60" rx="6" fill="#1E293B"/>
+        <rect x="20" y="80" width="160" height="60" rx="6" fill="rgba(255,255,255,0.10)"/>
         <rect x="25" y="85" width="150" height="40" rx="4" fill="#0D0D0D"/>
         {Array.from({ length: basinCount }, (_, index) => {
           const x = basinCount === 3 ? 25 + index * 47 : 61;
-          return <rect key={x} x={x} y="90" width={basinWidth} height="30" rx="3" fill="#2A3A4E"/>;
+          return <rect key={x} x={x} y="90" width={basinWidth} height="30" rx="3" fill="#3f424b"/>;
         })}
-        <rect x="90" y="55" width="6" height="30" rx="2" fill="#2A3A4E"/>
-        <circle cx="93" cy="55" r="8" fill="#2A3A4E"/>
+        <rect x="90" y="55" width="6" height="30" rx="2" fill="#3f424b"/>
+        <circle cx="93" cy="55" r="8" fill="#3f424b"/>
         {[20,162].map((x)=><rect key={x} x={x} y="85" width="5" height="50" rx="2" fill="#0D0D0D"/>)}
       </g>
     );
@@ -419,14 +419,14 @@ function ProductSVG({ item, size = 160 }) {
         <path d="M70 135 V82 Q70 55 96 55 H120" fill="none" stroke="#94A3B8" strokeWidth="9" strokeLinecap="round"/>
         <path d="M120 55 V105" fill="none" stroke={tc} strokeWidth="6" strokeLinecap="round"/>
         <path d="M112 103 Q120 118 128 103" fill="none" stroke="#94A3B8" strokeWidth="4"/>
-        <rect x="45" y="135" width="110" height="12" rx="4" fill="#1E293B"/>
+        <rect x="45" y="135" width="110" height="12" rx="4" fill="rgba(255,255,255,0.10)"/>
       </g>
     );
   } else if (t === "tank") {
     content = (
       <g>
-        <rect x="45" y="70" width="110" height="70" rx="12" fill="#1E293B"/>
-        {[55,75,95,115,135].map(x => <path key={x} d={`M${x} 76 V134`} stroke="#2A3A4E" strokeWidth="2"/>)}
+        <rect x="45" y="70" width="110" height="70" rx="12" fill="rgba(255,255,255,0.10)"/>
+        {[55,75,95,115,135].map(x => <path key={x} d={`M${x} 76 V134`} stroke="#3f424b" strokeWidth="2"/>)}
         <circle cx="100" cy="70" r="8" fill="#0D0D0D" stroke={tc} strokeWidth="2"/>
         <text x="100" y="110" fill={tc} fontSize="12" textAnchor="middle" fontWeight="bold">{name.match(/\d+\s*Gal/i)?.[0] || "TANK"}</text>
       </g>
@@ -434,18 +434,18 @@ function ProductSVG({ item, size = 160 }) {
   } else if (t === "heater") {
     content = (
       <g>
-        <rect x="68" y="55" width="64" height="95" rx="22" fill="#1E293B"/>
+        <rect x="68" y="55" width="64" height="95" rx="22" fill="rgba(255,255,255,0.10)"/>
         <circle cx="100" cy="100" r="22" fill={tc} opacity="0.18"/>
         <path d="M94 118 C82 102 108 98 99 78 C116 91 120 107 106 120" fill={tc} opacity="0.7"/>
-        <rect x="80" y="145" width="8" height="8" rx="2" fill="#2A3A4E"/>
-        <rect x="112" y="145" width="8" height="8" rx="2" fill="#2A3A4E"/>
+        <rect x="80" y="145" width="8" height="8" rx="2" fill="#3f424b"/>
+        <rect x="112" y="145" width="8" height="8" rx="2" fill="#3f424b"/>
       </g>
     );
   } else if (t === "pump") {
     content = (
       <g>
-        <rect x="55" y="80" width="70" height="50" rx="12" fill="#1E293B"/>
-        <circle cx="125" cy="105" r="24" fill="#2A3A4E"/>
+        <rect x="55" y="80" width="70" height="50" rx="12" fill="rgba(255,255,255,0.10)"/>
+        <circle cx="125" cy="105" r="24" fill="#3f424b"/>
         <circle cx="125" cy="105" r="11" fill={tc} opacity="0.65"/>
         <path d="M35 105 H55 M149 105 H169" stroke={tc} strokeWidth="8" strokeLinecap="round"/>
       </g>
@@ -453,10 +453,10 @@ function ProductSVG({ item, size = 160 }) {
   } else if (t === "filter") {
     content = (
       <g>
-        <rect x="55" y="58" width="90" height="18" rx="5" fill="#1E293B"/>
+        <rect x="55" y="58" width="90" height="18" rx="5" fill="rgba(255,255,255,0.10)"/>
         {[72,112].map(x => (
           <g key={x}>
-            <rect x={x} y="72" width="32" height="72" rx="12" fill="#1E293B"/>
+            <rect x={x} y="72" width="32" height="72" rx="12" fill="rgba(255,255,255,0.10)"/>
             <rect x={x + 5} y="80" width="22" height="54" rx="8" fill={tc} opacity="0.18"/>
           </g>
         ))}
@@ -466,22 +466,22 @@ function ProductSVG({ item, size = 160 }) {
     const watts = name.match(/\d+\s*W/i)?.[0]?.replace(/\s/g, "") || "POWER";
     content = (
       <g>
-        <rect x="40" y="70" width="120" height="75" rx="8" fill="#1E293B"/>
+        <rect x="40" y="70" width="120" height="75" rx="8" fill="rgba(255,255,255,0.10)"/>
         <rect x="45" y="75" width="110" height="50" rx="4" fill="#0D0D0D"/>
         <text x="100" y="105" fill={tc} fontSize="12" textAnchor="middle" fontWeight="bold">{watts}</text>
-        <rect x="45" y="130" width="110" height="10" rx="3" fill="#2A3A4E"/>
+        <rect x="45" y="130" width="110" height="10" rx="3" fill="#3f424b"/>
         {[90,110,130,150].map((x)=><rect key={x} x={x-30} y="132" width="8" height="6" rx="1" fill="#0D0D0D"/>)}
       </g>
     );
   } else if (t === "panel") {
     content = (
       <g>
-        <rect x="55" y="55" width="90" height="95" rx="6" fill="#1E293B"/>
+        <rect x="55" y="55" width="90" height="95" rx="6" fill="rgba(255,255,255,0.10)"/>
         <rect x="60" y="60" width="80" height="85" rx="4" fill="#0D0D0D"/>
         <text x="100" y="75" fill={tc} fontSize="8" textAnchor="middle" fontWeight="bold">MAIN 100A</text>
         {[0,1,2,3,4,5,6,7].map(i=><>
-          <rect key={`l${i}`} x="65" y={82+i*7} width="30" height="5" rx="1" fill="#2A3A4E"/>
-          <rect key={`r${i}`} x="105" y={82+i*7} width="30" height="5" rx="1" fill="#2A3A4E"/>
+          <rect key={`l${i}`} x="65" y={82+i*7} width="30" height="5" rx="1" fill="#3f424b"/>
+          <rect key={`r${i}`} x="105" y={82+i*7} width="30" height="5" rx="1" fill="#3f424b"/>
         </>)}
       </g>
     );
@@ -492,14 +492,14 @@ function ProductSVG({ item, size = 160 }) {
         {isFlood ? (
           [65,135].map(x => (
             <g key={x}>
-              <rect x={x - 25} y="75" width="50" height="45" rx="5" fill="#1E293B"/>
+              <rect x={x - 25} y="75" width="50" height="45" rx="5" fill="rgba(255,255,255,0.10)"/>
               <rect x={x - 20} y="80" width="40" height="35" rx="3" fill={tc} opacity="0.35"/>
-              <path d={`M${x} 120 V145`} stroke="#2A3A4E" strokeWidth="6"/>
+              <path d={`M${x} 120 V145`} stroke="#3f424b" strokeWidth="6"/>
             </g>
           ))
         ) : (
           <>
-            <rect x="30" y="90" width="140" height="25" rx="4" fill="#1E293B"/>
+            <rect x="30" y="90" width="140" height="25" rx="4" fill="rgba(255,255,255,0.10)"/>
             <rect x="35" y="95" width="130" height="15" rx="2" fill={tc} opacity="0.2"/>
             <rect x="40" y="98" width="120" height="9" rx="2" fill={tc} opacity="0.4"/>
           </>
@@ -514,18 +514,18 @@ function ProductSVG({ item, size = 160 }) {
       <g>
         {isOutletStrip ? (
           <>
-            <rect x="25" y="80" width="150" height="42" rx="8" fill="#1E293B"/>
+            <rect x="25" y="80" width="150" height="42" rx="8" fill="rgba(255,255,255,0.10)"/>
             {[42,65,88,111,134,157].map(x => <circle key={x} cx={x} cy="101" r="8" fill="#0D0D0D" stroke={tc} strokeWidth="2"/>)}
           </>
         ) : (
           <>
-            <rect x="50" y="70" width="100" height="70" rx="8" fill="#1E293B"/>
+            <rect x="50" y="70" width="100" height="70" rx="8" fill="rgba(255,255,255,0.10)"/>
             <rect x="55" y="75" width="90" height="60" rx="4" fill="#0D0D0D"/>
             <text x="100" y="100" fill={tc} fontSize="10" textAnchor="middle" fontWeight="bold">{isBattery ? "LiFePO₄" : isInlet ? "50A" : "3000W"}</text>
             {isInlet ? (
-              <circle cx="100" cy="119" r="12" fill="#2A3A4E" stroke={tc} strokeWidth="2"/>
+              <circle cx="100" cy="119" r="12" fill="#3f424b" stroke={tc} strokeWidth="2"/>
             ) : (
-              [80,100,120].map((x)=><circle key={x} cx={x} cy="120" r="6" fill="#2A3A4E"/>)
+              [80,100,120].map((x)=><circle key={x} cx={x} cy="120" r="6" fill="#3f424b"/>)
             )}
           </>
         )}
@@ -548,7 +548,7 @@ function ProductSVG({ item, size = 160 }) {
           ))
         ) : isScale ? (
           <>
-            <rect x="55" y="72" width="90" height="70" rx="10" fill="#1E293B"/>
+            <rect x="55" y="72" width="90" height="70" rx="10" fill="rgba(255,255,255,0.10)"/>
             <rect x="68" y="82" width="64" height="25" rx="5" fill="#CBD5E1"/>
             <rect x="76" y="115" width="48" height="16" rx="4" fill="#0D0D0D"/>
             <text x="100" y="127" fill={tc} fontSize="10" textAnchor="middle">0.0 oz</text>
@@ -559,25 +559,25 @@ function ProductSVG({ item, size = 160 }) {
           ))
         ) : isThermometers ? (
           <>
-            <rect x="62" y="60" width="18" height="82" rx="8" fill="#1E293B"/>
+            <rect x="62" y="60" width="18" height="82" rx="8" fill="rgba(255,255,255,0.10)"/>
             <circle cx="71" cy="132" r="13" fill={tc} opacity="0.5"/>
             <path d="M105 65 L142 130" stroke="#CBD5E1" strokeWidth="7" strokeLinecap="round"/>
-            <rect x="91" y="55" width="35" height="28" rx="6" fill="#1E293B"/>
+            <rect x="91" y="55" width="35" height="28" rx="6" fill="rgba(255,255,255,0.10)"/>
           </>
         ) : isSheetRack ? (
           <>
             <rect x="55" y="45" width="90" height="105" rx="5" fill="none" stroke="#94A3B8" strokeWidth="5"/>
-            {Array.from({ length: 8 }, (_, index) => <path key={index} d={`M60 ${58 + index * 11} H140`} stroke="#64748B" strokeWidth="3"/>)}
-            <circle cx="68" cy="153" r="7" fill="#1E293B" stroke={tc}/>
-            <circle cx="132" cy="153" r="7" fill="#1E293B" stroke={tc}/>
+            {Array.from({ length: 8 }, (_, index) => <path key={index} d={`M60 ${58 + index * 11} H140`} stroke="#8f929c" strokeWidth="3"/>)}
+            <circle cx="68" cy="153" r="7" fill="rgba(255,255,255,0.10)" stroke={tc}/>
+            <circle cx="132" cy="153" r="7" fill="rgba(255,255,255,0.10)" stroke={tc}/>
           </>
         ) : t === "pans" ? (
           [30,24,18].map((radius, index) => <circle key={radius} cx={70 + index * 30} cy={108 - index * 10} r={radius} fill="none" stroke={index === 0 ? "#94A3B8" : tc} strokeWidth="5"/>)
         ) : (
           <>
-            <rect x="48" y="62" width="104" height="78" rx="12" fill="#1E293B"/>
+            <rect x="48" y="62" width="104" height="78" rx="12" fill="rgba(255,255,255,0.10)"/>
             {[62,82,102,122].map((x, index) => <path key={x} d={`M${x} 76 V126`} stroke={index % 2 ? tc : "#CBD5E1"} strokeWidth="6" strokeLinecap="round"/>)}
-            <rect x="42" y="135" width="116" height="10" rx="4" fill="#2A3A4E"/>
+            <rect x="42" y="135" width="116" height="10" rx="4" fill="#3f424b"/>
           </>
         )}
       </g>
@@ -595,8 +595,8 @@ function ProductSVG({ item, size = 160 }) {
           </>
         ) : (
           <>
-            <rect x="30" y="75" width="140" height="70" rx="6" fill="#1E293B"/>
-            <rect x="35" y="80" width="130" height="40" rx="4" fill="#0D0D0D" stroke={isWindow ? "#CBD5E1" : "#2A3A4E"}/>
+            <rect x="30" y="75" width="140" height="70" rx="6" fill="rgba(255,255,255,0.10)"/>
+            <rect x="35" y="80" width="130" height="40" rx="4" fill="#0D0D0D" stroke={isWindow ? "#CBD5E1" : "#3f424b"}/>
             <rect x="35" y="125" width="130" height="15" rx="3" fill={tc} opacity="0.35"/>
           </>
         )}
@@ -608,17 +608,17 @@ function ProductSVG({ item, size = 160 }) {
       <g>
         {isCashDrawer ? (
           <>
-            <rect x="42" y="80" width="116" height="68" rx="7" fill="#1E293B"/>
+            <rect x="42" y="80" width="116" height="68" rx="7" fill="rgba(255,255,255,0.10)"/>
             <rect x="48" y="88" width="104" height="44" rx="4" fill="#0D0D0D"/>
-            {[54,75,96,117,138].map(x => <rect key={x} x={x} y="94" width="15" height="31" rx="2" fill="#2A3A4E"/>)}
+            {[54,75,96,117,138].map(x => <rect key={x} x={x} y="94" width="15" height="31" rx="2" fill="#3f424b"/>)}
             <circle cx="100" cy="140" r="4" fill={tc}/>
           </>
         ) : (
           <>
-            <rect x="55" y="60" width="90" height="70" rx="6" fill="#1E293B"/>
+            <rect x="55" y="60" width="90" height="70" rx="6" fill="rgba(255,255,255,0.10)"/>
             <rect x="60" y="65" width="80" height="55" rx="3" fill="#0D0D0D"/>
             <rect x="65" y="70" width="70" height="45" rx="2" fill={tc} opacity="0.18"/>
-            <rect x="85" y="135" width="30" height="15" rx="3" fill="#2A3A4E"/>
+            <rect x="85" y="135" width="30" height="15" rx="3" fill="#3f424b"/>
           </>
         )}
       </g>
@@ -627,7 +627,7 @@ function ProductSVG({ item, size = 160 }) {
     const isTicketRail = lowerName.includes("ticket rail");
     content = (
       <g>
-        <rect x="50" y="70" width="100" height="20" rx="4" fill="#1E293B"/>
+        <rect x="50" y="70" width="100" height="20" rx="4" fill="rgba(255,255,255,0.10)"/>
         {isTicketRail ? (
           [58,76,94,112,130].map((x) => (
             <g key={x}>
@@ -639,7 +639,7 @@ function ProductSVG({ item, size = 160 }) {
           [60,85,110,135].map((x,i)=>(
             <g key={x}>
               <rect x={x} y="65" width="10" height="5" rx="1" fill="#F4A623" opacity="0.6"/>
-              <rect x={x+2} y="90" width="6" height="35" rx="1" fill="#2A3A4E"/>
+              <rect x={x+2} y="90" width="6" height="35" rx="1" fill="#3f424b"/>
             </g>
           ))
         )}
@@ -648,7 +648,7 @@ function ProductSVG({ item, size = 160 }) {
   } else {
     content = (
       <g>
-        <rect x="55" y="65" width="90" height="75" rx="8" fill="#1E293B"/>
+        <rect x="55" y="65" width="90" height="75" rx="8" fill="rgba(255,255,255,0.10)"/>
         <rect x="60" y="70" width="80" height="65" rx="4" fill="#0D0D0D"/>
         <circle cx="100" cy="102" r="20" fill={tc} opacity="0.15"/>
       </g>
@@ -668,7 +668,7 @@ function ProductSVG({ item, size = 160 }) {
 
 function TierBadge({ tier }) {
   const t = TIERS[tier];
-  return <span style={{ fontSize:9, fontWeight:700, padding:"3px 8px", borderRadius:20, background:t.bg, color:t.color, textTransform:"uppercase", letterSpacing:"0.06em" }}>{t.label}</span>;
+  return <span style={{ fontSize:11, fontWeight:700, padding:"3px 8px", borderRadius:20, background:t.bg, color:t.color, textTransform:"uppercase", letterSpacing:"0.06em" }}>{t.label}</span>;
 }
 
 function Card({ item, selected, onSelect, onDetail }) {
@@ -680,19 +680,18 @@ function Card({ item, selected, onSelect, onDetail }) {
       onMouseLeave={()=>setH(false)} 
       onClick={()=>onDetail(item)}
       data-testid={`product-card-${item.id}`}
+      className="smoke"
       style={{ 
-        background: selected ? "#1E293B" : "#111827", 
-        border: `1.5px solid ${selected ? tc : h ? "#2A3A4E" : "#1E293B"}`,
+        borderColor: selected ? tc : h ? "rgba(255,255,255,0.28)" : "rgba(255,255,255,0.11)",
         borderRadius: 14, 
         overflow: "hidden", 
         cursor: "pointer", 
         transition: "all 0.3s cubic-bezier(.4,0,.2,1)",
         transform: h ? "translateY(-4px)" : "translateY(0)", 
-        boxShadow: h ? `0 12px 40px ${tc}15` : "0 2px 8px rgba(0,0,0,0.3)", 
         position: "relative" 
       }}
     >
-      <div style={{ background:"#0D0D0D", padding:16, display:"flex", justifyContent:"center" }}>
+      <div style={{ background:"#000", padding:16, display:"flex", justifyContent:"center" }}>
         <ProductSVG item={item} size={140}/>
       </div>
       <div style={{ padding:"14px 16px 16px" }}>
@@ -700,11 +699,11 @@ function Card({ item, selected, onSelect, onDetail }) {
           <TierBadge tier={item.tier}/>
           <span style={{ color:tc, fontWeight:800, fontSize:15, fontFamily:"'IBM Plex Mono',monospace" }}>${item.price.toLocaleString()}</span>
         </div>
-        <h3 style={{ color:"#E8ECF2", fontSize:13, fontWeight:700, marginBottom:4, fontFamily:"'DM Sans',sans-serif", lineHeight:1.3 }}>{item.name}</h3>
-        <p style={{ color:"#64748B", fontSize:10, marginBottom:10, fontFamily:"'DM Sans',sans-serif" }}>{item.dims}{item.specs?` · ${item.specs[0]}`:""}</p>
+        <h3 style={{ color:"#f4f4f5", fontSize:15, fontWeight:700, marginBottom:4, fontFamily:"'DM Sans',sans-serif", lineHeight:1.3 }}>{item.name}</h3>
+        <p style={{ color:"#8f929c", fontSize:12, marginBottom:10, fontFamily:"'DM Sans',sans-serif" }}>{item.dims}{item.specs?` · ${item.specs[0]}`:""}</p>
         <div style={{ display:"flex", flexWrap:"wrap", gap:4, marginBottom:8 }}>
-          {item.features.slice(0,3).map((f)=><span key={f} style={{ fontSize:9, background:"#1E293B", color:"#8896A8", padding:"3px 8px", borderRadius:6 }}>{f}</span>)}
-          {item.features.length>3 && <span style={{ fontSize:9, color:"#64748B", padding:"3px 8px" }}>+{item.features.length-3}</span>}
+          {item.features.slice(0,3).map((f)=><span key={f} style={{ fontSize:11, background:"rgba(255,255,255,0.07)", color:"#b0b3bc", padding:"3px 8px", borderRadius:6 }}>{f}</span>)}
+          {item.features.length>3 && <span style={{ fontSize:11, color:"#8f929c", padding:"3px 8px" }}>+{item.features.length-3}</span>}
         </div>
         <button 
           onClick={(e)=>{e.stopPropagation();onSelect(item)}} 
@@ -718,7 +717,7 @@ function Card({ item, selected, onSelect, onDetail }) {
             background: selected ? tc : "transparent", 
             color: selected ? "#0D0D0D" : tc,
             fontWeight:700, 
-            fontSize:10, 
+            fontSize:12, 
             letterSpacing:"0.06em", 
             fontFamily:"'DM Sans',sans-serif", 
             cursor:"pointer",
@@ -744,41 +743,41 @@ function Modal({ item, selected, onClose, onSelect }) {
       <div 
         onClick={e=>e.stopPropagation()} 
         data-testid="product-modal"
-        style={{ background:"#0F172A", borderRadius:20, maxWidth:700, width:"100%", overflow:"hidden", border:"1px solid #1E293B" }}
+        style={{ background:"#17181c", borderRadius:20, maxWidth:700, width:"100%", overflow:"hidden", border:"1px solid rgba(255,255,255,0.12)" }}
       >
-        <div style={{ display:"flex", flexDirection:"row" }}>
-          <div style={{ flex:"0 0 260px", background:"#0D0D0D", display:"flex", alignItems:"center", justifyContent:"center", padding:30 }}>
+        <div className="flex max-h-[85vh] flex-col overflow-y-auto sm:flex-row">
+          <div style={{ flex:"0 0 auto", minWidth:260, background:"#000", display:"flex", alignItems:"center", justifyContent:"center", padding:30 }}>
             <ProductSVG item={item} size={200}/>
           </div>
-          <div style={{ flex:1, padding:28 }}>
+          <div className="min-w-0 flex-1 p-5 sm:p-7">
             <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:12 }}>
               <TierBadge tier={item.tier}/>
-              <span style={{ color:"#64748B", fontSize:11 }}>{TIERS[item.tier].desc}</span>
+              <span style={{ color:"#8f929c", fontSize:11 }}>{TIERS[item.tier].desc}</span>
             </div>
-            <h2 style={{ color:"#E8ECF2", fontSize:22, fontWeight:800, marginBottom:16, fontFamily:"'DM Sans',sans-serif" }}>{item.name}</h2>
+            <h2 style={{ color:"#f4f4f5", fontSize:22, fontWeight:800, marginBottom:16, fontFamily:"'DM Sans',sans-serif" }}>{item.name}</h2>
             <div style={{ display:"flex", flexWrap:"wrap", gap:10, marginBottom:20 }}>
               {[{l:"Dimensions",v:item.dims}, ...item.specs.map(s=>({l:s.includes("BTU")?"Power":s.includes("°F")?"Temp":s.includes("lb")?"Weight":"Spec",v:s}))].map((sp)=>(
-                <div key={`${sp.l}-${sp.v}`} style={{ background:"#1E293B", padding:"8px 14px", borderRadius:10 }}>
-                  <div style={{ color:"#64748B", fontSize:9, marginBottom:2, textTransform:"uppercase", letterSpacing:"0.06em" }}>{sp.l}</div>
-                  <div style={{ color:"#E8ECF2", fontSize:12, fontWeight:600 }}>{sp.v}</div>
+                <div key={`${sp.l}-${sp.v}`} style={{ background:"rgba(255,255,255,0.10)", padding:"8px 14px", borderRadius:10 }}>
+                  <div style={{ color:"#8f929c", fontSize:9, marginBottom:2, textTransform:"uppercase", letterSpacing:"0.06em" }}>{sp.l}</div>
+                  <div style={{ color:"#f4f4f5", fontSize:12, fontWeight:600 }}>{sp.v}</div>
                 </div>
               ))}
             </div>
             <div style={{ marginBottom:20 }}>
-              <div style={{ color:"#64748B", fontSize:10, marginBottom:8, textTransform:"uppercase", letterSpacing:"0.08em" }}>Features</div>
+              <div style={{ color:"#8f929c", fontSize:10, marginBottom:8, textTransform:"uppercase", letterSpacing:"0.08em" }}>Features</div>
               <div style={{ display:"flex", flexWrap:"wrap", gap:6 }}>
-                {item.features.map((f)=><span key={f} style={{ fontSize:10, background:"#0D0D0D", color:"#8896A8", padding:"5px 10px", borderRadius:8, border:"1px solid #1E293B" }}>✓ {f}</span>)}
+                {item.features.map((f)=><span key={f} style={{ fontSize:10, background:"#0D0D0D", color:"#b0b3bc", padding:"5px 10px", borderRadius:8, border:"1px solid rgba(255,255,255,0.12)" }}>✓ {f}</span>)}
               </div>
             </div>
-            <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", paddingTop:16, borderTop:"1px solid #1E293B" }}>
+            <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", flexWrap:"wrap", gap:12, paddingTop:16, borderTop:"1px solid rgba(255,255,255,0.12)" }}>
               <div>
-                <div style={{ color:"#64748B", fontSize:10, marginBottom:4, textTransform:"uppercase" }}>Price</div>
+                <div style={{ color:"#8f929c", fontSize:10, marginBottom:4, textTransform:"uppercase" }}>Price</div>
                 <div style={{ color:tc, fontSize:28, fontWeight:800, fontFamily:"'IBM Plex Mono',monospace" }}>${item.price.toLocaleString()}</div>
               </div>
               <div style={{ display:"flex", gap:10 }}>
                 <button 
                   onClick={onClose} 
-                  style={{ padding:"10px 24px", borderRadius:10, border:"1px solid #2A3A4E", background:"transparent", color:"#8896A8", fontSize:11, fontWeight:600, cursor:"pointer", fontFamily:"'DM Sans',sans-serif" }}
+                  style={{ padding:"10px 24px", borderRadius:10, border:"1px solid #3f424b", background:"transparent", color:"#b0b3bc", fontSize:11, fontWeight:600, cursor:"pointer", fontFamily:"'DM Sans',sans-serif" }}
                 >
                   Close
                 </button>
@@ -789,8 +788,8 @@ function Modal({ item, selected, onClose, onSelect }) {
                     padding:"10px 24px", 
                     borderRadius:10, 
                     border:"none", 
-                    background: selected ? "#2A3A4E" : `linear-gradient(135deg,${tc},${tc}CC)`, 
-                    color: selected ? "#8896A8" : "#0D0D0D", 
+                    background: selected ? "#3f424b" : `linear-gradient(135deg,${tc},${tc}CC)`, 
+                    color: selected ? "#b0b3bc" : "#0D0D0D", 
                     fontSize:11, 
                     fontWeight:700, 
                     cursor:"pointer", 
@@ -837,6 +836,7 @@ const KitchenOutfitter = () => {
   const selList = Object.values(sel);
   const total = selList.reduce((a,i)=>a+i.price, 0);
   const catInfo = CATEGORIES.find(c=>c.id===cat);
+  const CatIcon = catInfo?.icon;
 
   const handleSaveBuild = async () => {
     if (selList.length === 0) {
@@ -868,7 +868,7 @@ const KitchenOutfitter = () => {
   };
 
   return (
-    <div style={{ display:"flex", minHeight:"100vh", background:"#0a0d14", fontFamily:"'DM Sans',sans-serif" }}>
+    <div className="flex min-h-screen flex-col lg:flex-row">
       <SEO 
         title="Equipment Showroom - Foodtruck Apollo"
         description="Browse and configure commercial food truck equipment. Chassis, cooking, refrigeration, HVAC, plumbing, electrical, and serving equipment."
@@ -876,81 +876,67 @@ const KitchenOutfitter = () => {
       />
       
       {/* Sidebar */}
-      <aside style={{ width:240, background:"#0d1018", borderRight:"1px solid rgba(255,255,255,0.05)", display:"flex", flexDirection:"column", position:"sticky", top:0, height:"100vh", overflow:"auto" }}>
-        <div style={{ padding:"16px 16px", borderBottom:"1px solid rgba(255,255,255,0.05)" }}>
-          <Link to="/dashboard" style={{ display:"flex", alignItems:"center", gap:10, textDecoration:"none", marginBottom:12 }}>
+      <aside className="smoke-bar sticky top-0 z-40 flex w-full shrink-0 flex-col border-b border-white/10 lg:h-screen lg:w-60 lg:overflow-auto lg:border-b-0 lg:border-r">
+        <div className="flex items-center justify-between gap-3 px-4 py-3 lg:block lg:border-b lg:border-white/10 lg:py-4">
+          <Link to="/dashboard" style={{ display:"flex", alignItems:"center", gap:10, textDecoration:"none" }}>
             <div style={{ width:32, height:32, borderRadius:8, background:"#EC5B13", display:"flex", alignItems:"center", justifyContent:"center" }}>
               <Truck className="w-4 h-4" style={{ color:"white" }} />
             </div>
             <div>
-              <div style={{ color:"#fff", fontSize:15, fontWeight:700, fontFamily:"'DM Sans',sans-serif" }}>Foodtruck Apollo</div>
+              <div style={{ color:"#fff", fontSize:20, letterSpacing:"0.02em", fontFamily:"'Bebas Neue',Impact,sans-serif" }}>Foodtruck Apollo</div>
             </div>
           </Link>
-          <div style={{ color:"#52525b", fontSize:12, fontWeight:600, letterSpacing:"0.05em" }}>Equipment Showroom</div>
+          <div className="text-xs font-semibold text-zinc-400 lg:mt-3">Equipment Showroom</div>
         </div>
         
-        <div style={{ flex:1, padding:"12px 10px" }}>
+        <div className="flex gap-1 overflow-x-auto px-3 pb-2 lg:block lg:flex-1 lg:overflow-visible lg:py-3">
           {CATEGORIES.map(c => {
             const active = cat===c.id;
             const count = (PRODUCTS[c.id]||[]).length;
             const selCount = Object.values(sel).filter(i=>(PRODUCTS[c.id]||[]).some(p=>p.id===i.id)).length;
             return (
-              <div 
-                key={c.id} 
-                onClick={()=>switchCat(c.id)} 
+              <button
+                type="button"
+                key={c.id}
+                onClick={()=>switchCat(c.id)}
+                aria-pressed={active}
                 data-testid={`category-${c.id}`}
-                style={{ 
-                  display:"flex", 
-                  alignItems:"center", 
-                  gap:8, 
-                  padding:"9px 10px", 
-                  borderRadius:10, 
-                  cursor:"pointer", 
-                  marginBottom:1, 
-                  background: active ? "#EC5B1315" : "transparent",
-                  borderLeft: active ? "3px solid #EC5B13" : "3px solid transparent",
-                  transition:"all 0.2s" 
-                }}
+                className={`flex shrink-0 items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors lg:mb-1 lg:w-full ${active ? "border-[#EC5B13]/50 bg-[#EC5B13]/10" : "border-transparent hover:bg-white/5"}`}
               >
-                <span style={{ fontSize:18 }}>{c.icon}</span>
+                <c.icon className={`h-4 w-4 shrink-0 ${active ? "text-[#F4793B]" : "text-zinc-400"}`} />
                 <div style={{ flex:1 }}>
-                  <div style={{ color: active ? "#E8ECF2" : "#8896A8", fontSize:12, fontWeight:600 }}>{c.name}</div>
-                  <div style={{ color:"#64748B", fontSize:9 }}>{count} items</div>
+                  <div style={{ color: active ? "#fff" : "#b0b3bc", fontSize:13, fontWeight:600, whiteSpace:"nowrap" }}>{c.name}</div>
+                  <div style={{ color:"#8f929c", fontSize:11 }}>{count} items</div>
                 </div>
-                {selCount>0 && <span style={{ background:"#EC5B13", color:"#FFF", fontSize:9, fontWeight:700, padding:"2px 6px", borderRadius:10 }}>{selCount}</span>}
-              </div>
+                {selCount>0 && <span style={{ background:"#EC5B13", color:"#0D0D0D", fontSize:11, fontWeight:700, padding:"2px 6px", borderRadius:10 }}>{selCount}</span>}
+              </button>
             );
           })}
         </div>
         
-        <div 
-          onClick={()=>setDrawer(!drawer)} 
+        <button
+          type="button"
+          onClick={()=>setDrawer(!drawer)}
+          aria-expanded={drawer}
           data-testid="build-drawer-toggle"
-          style={{ 
-            padding:"16px", 
-            borderTop:"1px solid #1E293B", 
-            cursor:"pointer", 
-            background: drawer ? "#1E293B" : "transparent", 
-            transition:"all 0.2s" 
-          }}
+          className="flex w-full items-center justify-between gap-4 border-t border-white/10 px-4 py-2 text-left hover:bg-white/5 lg:block lg:py-4"
         >
-          <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:4 }}>
-            <span style={{ color:"#E8ECF2", fontSize:12, fontWeight:700 }}>Your Build</span>
-            <span style={{ color:"#EC5B13", fontSize:11, fontWeight:700 }}>{selList.length} items</span>
-          </div>
-          <div style={{ color:"#F4A623", fontSize:18, fontWeight:800 }}>${total.toLocaleString()}</div>
-          <div style={{ color:"#64748B", fontSize:9, marginTop:4 }}>Click to expand</div>
-        </div>
+          <span className="flex items-center gap-3 lg:justify-between">
+            <span className="text-sm font-bold text-white">Your Build</span>
+            <span className="text-xs font-bold text-[#F4793B]">{selList.length} items</span>
+          </span>
+          <span className="block font-mono text-lg font-semibold text-white lg:mt-1">${total.toLocaleString()}</span>
+        </button>
       </aside>
       
       {/* Main */}
-      <main style={{ flex:1, padding:"28px 32px" }}>
-        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:24 }}>
+      <main className="min-w-0 flex-1 px-4 py-6 sm:px-8 sm:py-7">
+        <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 style={{ color:"#E8ECF2", fontSize:28, fontWeight:800, margin:0, display:"flex", alignItems:"center", gap:12 }}>
-              {catInfo?.icon} {catInfo?.name}
+            <h1 style={{ color:"#f4f4f5", fontSize:36, margin:0, display:"flex", alignItems:"center", gap:12 }}>
+              {CatIcon && <CatIcon className="h-7 w-7 text-[#EC5B13]" />} {catInfo?.name}
             </h1>
-            <p style={{ color:"#64748B", fontSize:13, marginTop:4 }}>{catInfo?.sub}</p>
+            <p style={{ color:"#8f929c", fontSize:13, marginTop:4 }}>{catInfo?.sub}</p>
           </div>
           <div style={{ display:"flex", alignItems:"center", gap:12 }}>
             <input 
@@ -961,11 +947,11 @@ const KitchenOutfitter = () => {
               style={{ 
                 padding:"7px 12px", 
                 borderRadius:8, 
-                border:"1px solid #1E293B", 
+                border:"1px solid rgba(255,255,255,0.12)", 
                 background:"#0D0D0D", 
-                color:"#E8ECF2", 
-                fontSize:11, 
-                width:180, 
+                color:"#fff", 
+                fontSize:14, 
+                width:220, 
                 fontFamily:"'DM Sans',sans-serif", 
                 outline:"none" 
               }}
@@ -973,7 +959,7 @@ const KitchenOutfitter = () => {
           </div>
         </div>
         
-        <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:20 }}>
+        <div className="mb-5 flex flex-wrap items-center gap-2">
           {[null,...Object.keys(TIERS)].map(k=>{
             const t = k?TIERS[k]:null;
             const active = tier===k;
@@ -983,13 +969,13 @@ const KitchenOutfitter = () => {
                 onClick={()=>setTier(tier===k?null:k)} 
                 data-testid={`tier-filter-${k||"all"}`}
                 style={{ 
-                  padding:"4px 12px", 
-                  borderRadius:20, 
-                  fontSize:9, 
+                  padding:"4px 14px", 
+                  borderRadius:22, 
+                  fontSize:12, 
                   fontWeight:600, 
-                  border:`1px solid ${active?(t?.color||"#EC5B13"):"#1E293B"}`,
+                  border:`1px solid ${active?(t?.color||"#EC5B13"):"rgba(255,255,255,0.10)"}`,
                   background: active ? (t?.bg||"#EC5B1315") : "transparent",
-                  color: active ? (t?.color||"#EC5B13") : "#8896A8",
+                  color: active ? (t?.color||"#EC5B13") : "#b0b3bc",
                   cursor:"pointer", 
                   fontFamily:"'DM Sans',sans-serif", 
                   letterSpacing:"0.06em", 
@@ -1000,18 +986,18 @@ const KitchenOutfitter = () => {
               </button>
             );
           })}
-          <span style={{ marginLeft:8, color:"#64748B", fontSize:10 }}>{filtered.length} items</span>
+          <span style={{ marginLeft:8, color:"#8f929c", fontSize:10 }}>{filtered.length} items</span>
         </div>
         
-        <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(260px, 1fr))", gap:20 }} key={anim}>
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(min(260px, 100%), 1fr))", gap:20 }} key={anim}>
           {filtered.map((item,i)=>(
             <Card key={item.id} item={item} selected={!!sel[item.id]} onSelect={toggle} onDetail={setDetail}/>
           ))}
         </div>
         
         {filtered.length===0 && (
-          <div style={{ textAlign:"center", padding:60, color:"#64748B" }}>
-            <div style={{ fontSize:48, marginBottom:16 }}>🔍</div>
+          <div style={{ textAlign:"center", padding:60, color:"#8f929c" }}>
+            <Search className="mx-auto mb-4 h-10 w-10" />
             <div style={{ fontSize:16, fontWeight:600, marginBottom:8 }}>No matches</div>
             <div style={{ fontSize:12 }}>Try adjusting your search or tier filter.</div>
           </div>
@@ -1020,20 +1006,20 @@ const KitchenOutfitter = () => {
       
       {/* Build Drawer */}
       {drawer && (
-        <div style={{ position:"fixed", right:0, top:0, bottom:0, width:360, background:"#0F172A", borderLeft:"1px solid #1E293B", padding:24, overflow:"auto", zIndex:100 }}>
+        <div style={{ position:"fixed", right:0, top:0, bottom:0, width:"min(360px, 100%)", background:"#17181c", borderLeft:"1px solid rgba(255,255,255,0.12)", padding:24, overflow:"auto", zIndex:100 }}>
           <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:20 }}>
-            <h2 style={{ color:"#E8ECF2", fontSize:18, fontWeight:700, margin:0 }}>Your Build</h2>
-            <span onClick={()=>setDrawer(false)} style={{ cursor:"pointer", color:"#8896A8", fontSize:16 }}>✕</span>
+            <h2 style={{ color:"#f4f4f5", fontSize:18, fontWeight:700, margin:0 }}>Your Build</h2>
+            <span onClick={()=>setDrawer(false)} style={{ cursor:"pointer", color:"#b0b3bc", fontSize:16 }}>✕</span>
           </div>
           {selList.length===0
-            ? <p style={{ color:"#64748B", fontSize:12 }}>No items yet. Browse and add equipment.</p>
+            ? <p style={{ color:"#8f929c", fontSize:12 }}>No items yet. Browse and add equipment.</p>
             : (
               <div>
                 {selList.map(item=>(
-                  <div key={item.id} style={{ display:"flex", alignItems:"center", justifyContent:"space-between", padding:"12px 0", borderBottom:"1px solid #1E293B" }}>
+                  <div key={item.id} style={{ display:"flex", alignItems:"center", justifyContent:"space-between", padding:"12px 0", borderBottom:"1px solid rgba(255,255,255,0.12)" }}>
                     <div>
-                      <div style={{ color:"#E8ECF2", fontSize:12, fontWeight:600 }}>{item.name}</div>
-                      <div style={{ color:"#64748B", fontSize:10 }}>${item.price.toLocaleString()}</div>
+                      <div style={{ color:"#f4f4f5", fontSize:12, fontWeight:600 }}>{item.name}</div>
+                      <div style={{ color:"#8f929c", fontSize:10 }}>${item.price.toLocaleString()}</div>
                     </div>
                     <span 
                       onClick={()=>toggle(item)} 
@@ -1044,13 +1030,13 @@ const KitchenOutfitter = () => {
                     </span>
                   </div>
                 ))}
-                <div style={{ marginTop:20, paddingTop:16, borderTop:"1px solid #1E293B" }}>
+                <div style={{ marginTop:20, paddingTop:16, borderTop:"1px solid rgba(255,255,255,0.12)" }}>
                   <div style={{ display:"flex", justifyContent:"space-between", marginBottom:8 }}>
-                    <span style={{ color:"#64748B", fontSize:11 }}>Items</span>
-                    <span style={{ color:"#E8ECF2", fontSize:11, fontWeight:600 }}>{selList.length}</span>
+                    <span style={{ color:"#8f929c", fontSize:11 }}>Items</span>
+                    <span style={{ color:"#f4f4f5", fontSize:11, fontWeight:600 }}>{selList.length}</span>
                   </div>
                   <div style={{ display:"flex", justifyContent:"space-between", marginBottom:16 }}>
-                    <span style={{ color:"#64748B", fontSize:11 }}>Total</span>
+                    <span style={{ color:"#8f929c", fontSize:11 }}>Total</span>
                     <span style={{ color:"#F4A623", fontSize:16, fontWeight:800 }}>${total.toLocaleString()}</span>
                   </div>
                   <button 

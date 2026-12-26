@@ -18,7 +18,7 @@ const DOCUMENTS = {
         "Fly.io runs the server that stores your work. Cloudflare delivers the website.",
         "Stripe takes payments and receives your email.",
         "Anthropic runs the AI behind the chef panel. When you ask for a review, it receives your recipes, signature dish, prices, and customer choices. It does not receive your name, email, or payment details, unless you typed them into those fields.",
-        "Google and Unsplash supply letter styles and some pictures, so they can see your internet address when a page loads.",
+        "Google supplies letter styles, so it can see your internet address when a page loads.",
       ]],
       ["What we do not do", ["We do not sell your information, show ads, or use advertising trackers."]],
       ["Cookies", ["One cookie keeps you signed in. Your browser also remembers which truck you last opened. Neither one follows you to other websites."]],

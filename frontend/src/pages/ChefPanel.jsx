@@ -34,7 +34,7 @@ const Review = ({ review }) => (
       {review.seats.map((seat) => {
         const [label, tone] = RATINGS[seat.rating];
         return (
-          <section key={seat.seat} className="rounded-xl border border-white/10 bg-[#0d1018] p-4">
+          <section key={seat.seat} className="smoke-well rounded-xl p-4">
             <Persona persona={PERSONAS[seat.seat]} />
             <span className={`mt-3 inline-block rounded-full border px-2.5 py-0.5 text-xs font-semibold ${tone}`}>{label}</span>
             <dl className="mt-3 space-y-3 text-sm">

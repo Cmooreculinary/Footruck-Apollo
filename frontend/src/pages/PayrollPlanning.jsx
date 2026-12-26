@@ -9,7 +9,7 @@ import {
   readCrewSchedule, restorePayrollDraft, summarizeCrew,
 } from "@/lib/payrollPlan.mjs";
 
-const fieldClass = "w-full rounded-lg border border-border-col bg-background-dark px-3 py-2 text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary";
+const fieldClass = "w-full rounded-lg border border-border-col bg-black/40 px-3 py-2 text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary";
 const secondaryButtonClass = "inline-flex items-center justify-center gap-2 rounded-lg border border-border-col px-4 py-2 text-sm font-semibold hover:bg-white/5 disabled:opacity-50";
 const scope = "Base wages in USD. Excludes overtime premiums, tips, taxes, benefits, and compliance checks.";
 
@@ -130,7 +130,7 @@ function PayrollEditor() {
 
           {error && <p role="alert" className="text-primary">{error}</p>}
           <p role="status" className="text-slate-300 empty:hidden">{status}</p>
-          <div className="grid gap-4 rounded-xl border border-border-col bg-surface p-5 sm:grid-cols-2">
+          <div className="grid gap-4 smoke rounded-xl p-5 sm:grid-cols-2">
             <div>
               <p className="text-sm text-slate-400">Hours this week</p>
               <p className="mt-1 font-mono text-xl">{totals ? formatDuration(totals.minutes) : "—"}</p>
@@ -153,7 +153,7 @@ function PayrollEditor() {
             {crew.length === 0 && <p className="mt-4 text-sm text-slate-400">Add a crew member to start planning shifts.</p>}
             <div className="mt-4 space-y-4">
               {crew.map((member, index) => (
-                <fieldset key={member.id} className="rounded-xl border border-border-col bg-surface p-4">
+                <fieldset key={member.id} className="smoke rounded-xl p-4">
                   <legend className="px-2 font-semibold">Crew member {index + 1}</legend>
                   <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-3">
                     <label className="text-sm">
@@ -221,7 +221,7 @@ function PayrollEditor() {
 export default function PayrollPlanning() {
   const { loading, user } = useAuth();
   return (
-    <main className="min-h-screen bg-background-dark font-body text-slate-100 print:bg-white print:text-black">
+    <main className="min-h-screen bg-transparent font-body text-slate-100 print:bg-white print:text-black">
       <SEO title="Payroll Planning & Scheduling"
         description="Plan weekly crew hours and estimate straight-time base wages." url="/payroll" />
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-8">

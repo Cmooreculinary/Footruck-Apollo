@@ -31,11 +31,8 @@ const ChefPanel = lazy(() => import("@/pages/ChefPanel"));
 const StartupBudget = lazy(() => import("@/pages/StartupBudget"));
 const LegalPage = lazy(() => import("@/pages/LegalPage"));
 
-// Hero image for OG tags
-const HERO_IMAGE = "https://images.unsplash.com/photo-1761205059493-77cd6961c875?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MDZ8MHwxfHNlYXJjaHwxfHxmb29kJTIwdHJ1Y2slMjBnb2xkZW4lMjBob3VyJTIwcHJlbWl1bSUyMHN1bnNldHxlbnwwfHx8fDE3NzgyNzkwMjR8MA&ixlib=rb-4.1.0&q=85";
-
 const RouteLoader = () => (
-  <div className="min-h-screen bg-[#0a0d14] text-zinc-100" role="status" aria-live="polite" aria-label="Loading page">
+  <div className="min-h-screen bg-transparent text-zinc-100" role="status" aria-live="polite" aria-label="Loading page">
     <div className="border-b border-white/5 px-6 py-4">
       <div className="h-9 w-40 rounded-lg bg-white/[0.06] animate-pulse" />
     </div>
@@ -99,7 +96,7 @@ const Dashboard = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-[#0a0d14] text-zinc-100" data-testid="dashboard">
+    <div className="min-h-screen bg-transparent text-zinc-100" data-testid="dashboard">
       <SEO 
         title="Dashboard - Foodtruck Apollo"
         description="Your food truck command center. Design, plan, and launch your mobile food business."
@@ -107,20 +104,20 @@ const Dashboard = () => {
       />
 
       {/* Nav */}
-      <nav className="sticky top-0 z-50 glass">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+      <nav className="sticky top-0 z-50 smoke-bar border-b border-white/10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-3">
           <Link to="/" className="flex items-center gap-2.5 hover:opacity-80 transition-opacity">
             <div className="w-9 h-9 rounded-lg bg-[#EC5B13] flex items-center justify-center">
               <Truck className="w-5 h-5 text-white" />
             </div>
-            <span className="font-heading text-2xl font-bold tracking-wide">Foodtruck Apollo</span>
+            <span className="font-heading whitespace-nowrap text-xl sm:text-2xl font-bold tracking-wide">Foodtruck Apollo</span>
           </Link>
           <div className="flex items-center gap-3">
             {loading ? (
               <div className="w-8 h-8 rounded-full bg-zinc-800 animate-pulse" />
             ) : isAuthenticated && user ? (
               <div className="flex items-center gap-3">
-                <Link to="/account" data-testid="account-link" className="flex items-center gap-2.5 bg-white/5 border border-white/10 hover:border-white/30 rounded-full pl-1 pr-4 py-1">
+                <Link to="/account" data-testid="account-link" className="flex items-center gap-2.5 bg-white/5 border border-white/10 hover:border-white/30 rounded-full px-1.5 py-1 sm:pl-1 sm:pr-4" aria-label="Your account">
                   {user.picture ? (
                     <img src={user.picture} alt={user.name} className="w-7 h-7 rounded-full" />
                   ) : (
@@ -128,9 +125,9 @@ const Dashboard = () => {
                       <User className="w-4 h-4 text-[#EC5B13]" />
                     </div>
                   )}
-                  <span className="text-sm font-medium text-white">{user.name?.split(' ')[0]}</span>
+                  <span className="hidden max-w-32 truncate text-sm font-medium text-white sm:inline">{user.name?.split(' ')[0]}</span>
                 </Link>
-                <button onClick={logout} className="text-sm text-zinc-500 hover:text-white transition-colors font-medium" data-testid="logout-btn">
+                <button onClick={logout} className="whitespace-nowrap text-sm text-zinc-400 hover:text-white transition-colors font-medium" data-testid="logout-btn">
                   Sign Out
                 </button>
               </div>
@@ -174,7 +171,7 @@ const Dashboard = () => {
                     key={item.path}
                     to={item.path}
                     data-testid={`nav-${item.name.toLowerCase().replace(/\s+/g, '-')}`}
-                    className="group relative p-5 rounded-2xl border border-white/5 bg-white/[0.02] hover:bg-white/[0.04] hover:border-[#EC5B13]/30 transition-all"
+                    className="group relative p-5 smoke rounded-2xl hover:bg-white/[0.08] hover:border-[#EC5B13]/30 transition-all"
                   >
                     {item.badge && (
                       <span className="absolute top-4 right-4 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#EC5B13]/15 text-[#F4793B] border border-[#EC5B13]/20">{item.badge}</span>
@@ -250,8 +247,8 @@ function App() {
         theme="dark"
         toastOptions={{
           style: {
-            background: '#1a1714',
-            border: '1px solid #2e2820',
+            background: '#1d1f24',
+            border: '1px solid rgba(255,255,255,0.14)',
             color: '#fff',
           },
         }}

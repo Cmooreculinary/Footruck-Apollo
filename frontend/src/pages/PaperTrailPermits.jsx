@@ -8,7 +8,7 @@ import { apiClient } from "@/lib/api";
 import { CATEGORIES, COMMON_REQUIREMENTS, STATUSES, localDate, summarizePermits } from "@/lib/permits.mjs";
 
 const emptyForm = { name: "", category: "health", status: "pending", due_date: "", notes: "" };
-const fieldClass = "w-full bg-background-dark border border-border-col rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-primary";
+const fieldClass = "w-full bg-black/40 border border-border-col rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-primary";
 const labelClass = "block text-xs font-bold text-slate-400 mb-1";
 const categoryNames = Object.fromEntries(CATEGORIES);
 
@@ -83,13 +83,13 @@ const PaperTrailPermits = () => {
   const suggestions = COMMON_REQUIREMENTS.filter((item) => !listed.has(item.name.toLowerCase()));
 
   return (
-    <div className="bg-background-dark font-display text-slate-100 min-h-screen">
+    <div className="bg-transparent font-display text-slate-100 min-h-screen">
       <SEO 
         title="Paper Trail - Permits Navigator"
         description="Keep your own list of food truck permits, inspections, statuses and due dates in one place."
         url="/paper-trail"
       />
-      <header className="px-4 md:px-8 py-4 border-b border-border-col bg-surface">
+      <header className="px-4 md:px-8 py-4 smoke-bar border-b border-white/10">
         <nav className="flex items-center gap-6 md:gap-8 text-sm">
           <Link to="/dashboard" className="text-slate-400 hover:text-slate-200">Dashboard</Link>
           <span className="text-primary font-bold border-b-2 border-primary pb-1">Permits</span>
@@ -118,7 +118,7 @@ const PaperTrailPermits = () => {
         {!isLoading && user && !loadError && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2 space-y-4">
-              <section className="bg-surface border border-border-col rounded-xl" data-testid="permit-list" aria-labelledby="permit-list-heading">
+              <section className="smoke rounded-xl" data-testid="permit-list" aria-labelledby="permit-list-heading">
                 <h2 id="permit-list-heading" className="font-bold uppercase tracking-wide text-sm px-6 py-4 border-b border-border-col">Your list</h2>
                 {permits.length === 0 && <p className="px-6 py-5 text-sm text-slate-400">Nothing here yet. Add a permit below, or start from the common ones.</p>}
                 <ul className="divide-y divide-border-col">
@@ -158,7 +158,7 @@ const PaperTrailPermits = () => {
                 </ul>
               </section>
 
-              <form onSubmit={handleSubmit} className="bg-surface border border-border-col rounded-xl p-6 space-y-4" data-testid="permit-form">
+              <form onSubmit={handleSubmit} className="smoke rounded-xl p-6 space-y-4" data-testid="permit-form">
                 <h2 className="font-bold uppercase tracking-wide text-sm">Add a permit or inspection</h2>
                 <label className="block"><span className={labelClass}>Name</span>
                   <input required maxLength={120} className={fieldClass} value={form.name} data-testid="permit-name"
@@ -195,7 +195,7 @@ const PaperTrailPermits = () => {
             </div>
 
             <div className="space-y-4">
-              <section className="bg-surface border border-border-col rounded-xl p-6" data-testid="progress-card">
+              <section className="smoke rounded-xl p-6" data-testid="progress-card">
                 <div className="flex items-center justify-between mb-3">
                   <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">Approved</h2>
                   <p className="text-2xl font-header font-bold text-primary">{summary.approved} of {summary.total}</p>
@@ -211,7 +211,7 @@ const PaperTrailPermits = () => {
               </section>
 
               {suggestions.length > 0 && (
-                <section className="bg-surface border border-border-col rounded-xl p-6" data-testid="common-requirements">
+                <section className="smoke rounded-xl p-6" data-testid="common-requirements">
                   <h2 className="font-bold text-sm mb-1">Common in the US</h2>
                   <p className="text-xs text-slate-400 mb-3">Ask your local offices which of these apply to you.</p>
                   <ul className="space-y-2">
@@ -231,7 +231,7 @@ const PaperTrailPermits = () => {
                 </section>
               )}
 
-              <section className="bg-surface border border-border-col rounded-xl p-5 flex items-start gap-3">
+              <section className="smoke rounded-xl p-5 flex items-start gap-3">
                 <Lightbulb className="w-5 h-5 text-primary shrink-0" />
                 <p className="text-sm text-slate-400 leading-relaxed">
                   Many health departments ask for proof of a licensed commercial kitchen (commissary) for prep and waste disposal. Ask about it early.

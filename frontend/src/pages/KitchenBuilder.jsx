@@ -411,7 +411,7 @@ const KitchenBuilder = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#0a0d14] text-white font-sans">
+    <div className="min-h-screen bg-transparent text-white font-sans">
       <SEO 
         title="Kitchen Builder - Equipment Layout"
         description="Design your food truck kitchen layout. Click or drag commercial equipment, verify fit, and run practical planning checks."
@@ -419,7 +419,7 @@ const KitchenBuilder = () => {
       />
       
       {/* Header */}
-      <header className="glass sticky top-0 z-50">
+      <header className="smoke-bar border-b border-white/10 sticky top-0 z-50">
         <div className="max-w-[1800px] mx-auto px-4 lg:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Link to="/dashboard" className="flex items-center gap-2.5">
@@ -470,7 +470,7 @@ const KitchenBuilder = () => {
 
       <div className="flex flex-col lg:flex-row max-w-[1800px] mx-auto">
         {/* Left Panel - Equipment Catalog */}
-        <aside className="order-2 lg:order-none w-full lg:w-[320px] shrink-0 border-r border-white/10 h-[60vh] lg:h-[calc(100vh-73px)] overflow-y-auto custom-scrollbar bg-[#111118]">
+        <aside className="order-2 lg:order-none w-full lg:w-[320px] shrink-0 border-r border-white/10 h-[60vh] lg:h-[calc(100vh-73px)] overflow-y-auto custom-scrollbar smoke-bar">
           {/* Search */}
           <div className="p-4 border-b border-white/10">
             <div className="relative">
@@ -548,7 +548,7 @@ const KitchenBuilder = () => {
         </aside>
 
         {/* Main Floor Plan Area */}
-        <main className="order-1 lg:order-none w-full lg:w-auto lg:flex-1 min-w-0 h-[420px] lg:h-[calc(100vh-73px)] bg-[#0a0a0e] relative overflow-hidden">
+        <main className="order-1 lg:order-none w-full lg:w-auto lg:flex-1 min-w-0 h-[420px] lg:h-[calc(100vh-73px)] bg-black/30 relative overflow-hidden">
           {/* Toolbar */}
           <div className="absolute top-4 left-4 right-4 flex flex-wrap items-center justify-between gap-2 z-20">
             <div className="flex items-center gap-2">
@@ -610,7 +610,7 @@ const KitchenBuilder = () => {
           >
             <div
               ref={floorPlanRef}
-              className="relative shrink-0 bg-[#1a1a2e] border-4 border-white/20 rounded-lg shadow-2xl"
+              className="relative shrink-0 bg-[#1d1f25] border-4 border-white/20 rounded-lg shadow-2xl"
               style={{
                 width: `${interior.width * 2.5 * zoom}px`,
                 height: `${interior.depth * 2.5 * zoom}px`,
@@ -705,7 +705,7 @@ const KitchenBuilder = () => {
         </main>
 
         {/* Right Panel - Summary */}
-        <aside className="order-3 lg:order-none w-full lg:w-[280px] shrink-0 border-l border-white/10 lg:h-[calc(100vh-73px)] overflow-y-auto custom-scrollbar bg-[#111118] p-5">
+        <aside className="order-3 lg:order-none w-full lg:w-[280px] shrink-0 border-l border-white/10 lg:h-[calc(100vh-73px)] overflow-y-auto custom-scrollbar smoke-bar p-5">
           {/* Space Stats */}
           <div className="mb-6">
             <h3 className="text-xs text-white/60 uppercase tracking-widest font-bold mb-3">Space Utilization</h3>
@@ -741,7 +741,7 @@ const KitchenBuilder = () => {
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="text-sm">{equipData.icon} {equipData.name}</span>
+                      <span className="text-sm">{equipData.name}</span>
                       <span className="text-xs text-[#EC5B13]">${equipData.cost}</span>
                     </div>
                   </div>

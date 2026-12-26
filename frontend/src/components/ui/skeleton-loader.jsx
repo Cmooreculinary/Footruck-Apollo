@@ -35,7 +35,7 @@ export const SkeletonText = ({ lines = 3, className = "" }) => (
 );
 
 export const SkeletonCard = ({ className = "" }) => (
-  <div className={`p-4 rounded-xl border border-industrial-gray bg-background-dark/50 ${className}`}>
+  <div className={`p-4 rounded-xl border border-industrial-gray bg-black/40 ${className}`}>
     <Skeleton style={{ height: "120px", marginBottom: "12px" }} />
     <Skeleton style={{ height: "20px", width: "70%", marginBottom: "8px" }} />
     <Skeleton style={{ height: "14px", width: "40%" }} />
