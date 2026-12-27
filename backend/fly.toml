@@ -1,8 +1,10 @@
 # Fly.io config for the Foodtruck Apollo API.
 # Deploy: GitHub Actions -> "Deploy backend to Fly.io" -> Run workflow (manual only).
-# Secrets live on Fly, never in this repo. Set once, from your own machine:
-#   fly secrets set --app bca-foodtruck-apollo-api JWT_SECRET=... STRIPE_API_KEY=... \
-#       STRIPE_WEBHOOK_SECRET=... CORS_ORIGINS=https://apollo.bcappz.com
+# Secrets live on Fly, never in this repo. The deploy workflow creates JWT_SECRET if it is
+# missing. To sell in the shop, also set STRIPE_API_KEY and STRIPE_WEBHOOK_SECRET:
+#   fly secrets set --app bca-foodtruck-apollo-api STRIPE_API_KEY=... STRIPE_WEBHOOK_SECRET=...
+# CORS_ORIGINS (below) lists the website addresses that may make changes. A Fly secret with
+# the same name would override it.
 # Exactly one machine: SQLite lives on that machine's volume.
 app = "bca-foodtruck-apollo-api"
 primary_region = "iad"
@@ -15,6 +17,7 @@ primary_region = "iad"
   DB_NAME = "foodtruck_production"
   COOKIE_SECURE = "true"
   PORT = "8000"
+  CORS_ORIGINS = "https://apollo.bcappz.com,https://footruck-apollo.cmoorenigeria.workers.dev"
 
 [[mounts]]
   source = "apollo_data"

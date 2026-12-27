@@ -9,6 +9,7 @@ endpoints.
 
 - `frontend/`: React 19 and Vite application
 - `backend/`: FastAPI application and pytest suite
+- `edge/`: the Cloudflare Worker in front of the site and the API (`node --test edge/*.test.mjs`)
 - `backend/Dockerfile`, `backend/fly.toml`: Fly.io backend deployment
 - `.github/workflows/`: manual deploys (`fly-backend.yml`, `cloudflare.yml`)
 
@@ -71,27 +72,37 @@ Optional integration test variables:
 
 ## Deployment
 
-- Frontend: Cloudflare, built from `frontend/` by `.github/workflows/cloudflare.yml`.
-  Site: https://apollo.bcappz.com
-- Backend API: Fly.io app `bca-foodtruck-apollo-api` (org `blue-collar-appz`), deployed by
-  the manual `Deploy backend to Fly.io` workflow. API: https://api-apollo.bcappz.com
+A Cloudflare Worker (`edge/worker.js`) is the front door. It serves the website and
+forwards `/api` to the server named in `API_ORIGIN`, so both share one address and sign-in
+works on phones without a custom domain. Until `API_ORIGIN` is set, visitors are treated as
+signed out and accounts and saving are off. It is deployed one of two ways:
 
-Both domains are assumed until confirmed. The frontend and API share a parent domain so
-login cookies work on phones. To change a domain:
+- With the built site bundled: the manual `Deploy to Cloudflare` workflow (`wrangler.jsonc`,
+  where `API_ORIGIN` is switched on after the server is deployed).
+- Through the Cloudflare API without bundled files: it reads them from KV (`SITE_KV`), filled
+  on first use from `STATIC_ORIGIN` at the commit `STATIC_REF`. That commit must hold the
+  built files and an `asset-manifest.json` listing them.
 
-- Backend: set `CORS_ORIGINS` (a Fly secret) and optionally `FRONTEND_URL`.
-- Frontend: set the repository variables `VITE_BACKEND_URL`, `VITE_SITE_URL` and
-  `VITE_SUPPORT_URL` (Help / Contact link, falls back to https://bcappz.com).
-- Static files: search and replace `apollo.bcappz.com` in `frontend/public/sitemap.xml`
+Preview address: https://footruck-apollo.cmoorenigeria.workers.dev
+
+The server is the Fly.io app `bca-foodtruck-apollo-api` (org `blue-collar-appz`), deployed by
+the manual `Deploy backend to Fly.io` workflow. The deploy needs only the `FLY_API_TOKEN`
+repository secret.
+
+- Leave the `VITE_BACKEND_URL` repository variable unset, so the site calls `/api` on its own address.
+- A new website address must be added to `CORS_ORIGINS` in `backend/fly.toml`, or saving is refused.
+- Other repository variables: `VITE_SITE_URL` and `VITE_SUPPORT_URL` (Help / Contact link,
+  falls back to https://bcappz.com). For a new domain, also update `frontend/public/sitemap.xml`
   and `frontend/public/robots.txt`.
 
 The backend runs on exactly one Fly machine and stores SQLite data on the volume mounted
 at `/var/data`. Do not move `SQLITE_PATH` off the volume or user data is lost on deploy.
 The machine stops when idle and wakes on the next request.
 
-Secrets live on Fly, never in Git: `fly secrets set --app bca-foodtruck-apollo-api
-JWT_SECRET=... STRIPE_API_KEY=... STRIPE_WEBHOOK_SECRET=... CORS_ORIGINS=...`.
-The deploy workflow only checks that these names exist. One-time prices live in `SHOP_ITEMS`
+Secrets live on Fly, never in Git. The deploy workflow creates `JWT_SECRET` if it is missing.
+The shop is off, so Stripe keys are not needed yet; before switching it on, set `STRIPE_API_KEY`
+and `STRIPE_WEBHOOK_SECRET` with `fly secrets set --app bca-foodtruck-apollo-api`.
+One-time prices live in `SHOP_ITEMS`
 in `backend/server.py` and stay off sale until `SHOP_ENABLED=1`. Monthly plans are no longer sold.
 Stripe Managed Payments must be switched on in the Stripe Dashboard first; it adds and files the sales tax.
 
