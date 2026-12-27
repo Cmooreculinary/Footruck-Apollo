@@ -37,7 +37,7 @@ class FakeCursor:
         self.docs.sort(key=lambda doc: doc.get(key) or "", reverse=reverse)
         return self
 
-    async def to_list(self, length):
+    async def to_list(self, length=None):
         return [deepcopy(doc) for doc in self.docs[:length]]
 
 
@@ -91,6 +91,9 @@ class FakeCollection:
                 return SimpleNamespace(deleted_count=1)
         return SimpleNamespace(deleted_count=0)
 
+    async def keep_newest(self, query, keep):
+        """Pruning is tested on the real store in test_saved_work.py."""
+
     @staticmethod
     def _matches(doc, query):
         return all(
@@ -122,6 +125,8 @@ class FakeDB:
             self._collections[name] = FakeCollection()
         return self._collections[name]
 
+    __getitem__ = __getattr__
+
 
 @pytest.fixture
 def fake_db(monkeypatch):
@@ -136,7 +141,7 @@ def client(fake_db):
 
 
 def seed_user(fake_db, token="session_token", user_id="user_123", expires_at=None):
-    from jose import jwt
+    import jwt
 
     expires_at = expires_at or datetime.now(timezone.utc) + timedelta(hours=1)
     fake_db.users.docs.append(

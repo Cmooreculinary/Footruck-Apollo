@@ -9,6 +9,7 @@ import pytest
 
 import chef_panel
 import server
+import sqlite_motor
 from test_billing import client, fake_stripe, send_event  # noqa: F401  (fixtures)
 
 DESIGN = {"primary_color": "#FFF", "accent_color": "#000", "finish_type": "CATALOG", "business_name": "Tacos"}
@@ -157,6 +158,52 @@ def test_bought_reviews_arrive_exactly_once(client, fake_stripe, shop_open):
     assert wallet(client)["balance"] == 10_000
     # A one-time purchase must never create a monthly plan.
     assert client.get("/api/subscription/status").json()["subscription"] is None
+
+
+def test_a_payment_is_not_lost_when_the_server_stops_halfway(client, fake_stripe, shop_open, monkeypatch):
+    """The first report changes the wallet or the purchase, then the server dies. The next one finishes."""
+    for stopped_after in ("wallets", "purchases"):
+        session_id = checkout(client).json()["url"].rsplit("/", 1)[1]
+        paid = {"id": session_id, "payment_status": "paid", "payment_intent": f"pi_{session_id}"}
+        before = wallet(client)["reviews"]
+        real_update = sqlite_motor.AsyncSQLiteCollection.update_one
+
+        async def update_then_stop(self, query, update, upsert=False):
+            result = await real_update(self, query, update, upsert)
+            if self.collection_name == stopped_after and not upsert:
+                raise RuntimeError("server stopped")
+            return result
+
+        with monkeypatch.context() as patch:
+            patch.setattr(sqlite_motor.AsyncSQLiteCollection, "update_one", update_then_stop)
+            with pytest.raises(RuntimeError):
+                asyncio.run(server.deliver_purchase(paid))
+        asyncio.run(server.deliver_purchase(paid))
+        asyncio.run(server.deliver_purchase(paid))
+        assert wallet(client)["reviews"] == before + 5
+
+
+def test_an_abandoned_payment_page_is_closed_for_good(client, fake_stripe, shop_open):
+    checkout(client, "pro")
+    fake_stripe.sessions["cs_1"]["status"] = "expired"
+    checkout(client, "pro")
+    fake_stripe.calls.clear()
+    checkout(client, "pro")
+    assert ("session.retrieve", "cs_1") not in fake_stripe.calls
+    send_event(client, "checkout.session.expired", {"id": "cs_3"})
+    assert client.get("/api/auth/export").json()["purchases"][-1]["status"] == "expired"
+
+
+def test_an_account_is_not_deleted_while_a_bank_payment_clears(client, fake_stripe, shop_open):
+    checkout(client)
+    fake_stripe.sessions["cs_1"]["status"] = "complete"
+    assert client.post("/api/auth/delete-account", json={"password": "taco-truck-1"}).status_code == 409
+    assert client.get("/api/auth/me").status_code == 200
+
+
+def test_stripe_is_asked_to_try_again_when_its_key_is_missing(client, monkeypatch):
+    monkeypatch.delenv("STRIPE_API_KEY", raising=False)
+    assert client.post("/api/webhook/stripe", content="{}").status_code == 500
 
 
 def test_a_refund_takes_the_purchase_back_once(client, fake_stripe, shop_open):

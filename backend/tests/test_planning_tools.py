@@ -67,10 +67,23 @@ def test_recipe_keeps_its_yield_and_waste(signed_in):
     assert signed_in.post("/api/recipes", json={**RECIPE, "batch_yield": 0}).status_code == 422
 
 
-def test_newest_recipe_is_listed_after_many_saves(signed_in):
-    for number in range(103):
-        signed_in.post("/api/recipes", json={**RECIPE, "name": f"Recipe {number}"})
-    assert signed_in.get("/api/recipes").json()[0]["name"] == "Recipe 102"
+def test_saving_a_recipe_again_never_hides_the_others(signed_in):
+    signed_in.post("/api/recipes", json={**RECIPE, "name": "Slaw"})
+    for servings in range(1, 104):
+        saved = signed_in.post("/api/recipes", json={**RECIPE, "name": " tacos " if servings % 2 else "Tacos", "batch_yield": servings})
+        assert saved.status_code == 200
+    listed = signed_in.get("/api/recipes").json()
+    assert [(recipe["name"].strip().lower(), recipe["batch_yield"]) for recipe in listed] == [("tacos", 103), ("slaw", RECIPE["batch_yield"])]
+
+
+def test_recipes_have_a_limit_and_can_be_deleted(signed_in, monkeypatch):
+    monkeypatch.setattr(server, "MAX_SAVED_ITEMS", 2)
+    save = lambda name: signed_in.post("/api/recipes", json={**RECIPE, "name": name})
+    first = save("One").json()["id"]
+    assert [save(name).status_code for name in ("Two", "Three", "two")] == [200, 409, 200]
+    assert signed_in.delete(f"/api/recipes/{first}").status_code == 200
+    assert signed_in.delete(f"/api/recipes/{first}").status_code == 404
+    assert save("Three").status_code == 200
 
 
 def test_break_even_can_be_saved_when_price_is_below_cost(signed_in):

@@ -55,7 +55,7 @@ def test_recovery_does_not_reveal_who_has_an_account(client):
 
 
 def test_account_without_a_recovery_code_cannot_be_reset(client):
-    asyncio.run(server.db.users.update_one({"email": EMAIL}, {"$unset": {"recovery_code_hash": ""}}))
+    asyncio.run(server.db.users.update_one({"email": EMAIL}, {"$set": {"recovery_code_hash": None}}))
     assert reset(client, "").status_code == 401
 
 

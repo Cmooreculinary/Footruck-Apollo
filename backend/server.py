@@ -2,18 +2,20 @@ from fastapi import FastAPI, APIRouter, HTTPException, Request, Response
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import JSONResponse
-from sqlite_motor import AsyncSQLiteClient
+from sqlite_motor import AsyncSQLiteClient, InvalidDocument
 import chef_panel
 from contextlib import asynccontextmanager
 import asyncio
 import hashlib
 import hmac
+import jwt
 import os
 import logging
 import re
 import secrets
 import time
 from pathlib import Path
+from passlib.hash import bcrypt
 from pydantic import AfterValidator, BaseModel, EmailStr, Field, ConfigDict, StringConstraints
 from typing import Annotated, List, Literal, NamedTuple, Optional, Dict, Any
 import uuid
@@ -96,9 +98,7 @@ async def get_current_user(request: Request) -> Optional[User]:
         return None
 
     try:
-        from jose import jwt, JWTError
-        secret = jwt_secret()
-        payload = jwt.decode(session_token, secret, algorithms=["HS256"])
+        payload = jwt.decode(session_token, jwt_secret(), algorithms=["HS256"])
         user_id: str = payload.get("user_id")
         if not user_id:
             return None
@@ -483,15 +483,19 @@ class SimulationProgressCreate(BaseModel):
     satisfaction: int = 0
 
 
-class TrainingDocument(BaseModel):
+class TrainingDocumentDetails(BaseModel):
+    """What the list shows. The file itself is sent only when someone opens it."""
     model_config = ConfigDict(extra="ignore")
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     name: str
     category: str = "general"  # safety, service, emergency, general
     file_type: str  # mime type, e.g. application/pdf
     size: int  # bytes
-    data_url: str  # base64 data URL (kept small: <2MB validated client side)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class TrainingDocument(TrainingDocumentDetails):
+    data_url: str  # base64 data URL
 
 
 class TrainingDocumentCreate(BaseModel):
@@ -547,10 +551,7 @@ async def find_user_by_email(email: str) -> Optional[Dict[str, Any]]:
     """Exact match first. Accounts made before emails were normalized may be stored with capitals."""
     return (
         await db.users.find_one({"email": email}, {"_id": 0})
-        or await db.users.find_one({"email": normalize_email(email)}, {"_id": 0})
-        or await db.users.find_one(
-            {"email": {"$regex": f"^{re.escape(normalize_email(email))}$", "$options": "i"}}, {"_id": 0}
-        )
+        or await db.users.find_one({"email": {"$ignore_case": normalize_email(email)}}, {"_id": 0})
     )
 
 
@@ -572,11 +573,37 @@ def record_failed_login(email: str) -> None:
     _failed_logins.setdefault(email, []).append(time.monotonic())
 
 
+def start_attempt(key: str, too_many: str) -> None:
+    """Count a try before checking it, so guesses sent at the same moment cannot slip past the limit.
+
+    Clear the count with _failed_logins.pop(key, None) once the secret turns out to be right.
+    """
+    if len(recent_failed_logins(key)) >= MAX_FAILED_LOGINS:
+        raise HTTPException(status_code=429, detail=too_many)
+    record_failed_login(key)
+
+
+# Password hashing is slow on purpose. In a thread, it does not make every other owner wait.
+async def hash_password(password: str) -> str:
+    return await asyncio.to_thread(bcrypt.hash, password)
+
+
+async def password_matches(password: str, password_hash: Optional[str]) -> bool:
+    if not password_hash:
+        return False
+    try:
+        return await asyncio.to_thread(bcrypt.verify, password, password_hash)
+    except ValueError:  # Not something bcrypt can read, so not the password.
+        return False
+
+
 def check_new_password(value: str) -> str:
     if len(value) < MIN_PASSWORD_LENGTH:
         raise ValueError(f"Password must be at least {MIN_PASSWORD_LENGTH} characters")
     if len(value.encode("utf-8")) > MAX_PASSWORD_BYTES:
         raise ValueError("Password is too long")
+    if "\x00" in value:
+        raise ValueError("Password has a character that cannot be used")
     return value
 
 
@@ -620,14 +647,12 @@ def hash_recovery_code(code: str) -> str:
 
 
 def create_session_token(user_id: str, session_version: int = 0) -> str:
-    from jose import jwt
-    secret = jwt_secret()
     payload = {
         "user_id": user_id,
         "ver": session_version,
         "exp": datetime.now(timezone.utc) + timedelta(days=7)
     }
-    return jwt.encode(payload, secret, algorithm="HS256")
+    return jwt.encode(payload, jwt_secret(), algorithm="HS256")
 
 
 def set_session_cookie(response: Response, session_token: str) -> None:
@@ -650,20 +675,21 @@ def set_session_cookie(response: Response, session_token: str) -> None:
 @api_router.post("/auth/register")
 async def register(body: RegisterRequest, response: Response):
     """Register a new user with email and password"""
-    from passlib.hash import bcrypt
     email = normalize_email(body.email)
     if await find_user_by_email(email):
         raise HTTPException(status_code=400, detail="Email already registered")
     user_id = f"user_{uuid.uuid4().hex[:12]}"
     recovery_code = new_recovery_code()
-    await db.users.insert_one({
+    # Look and create in one step, so a double tap cannot make two accounts.
+    created = await db.users.update_one({"email": email}, {"$setOnInsert": {
         "user_id": user_id,
-        "email": email,
         "name": body.name,
-        "password_hash": bcrypt.hash(body.password),
+        "password_hash": await hash_password(body.password),
         "recovery_code_hash": hash_recovery_code(recovery_code),
-        "created_at": datetime.now(timezone.utc).isoformat()
-    })
+        "created_at": now_iso(),
+    }}, upsert=True)
+    if not created.upserted_id:
+        raise HTTPException(status_code=400, detail="Email already registered")
     session_token = create_session_token(user_id)
     set_session_cookie(response, session_token)
     return {"user_id": user_id, "email": email, "name": body.name, "recovery_code": recovery_code}
@@ -671,14 +697,10 @@ async def register(body: RegisterRequest, response: Response):
 @api_router.post("/auth/login")
 async def login(body: LoginRequest, response: Response):
     """Login with email and password"""
-    from passlib.hash import bcrypt
     email = normalize_email(body.email)
-    if len(recent_failed_logins(email)) >= MAX_FAILED_LOGINS:
-        raise HTTPException(status_code=429, detail="Too many failed sign-ins. Wait 15 minutes and try again.")
+    start_attempt(email, "Too many failed sign-ins. Wait 15 minutes and try again.")
     user = await find_user_by_email(body.email)
-    password_hash = (user or {}).get("password_hash")
-    if not password_hash or not bcrypt.verify(body.password, password_hash):
-        record_failed_login(email)
+    if not await password_matches(body.password, (user or {}).get("password_hash")):
         raise HTTPException(status_code=401, detail="Invalid email or password")
     _failed_logins.pop(email, None)
     session_token = create_session_token(user["user_id"], user.get("session_version", 0))
@@ -713,17 +735,15 @@ async def logout(response: Response):
 
 async def confirm_password(request: Request, password: str) -> Dict[str, Any]:
     """The signed-in account, once its password is typed again. Required before risky changes."""
-    from passlib.hash import bcrypt
     user = await get_current_user(request)
     if not user:
         raise HTTPException(status_code=401, detail="Not authenticated")
     email = normalize_email(user.email)
-    if len(recent_failed_logins(email)) >= MAX_FAILED_LOGINS:
-        raise HTTPException(status_code=429, detail="Too many wrong passwords. Wait 15 minutes and try again.")
+    start_attempt(email, "Too many wrong passwords. Wait 15 minutes and try again.")
     account = await db.users.find_one({"user_id": user.user_id}, {"_id": 0})
-    if not account.get("password_hash") or not bcrypt.verify(password, account["password_hash"]):
-        record_failed_login(email)
+    if not account or not await password_matches(password, account.get("password_hash")):
         raise HTTPException(status_code=403, detail="That password is not right")
+    _failed_logins.pop(email, None)
     return account
 
 
@@ -739,19 +759,16 @@ async def end_other_sessions(account: Dict[str, Any], response: Response, **chan
 @api_router.post("/auth/reset-password")
 async def reset_password(body: ResetPasswordRequest, response: Response):
     """Set a new password with the recovery code. The code works once and is replaced."""
-    from passlib.hash import bcrypt
     attempts_key = f"recovery:{normalize_email(body.email)}"
-    if len(recent_failed_logins(attempts_key)) >= MAX_FAILED_LOGINS:
-        raise HTTPException(status_code=429, detail="Too many tries. Wait 15 minutes and try again.")
+    start_attempt(attempts_key, "Too many tries. Wait 15 minutes and try again.")
     account = await find_user_by_email(body.email)
     stored = (account or {}).get("recovery_code_hash") or ""
     if not hmac.compare_digest(stored, hash_recovery_code(body.recovery_code)):
-        record_failed_login(attempts_key)
         raise HTTPException(status_code=401, detail="That email and recovery code do not match")
     recovery_code = new_recovery_code()
     await end_other_sessions(
         account, response,
-        password_hash=bcrypt.hash(body.new_password),
+        password_hash=await hash_password(body.new_password),
         recovery_code_hash=hash_recovery_code(recovery_code),
     )
     _failed_logins.pop(attempts_key, None)
@@ -774,9 +791,8 @@ async def replace_recovery_code(body: PasswordConfirmation, request: Request):
 
 @api_router.post("/auth/change-password")
 async def change_password(body: ChangePasswordRequest, request: Request, response: Response):
-    from passlib.hash import bcrypt
     account = await confirm_password(request, body.password)
-    await end_other_sessions(account, response, password_hash=bcrypt.hash(body.new_password))
+    await end_other_sessions(account, response, password_hash=await hash_password(body.new_password))
     return {"message": "Password changed. Your other devices are signed out."}
 
 
@@ -822,7 +838,11 @@ async def delete_account(body: PasswordConfirmation, request: Request, response:
                 status_code=502,
                 detail="We could not reach the payment service to stop your plan, so nothing was deleted. Please try again.",
             )
-    await close_open_payment_pages(owner)
+    if await close_open_payment_pages(owner):
+        raise HTTPException(
+            status_code=409,
+            detail="Your bank is still confirming a payment, so nothing was deleted. Please try again in a few days.",
+        )
     for name in OWNED_COLLECTIONS:
         await db[name].delete_many(owner)
     await db.users.delete_one(owner)
@@ -1030,7 +1050,9 @@ async def close_open_payment_pages(query: Dict[str, str]) -> bool:
         for purchase in pending:
             session = await asyncio.to_thread(stripe.checkout.Session.retrieve, purchase["session_id"])
             if session.get("status") == "open":
-                await asyncio.to_thread(stripe.checkout.Session.expire, purchase["session_id"])
+                session = await asyncio.to_thread(stripe.checkout.Session.expire, purchase["session_id"])
+            if session.get("status") == "expired":
+                await _handle_page_expired(session)
             elif session.get("status") == "complete":
                 # Stripe's own message about this payment may be late or lost.
                 await deliver_purchase(session)
@@ -1044,28 +1066,31 @@ async def close_open_payment_pages(query: Dict[str, str]) -> bool:
     return still_clearing
 
 
-async def change_wallet(purchase: Dict[str, Any], direction: int) -> None:
-    item = SHOP_ITEMS[purchase["item_id"]]
-    await get_wallet(purchase["user_id"])
-    changes: Dict[str, Any] = {"$inc": {"reviews": direction * item.reviews}}
-    if item.pro:
-        changes["$set"] = {"pro": direction > 0}
-    await db.wallets.update_one({"user_id": purchase["user_id"]}, changes)
-
-
 async def deliver_purchase(session: Any) -> None:
-    """Hand over what was bought exactly once, however often Stripe or the browser reports the payment."""
+    """Hand over what was bought exactly once, however often Stripe or the browser reports the payment.
+
+    The wallet notes which payments it has handed over, in the same write. So if the server stops
+    halfway, the next report finishes the job without giving anything twice.
+    """
     if session.get("payment_status") != "paid":
         return
-    result = await db.purchases.update_one(
-        {"session_id": session["id"], "status": "pending"},
+    session_id = session["id"]
+    purchase = await db.purchases.find_one({"session_id": session_id})
+    if not purchase:
+        logging.error(f"Payment without a purchase record: {session_id}")
+        return
+    if purchase["status"] != "pending":
+        return
+    item = SHOP_ITEMS[purchase["item_id"]]
+    await get_wallet(purchase["user_id"])
+    await db.wallets.update_one(
+        {"user_id": purchase["user_id"], f"delivered.{session_id}": {"$exists": False}},
+        {"$inc": {"reviews": item.reviews}, "$set": {f"delivered.{session_id}": True, **({"pro": True} if item.pro else {})}},
+    )
+    await db.purchases.update_one(
+        {"session_id": session_id, "status": "pending"},
         {"$set": {"status": "paid", "payment_intent": session.get("payment_intent"), "paid_at": now_iso()}},
     )
-    purchase = await db.purchases.find_one({"session_id": session["id"]})
-    if not purchase:
-        logging.error(f"Payment without a purchase record: {session['id']}")
-    elif result.modified_count:
-        await change_wallet(purchase, 1)
 
 
 async def take_back_purchase(payment_intent: Optional[str], status: str) -> None:
@@ -1073,9 +1098,15 @@ async def take_back_purchase(payment_intent: Optional[str], status: str) -> None
         return
     paid = {"payment_intent": payment_intent, "status": "paid"}
     purchase = await db.purchases.find_one(paid)
-    result = await db.purchases.update_one(paid, {"$set": {"status": status}})
-    if purchase and result.modified_count:
-        await change_wallet(purchase, -1)
+    if not purchase:
+        return
+    item = SHOP_ITEMS[purchase["item_id"]]
+    delivered = f"delivered.{purchase['session_id']}"
+    await db.wallets.update_one(
+        {"user_id": purchase["user_id"], delivered: True},
+        {"$inc": {"reviews": -item.reviews}, "$set": {delivered: False, **({"pro": False} if item.pro else {})}},
+    )
+    await db.purchases.update_one(paid, {"$set": {"status": status}})
 
 
 async def _handle_charge_refunded(data: dict):
@@ -1093,6 +1124,11 @@ async def _handle_dispute_closed(data: dict):
 async def _handle_payment_failed(data: dict):
     """A bank payment that was still clearing did not go through."""
     await db.purchases.update_one({"session_id": data.get("id"), "status": "pending"}, {"$set": {"status": "failed"}})
+
+
+async def _handle_page_expired(data: dict):
+    """The buyer left the payment page without paying, and it can no longer be paid."""
+    await db.purchases.update_one({"session_id": data.get("id"), "status": "pending"}, {"$set": {"status": "expired"}})
 
 
 @api_router.get("/shop/checkout/{session_id}")
@@ -1486,9 +1522,9 @@ _WEBHOOK_HANDLERS = {
     "checkout.session.completed": _handle_checkout_completed,
     "customer.subscription.updated": _handle_subscription_updated,
     "customer.subscription.deleted": _handle_subscription_cancelled,
-    "customer.subscription.canceled": _handle_subscription_cancelled,
     "checkout.session.async_payment_succeeded": _handle_checkout_completed,
     "checkout.session.async_payment_failed": _handle_payment_failed,
+    "checkout.session.expired": _handle_page_expired,
     "charge.refunded": _handle_charge_refunded,
     "charge.dispute.closed": _handle_dispute_closed,
 }
@@ -1498,12 +1534,7 @@ _WEBHOOK_HANDLERS = {
 async def stripe_webhook(request: Request):
     """Handle Stripe webhooks for subscriptions"""
     
-    api_key = os.environ.get("STRIPE_API_KEY")
-    if not api_key:
-        return {"status": "error", "message": "Stripe not configured"}
-    
-    stripe.api_key = api_key
-    
+    configure_stripe()  # An error answer makes Stripe send the event again later.
     try:
         body = await request.body()
         webhook_secret = os.environ.get("STRIPE_WEBHOOK_SECRET")
@@ -1600,6 +1631,18 @@ async def cancel_subscription(request: Request):
     }
 
 
+# Only the newest save is ever opened. A few older ones stay, in case one is needed back.
+KEPT_VERSIONS = 5
+MAX_SAVED_ITEMS = 100
+
+
+async def save_version(collection: str, record: BaseModel, fields: Dict[str, Any], keep: int = KEPT_VERSIONS,
+                       query: Optional[Dict[str, Any]] = None) -> None:
+    """Store a record with its owner, then drop all but the newest ones that match."""
+    await db[collection].insert_one({**serialize_doc(record.model_dump()), **fields})
+    await db[collection].keep_newest(query or fields, keep)
+
+
 # Truck Design endpoints
 @api_router.post("/truck-designs", response_model=TruckDesign)
 async def create_truck_design(input: TruckDesignCreate, request: Request, truck_id: Optional[str] = None):
@@ -1632,11 +1675,27 @@ async def get_latest_truck_design(request: Request, truck_id: Optional[str] = No
 # Recipe endpoints
 @api_router.post("/recipes", response_model=Recipe)
 async def create_recipe(input: RecipeCreate, request: Request):
-    recipe_obj = Recipe(**input.model_dump())
-    doc = serialize_doc(recipe_obj.model_dump())
-    doc.update(owner_query(await get_current_user(request)))
-    await db.recipes.insert_one(doc)
-    return recipe_obj
+    """Saving under a name you already used replaces that recipe."""
+    owner = owner_query(await get_current_user(request))
+    recipe = Recipe(**input.model_dump())
+    same_name = recipe.name.strip().lower()
+    saved = await db.recipes.find(owner).to_list()
+    replaced = [old["id"] for old in saved if old["name"].strip().lower() == same_name]
+    if not replaced and len(saved) >= MAX_SAVED_ITEMS:
+        raise HTTPException(status_code=409, detail=f"You can keep {MAX_SAVED_ITEMS} recipes. Delete one to add another.")
+    await db.recipes.insert_one({**serialize_doc(recipe.model_dump()), **owner})
+    for recipe_id in replaced:
+        await db.recipes.delete_one({"id": recipe_id, **owner})
+    return recipe
+
+
+@api_router.delete("/recipes/{recipe_id}")
+async def delete_recipe(recipe_id: str, request: Request):
+    owner = owner_query(await get_current_user(request))
+    if not (await db.recipes.delete_one({"id": recipe_id, **owner})).deleted_count:
+        raise HTTPException(status_code=404, detail="Recipe not found")
+    return {"deleted": True}
+
 
 @api_router.get("/recipes", response_model=List[Recipe])
 async def get_recipes(request: Request):
@@ -1661,9 +1720,7 @@ async def get_latest_recipe(request: Request):
 @api_router.post("/customer-profiles", response_model=CustomerProfile)
 async def create_customer_profile(input: CustomerProfileCreate, request: Request):
     profile_obj = CustomerProfile(**input.model_dump())
-    doc = serialize_doc(profile_obj.model_dump())
-    doc.update(owner_query(await get_current_user(request)))
-    await db.customer_profiles.insert_one(doc)
+    await save_version("customer_profiles", profile_obj, owner_query(await get_current_user(request)))
     return profile_obj
 
 @api_router.get("/customer-profiles", response_model=List[CustomerProfile])
@@ -1685,9 +1742,7 @@ async def get_latest_customer_profile(request: Request):
 @api_router.post("/dishes", response_model=SignatureDish)
 async def create_dish(input: SignatureDishCreate, request: Request):
     dish_obj = SignatureDish(**input.model_dump())
-    doc = serialize_doc(dish_obj.model_dump())
-    doc.update(owner_query(await get_current_user(request)))
-    await db.dishes.insert_one(doc)
+    await save_version("dishes", dish_obj, owner_query(await get_current_user(request)))
     return dish_obj
 
 @api_router.get("/dishes", response_model=List[SignatureDish])
@@ -1709,9 +1764,7 @@ async def get_latest_dish(request: Request):
 @api_router.post("/assessments", response_model=Assessment)
 async def create_assessment(input: AssessmentCreate, request: Request):
     assessment_obj = Assessment(**input.model_dump())
-    doc = serialize_doc(assessment_obj.model_dump())
-    doc.update(owner_query(await get_current_user(request)))
-    await db.assessments.insert_one(doc)
+    await save_version("assessments", assessment_obj, owner_query(await get_current_user(request)))
     return assessment_obj
 
 @api_router.get("/assessments", response_model=List[Assessment])
@@ -1726,9 +1779,7 @@ async def get_assessments(request: Request):
 @api_router.post("/break-even", response_model=BreakEvenScenario)
 async def create_break_even_scenario(input: BreakEvenScenarioCreate, request: Request):
     scenario_obj = BreakEvenScenario(**input.model_dump())
-    doc = serialize_doc(scenario_obj.model_dump())
-    doc.update(owner_query(await get_current_user(request)))
-    await db.break_even_scenarios.insert_one(doc)
+    await save_version("break_even_scenarios", scenario_obj, owner_query(await get_current_user(request)))
     return scenario_obj
 
 @api_router.get("/break-even", response_model=List[BreakEvenScenario])
@@ -1750,9 +1801,10 @@ async def get_latest_break_even(request: Request):
 @api_router.post("/permits", response_model=Permit)
 async def create_permit(input: PermitCreate, request: Request):
     permit_obj = Permit(**input.model_dump())
-    doc = serialize_doc(permit_obj.model_dump())
-    doc.update(owner_query(await get_current_user(request)))
-    await db.permits.insert_one(doc)
+    owner = owner_query(await get_current_user(request))
+    if await db.permits.count_documents(owner) >= MAX_SAVED_ITEMS:
+        raise HTTPException(status_code=409, detail=f"You can keep {MAX_SAVED_ITEMS} permits. Remove one to add another.")
+    await db.permits.insert_one({**serialize_doc(permit_obj.model_dump()), **owner})
     return permit_obj
 
 @api_router.get("/permits", response_model=List[Permit])
@@ -1788,9 +1840,9 @@ async def delete_permit(permit_id: str, request: Request):
 @api_router.post("/kitchen-layouts", response_model=KitchenLayout)
 async def create_kitchen_layout(input: KitchenLayoutCreate, request: Request, truck_id: Optional[str] = None):
     layout = KitchenLayout(**input.model_dump())
-    doc = serialize_doc(layout.model_dump())
-    doc.update(await check_truck(owner_query(await get_current_user(request)), truck_id))
-    await db.kitchen_layouts.insert_one(doc)
+    owner = owner_query(await get_current_user(request))
+    fields = await check_truck(owner, truck_id)
+    await save_version("kitchen_layouts", layout, fields, query=truck_query(owner, truck_id))
     return layout
 
 @api_router.get("/kitchen-layouts/latest", response_model=Optional[KitchenLayout])
@@ -1803,11 +1855,10 @@ async def get_latest_kitchen_layout(request: Request, truck_id: Optional[str] = 
 # Startup budget endpoints
 @api_router.post("/startup-budgets", response_model=StartupBudget)
 async def create_startup_budget(input: StartupBudgetCreate, request: Request, truck_id: Optional[str] = None):
-    owner = await check_truck(await require_pro(request), truck_id)
+    owner = await require_pro(request)
+    fields = await check_truck(owner, truck_id)
     budget = StartupBudget(**input.model_dump())
-    doc = serialize_doc(budget.model_dump())
-    doc.update(owner)
-    await db.startup_budgets.insert_one(doc)
+    await save_version("startup_budgets", budget, fields, query=truck_query(owner, truck_id))
     return budget
 
 @api_router.get("/startup-budgets/latest", response_model=Optional[StartupBudget])
@@ -1818,12 +1869,18 @@ async def get_latest_startup_budget(request: Request, truck_id: Optional[str] = 
 
 
 # Scaled Batch endpoints
+KEPT_BATCHES = 20
+EQUIPMENT_BUILD = "Equipment Build"  # The Equipment Showroom saves its list here under this name.
+
+
 @api_router.post("/scaled-batches", response_model=ScaledBatch)
 async def create_scaled_batch(input: ScaledBatchCreate, request: Request):
     batch_obj = ScaledBatch(**input.model_dump())
-    doc = serialize_doc(batch_obj.model_dump())
-    doc.update(owner_query(await get_current_user(request)))
-    await db.scaled_batches.insert_one(doc)
+    owner = owner_query(await get_current_user(request))
+    if input.recipe_name == EQUIPMENT_BUILD:
+        await save_version("scaled_batches", batch_obj, owner, query={**owner, "recipe_name": EQUIPMENT_BUILD})
+    else:
+        await save_version("scaled_batches", batch_obj, owner, KEPT_BATCHES, {**owner, "recipe_name": {"$ne": EQUIPMENT_BUILD}})
     return batch_obj
 
 @api_router.get("/scaled-batches", response_model=List[ScaledBatch])
@@ -1851,7 +1908,7 @@ async def create_payroll_plan(input: PayrollPlanCreate, request: Request):
         weekly_minutes=sum(member.weekly_minutes() for member in input.crew_schedule),
         base_wages_cents=sum(member.base_wages_cents() for member in input.crew_schedule),
     )
-    await db.payroll_plans.insert_one({**serialize_doc(plan.model_dump()), **owner})
+    await save_version("payroll_plans", plan, owner)
     return plan
 
 
@@ -1880,9 +1937,8 @@ async def create_training_progress(input: TrainingProgressCreate, request: Reque
     progress_obj = TrainingProgress(**input.model_dump())
     if input.completed:
         progress_obj.completed_at = datetime.now(timezone.utc)
-    doc = serialize_doc(progress_obj.model_dump())
-    doc.update(owner_query(await get_current_user(request)))
-    await db.training_progress.insert_one(doc)
+    owner = owner_query(await get_current_user(request))
+    await save_version("training_progress", progress_obj, owner, 1, {**owner, "module_id": input.module_id})
     return progress_obj
 
 @api_router.get("/training-progress", response_model=List[TrainingProgress])
@@ -1911,9 +1967,8 @@ async def save_launch_checklist(input: LaunchChecklist, request: Request):
 @api_router.post("/simulation-progress", response_model=SimulationProgress)
 async def create_simulation_progress(input: SimulationProgressCreate, request: Request):
     sim_obj = SimulationProgress(**input.model_dump())
-    doc = serialize_doc(sim_obj.model_dump())
-    doc.update(owner_query(await get_current_user(request)))
-    await db.simulation_progress.insert_one(doc)
+    owner = owner_query(await get_current_user(request))
+    await save_version("simulation_progress", sim_obj, owner, 1, {**owner, "scenario_id": input.scenario_id})
     return sim_obj
 
 @api_router.get("/simulation-progress", response_model=List[SimulationProgress])
@@ -1930,7 +1985,7 @@ MAX_TRAINING_DOCUMENTS = 25
 MAX_TRAINING_STORAGE = 14_000_000  # characters of base64, about 10 MB of files
 
 
-@api_router.post("/training-documents", response_model=TrainingDocument)
+@api_router.post("/training-documents", response_model=TrainingDocumentDetails)
 async def create_training_document(input: TrainingDocumentCreate, request: Request):
     owner = owner_query(await get_current_user(request))
     # Limit per-document payload to ~2.5MB of base64 to prevent abuse
@@ -1947,12 +2002,20 @@ async def create_training_document(input: TrainingDocumentCreate, request: Reque
     await db.training_documents.insert_one(doc)
     return doc_obj
 
-@api_router.get("/training-documents", response_model=List[TrainingDocument])
+@api_router.get("/training-documents", response_model=List[TrainingDocumentDetails])
 async def list_training_documents(request: Request):
     user = await get_current_user(request)
     query = owner_query(user)
-    docs = await db.training_documents.find(query, {"_id": 0}).sort("created_at", -1).to_list(100)
+    docs = await db.training_documents.find(query, {"_id": 0, "data_url": 0}).sort("created_at", -1).to_list(100)
     return [deserialize_doc(d) for d in docs]
+
+@api_router.get("/training-documents/{doc_id}", response_model=TrainingDocument)
+async def open_training_document(doc_id: str, request: Request):
+    owner = owner_query(await get_current_user(request))
+    doc = await db.training_documents.find_one({"id": doc_id, **owner}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+    return deserialize_doc(doc)
 
 @api_router.delete("/training-documents/{doc_id}")
 async def delete_training_document(doc_id: str, request: Request):
@@ -2008,6 +2071,11 @@ cors_origins = parse_cors_origins()
 MAX_BODY_BYTES = 512_000
 MAX_UPLOAD_BYTES = 4_000_000
 UPLOAD_PATHS = {"/api/training-documents", "/api/truck-designs"}
+
+
+@app.exception_handler(InvalidDocument)
+async def refuse_impossible_numbers(request: Request, error: InvalidDocument):
+    return JSONResponse({"detail": "One of the numbers cannot be saved. Check them and try again."}, status_code=422)
 
 
 @app.middleware("http")

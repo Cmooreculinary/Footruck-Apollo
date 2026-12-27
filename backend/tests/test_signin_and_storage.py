@@ -1,9 +1,13 @@
 import asyncio
+import json
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastapi.testclient import TestClient
 
 import server
+import sqlite_motor
 from sqlite_motor import AsyncSQLiteClient
 
 
@@ -97,14 +101,64 @@ def test_simultaneous_first_saves_create_one_record(tmp_path):
     assert asyncio.run(run()) == 1
 
 
-def test_loading_one_customer_does_not_read_other_customers(tmp_path):
+def test_loading_one_customer_does_not_read_other_customers(tmp_path, monkeypatch):
     async def run():
         database = AsyncSQLiteClient(str(tmp_path / "isolation.sqlite3"))
         documents = database["isolation"].training_documents
         for n in range(20):
             await documents.insert_one({"id": f"doc_{n}", "user_id": f"user_{n}"})
-        loaded = await documents._load_documents({"user_id": "user_3"})
+        opened.clear()
+        loaded = await documents.find({"user_id": "user_3"}).to_list()
         database.close()
         return loaded
 
+    opened = []
+    monkeypatch.setattr(sqlite_motor.json, "loads", lambda text, loads=json.loads: opened.append(text) or loads(text))
     assert [document["user_id"] for document in asyncio.run(run())] == ["user_3"]
+    assert len(opened) == 1
+
+
+def test_sign_in_does_not_read_every_account(client, monkeypatch):
+    for number in range(5):
+        register(client, f"chef{number}@example.com")
+    opened = []
+    monkeypatch.setattr(sqlite_motor.json, "loads", lambda text, loads=json.loads: opened.append(text) or loads(text))
+    assert client.post("/api/auth/login", json={"email": "nobody@example.com", "password": "x"}).status_code == 401
+    assert not [text for text in opened if "user_id" in str(text)], "An account was read"
+
+
+def test_a_double_tap_on_create_account_makes_one_account(client):
+    with ThreadPoolExecutor(8) as pool:
+        answers = sorted(response.status_code for response in pool.map(lambda _: register(client), range(8)))
+    assert answers == [200] + [400] * 7
+    assert asyncio.run(server.db.users.count_documents({})) == 1
+
+
+def test_guesses_sent_together_cannot_slip_past_the_limit(client):
+    register(client)
+    guess = {"email": "chef@example.com", "password": "wrong-password"}
+    with ThreadPoolExecutor(20) as pool:
+        answers = [r.status_code for r in pool.map(lambda _: client.post("/api/auth/login", json=guess), range(30))]
+    assert answers.count(401) == server.MAX_FAILED_LOGINS
+    assert answers.count(429) == 30 - server.MAX_FAILED_LOGINS
+
+
+def test_checking_a_password_does_not_hold_up_everyone_else(client, monkeypatch):
+    register(client)
+    monkeypatch.setattr(server.bcrypt, "verify", lambda *_: time.sleep(0.5) or True)
+
+    async def run():
+        sign_in = asyncio.create_task(server.password_matches("a", "b"))
+        started = time.monotonic()
+        await asyncio.sleep(0.01)
+        waited = time.monotonic() - started
+        assert await sign_in
+        return waited
+
+    assert asyncio.run(run()) < 0.3
+
+
+@pytest.mark.parametrize("bad", ["taco\x00truck-1", "\x00"])
+def test_a_password_bcrypt_cannot_read_is_refused_politely(client, bad):
+    register(client)
+    assert client.post("/api/auth/login", json={"email": "chef@example.com", "password": bad}).status_code == 401
