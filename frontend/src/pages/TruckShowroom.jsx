@@ -105,6 +105,7 @@ const TruckShowroom = () => {
                 <img
                   src={`/trucks/${truck.chassis}.webp`}
                   alt={truck.name}
+                  loading="lazy"
                   className="w-full h-full object-cover"
                 />
                 <span className="absolute top-3 right-3 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-black/70 text-[#F4793B] border border-[#EC5B13]/40 tracking-wider">

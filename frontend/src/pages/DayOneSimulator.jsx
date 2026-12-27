@@ -1,7 +1,9 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Truck, ChevronLeft, ChevronRight, Check, Timer, Lock, Brain } from "lucide-react";
+import { toast } from "sonner";
 import SEO from "@/components/SEO";
+import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api";
 
 const scenarios = [
@@ -32,11 +34,26 @@ const scenarios = [
 ];
 
 const DayOneSimulator = () => {
+  const { user } = useAuth();
   const [currentScenario, setCurrentScenario] = useState(0);
   const [selectedAnswer, setSelectedAnswer] = useState(null);
   const [showFeedback, setShowFeedback] = useState(false);
   // First answer per scenario: { [scenarioId]: true | false }
   const [results, setResults] = useState({});
+
+  // Pick up where the owner left off. An answer given while this loads wins over the saved one.
+  useEffect(() => {
+    if (!user) return undefined;
+    let current = true;
+    apiClient.getSimulationProgress()
+      .then((saved) => {
+        if (!current) return;
+        const known = saved.filter((item) => scenarios.some(({ id }) => id === item.scenario_id));
+        setResults((now) => ({ ...Object.fromEntries(known.map((item) => [item.scenario_id, item.is_correct])), ...now }));
+      })
+      .catch((error) => { if (current) toast.error("Saved practice not loaded", { description: error.message }); });
+    return () => { current = false; };
+  }, [user]);
 
   const scenario = scenarios[currentScenario];
   const answered = Object.keys(results).length;
@@ -53,7 +70,7 @@ const DayOneSimulator = () => {
     const nextResults = { ...results, [scenario.id]: isCorrect };
     setResults(nextResults);
 
-    // Save progress
+    if (!user) return;
     try {
       await apiClient.saveSimulationProgress({
         scenario_id: scenario.id,
@@ -62,8 +79,7 @@ const DayOneSimulator = () => {
         progress_percent: Math.round((Object.keys(nextResults).length / scenarios.length) * 100),
       });
     } catch (error) {
-      // Silent fail for progress saving
-      console.error("Failed to save progress:", error);
+      toast.error("Your answer was not saved", { description: error.message });
     }
   };
 
@@ -205,7 +221,6 @@ const DayOneSimulator = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {scenario.options.map((option) => {
                 const isSelected = selectedAnswer === option.id;
-                const isCorrect = option.correct;
                 return (
                   <button
                     key={option.id}

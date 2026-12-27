@@ -1,8 +1,9 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { Fragment, useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Truck, Flame, Snowflake, CookingPot, Fan, Droplets, Zap, Store, Search } from "lucide-react";
 import { toast } from "sonner";
 import SEO from "@/components/SEO";
+import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api";
 
 // ═══════════════════════════════════════════════════════════════
@@ -479,10 +480,10 @@ function ProductSVG({ item, size = 160 }) {
         <rect x="55" y="55" width="90" height="95" rx="6" fill="rgba(255,255,255,0.10)"/>
         <rect x="60" y="60" width="80" height="85" rx="4" fill="#0D0D0D"/>
         <text x="100" y="75" fill={tc} fontSize="8" textAnchor="middle" fontWeight="bold">MAIN 100A</text>
-        {[0,1,2,3,4,5,6,7].map(i=><>
-          <rect key={`l${i}`} x="65" y={82+i*7} width="30" height="5" rx="1" fill="#3f424b"/>
-          <rect key={`r${i}`} x="105" y={82+i*7} width="30" height="5" rx="1" fill="#3f424b"/>
-        </>)}
+        {[0,1,2,3,4,5,6,7].map(i=><Fragment key={i}>
+          <rect x="65" y={82+i*7} width="30" height="5" rx="1" fill="#3f424b"/>
+          <rect x="105" y={82+i*7} width="30" height="5" rx="1" fill="#3f424b"/>
+        </Fragment>)}
       </g>
     );
   } else if (t === "lighting") {
@@ -636,7 +637,7 @@ function ProductSVG({ item, size = 160 }) {
             </g>
           ))
         ) : (
-          [60,85,110,135].map((x,i)=>(
+          [60,85,110,135].map((x)=>(
             <g key={x}>
               <rect x={x} y="65" width="10" height="5" rx="1" fill="#F4A623" opacity="0.6"/>
               <rect x={x+2} y="90" width="6" height="35" rx="1" fill="#3f424b"/>
@@ -813,7 +814,11 @@ function Modal({ item, selected, onClose, onSelect }) {
 // MAIN APP
 // ═══════════════════════════════════════════════════════════════
 
+const EQUIPMENT_BUILD = "Equipment Build";
+const productsById = Object.fromEntries(Object.values(PRODUCTS).flat().map((item) => [item.id, item]));
+
 const KitchenOutfitter = () => {
+  const { user } = useAuth();
   const [cat, setCat] = useState("chassis");
   const [sel, setSel] = useState({});
   const [detail, setDetail] = useState(null);
@@ -822,6 +827,21 @@ const KitchenOutfitter = () => {
   const [anim, setAnim] = useState(0);
   const [drawer, setDrawer] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+
+  // Bring back the last saved build, unless the owner has already started a new one.
+  useEffect(() => {
+    if (!user) return undefined;
+    let current = true;
+    apiClient.getScaledBatches()
+      .then((saved) => {
+        const build = saved.find((batch) => batch.recipe_name === EQUIPMENT_BUILD);
+        const known = (build?.ingredients || []).map(({ id }) => productsById[id]).filter(Boolean);
+        if (!current || !known.length) return;
+        setSel((now) => (Object.keys(now).length ? now : Object.fromEntries(known.map((item) => [item.id, item]))));
+      })
+      .catch((error) => { if (current) toast.error("Saved build not loaded", { description: error.message }); });
+    return () => { current = false; };
+  }, [user]);
 
   const switchCat = c => { setCat(c); setQ(""); setTier(null); setAnim(a=>a+1); };
   const toggle = item => setSel(p => { const n={...p}; n[item.id]?delete n[item.id]:n[item.id]=item; return n; });
@@ -846,7 +866,7 @@ const KitchenOutfitter = () => {
     setIsSaving(true);
     try {
       await apiClient.saveScaledBatch({
-        recipe_name: "Equipment Build",
+        recipe_name: EQUIPMENT_BUILD,
         target_servings: selList.length,
         total_batch_cost: total,
         cost_per_unit: 0,
@@ -991,7 +1011,7 @@ const KitchenOutfitter = () => {
         </div>
         
         <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(min(260px, 100%), 1fr))", gap:20 }} key={anim}>
-          {filtered.map((item,i)=>(
+          {filtered.map((item)=>(
             <Card key={item.id} item={item} selected={!!sel[item.id]} onSelect={toggle} onDetail={setDetail}/>
           ))}
         </div>
@@ -1010,7 +1030,7 @@ const KitchenOutfitter = () => {
         <div style={{ position:"fixed", right:0, top:0, bottom:0, width:"min(360px, 100%)", background:"#1a232d", borderLeft:"1px solid rgba(255,255,255,0.12)", padding:24, overflow:"auto", zIndex:100 }}>
           <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:20 }}>
             <h2 style={{ color:"#f4f4f5", fontSize:18, fontWeight:700, margin:0 }}>Your Build</h2>
-            <span onClick={()=>setDrawer(false)} style={{ cursor:"pointer", color:"#b0b3bc", fontSize:16 }}>✕</span>
+            <button type="button" aria-label="Close" onClick={()=>setDrawer(false)} style={{ color:"#b0b3bc", fontSize:16, padding:"4px 12px" }}>✕</button>
           </div>
           {selList.length===0
             ? <p style={{ color:"#8f929c", fontSize:12 }}>No items yet. Browse and add equipment.</p>
@@ -1022,13 +1042,15 @@ const KitchenOutfitter = () => {
                       <div style={{ color:"#f4f4f5", fontSize:12, fontWeight:600 }}>{item.name}</div>
                       <div style={{ color:"#8f929c", fontSize:10 }}>Est. ${item.price.toLocaleString()}</div>
                     </div>
-                    <span 
+                    <button
+                      type="button"
+                      aria-label={`Remove ${item.name}`}
                       onClick={()=>toggle(item)} 
                       data-testid={`remove-${item.id}`}
-                      style={{ cursor:"pointer", color:"#EF4444", fontSize:13, padding:3 }}
+                      style={{ color:"#EF4444", fontSize:13, padding:"4px 12px" }}
                     >
                       ✕
-                    </span>
+                    </button>
                   </div>
                 ))}
                 <div style={{ marginTop:20, paddingTop:16, borderTop:"1px solid rgba(255,255,255,0.12)" }}>

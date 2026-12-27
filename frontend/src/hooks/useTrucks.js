@@ -17,12 +17,17 @@ export const useTrucks = () => {
     if (loading) return undefined;
     let active = true;
     const start = async () => {
+      const saved = localStorage.getItem(STORAGE_KEY);
       let list = [FIRST_TRUCK];
       if (userId) {
-        try { list = await apiClient.getTrucks(); } catch { /* The first truck always works. */ }
+        try {
+          list = await apiClient.getTrucks();
+        } catch {
+          // Stay on the chosen truck, so work never lands on the wrong one. The server checks who owns it.
+          if (saved) list = [FIRST_TRUCK, { id: saved, name: "Your chosen truck" }];
+        }
       }
       if (!active) return;
-      const saved = localStorage.getItem(STORAGE_KEY);
       setTrucks(list);
       setTruckId(list.some((truck) => truck.id === saved) ? saved : null);
       setReady(true);

@@ -262,7 +262,6 @@ const DraggableElement = ({ canvasRef, x, y, onDrag, children }) => {
 
   const handleDown = (e) => {
     e.stopPropagation();
-    const pt = e.touches ? e.touches[0] : e;
     offsetRef.current = { ox: 0, oy: 0 };
     setDragging(true);
   };
@@ -352,7 +351,7 @@ const TruckCanvas = ({ state, onDragText, onDragLogo }) => {
               background: wrapPattern.css,
               backgroundSize: wrapPattern.size || "20px 20px",
               backgroundPosition: wrapPattern.position || "0 0",
-              opacity: state.wrapOpacity || 0.5,
+              opacity: state.wrapOpacity ?? 0.5,
               mixBlendMode: "overlay",
             }}
           />
@@ -863,7 +862,7 @@ const PaintShop = () => {
           </button>
           
           <h1 className="font-heading whitespace-nowrap text-xl font-bold text-white flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-[#EC5B13] flex items-center justify-center">
+            <div className="hidden sm:flex w-8 h-8 rounded-lg bg-[#EC5B13] items-center justify-center">
               <Palette className="w-4 h-4 text-white" />
             </div>
             Paint Shop

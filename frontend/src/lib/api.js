@@ -45,6 +45,9 @@ class ApiClient {
       if (error.name === 'AbortError') {
         throw new Error('The server took too long to respond. Please try again.');
       }
+      if (error instanceof TypeError) {
+        throw new Error('The server could not be reached. Check your internet connection and try again.');
+      }
       throw error;
     }
   }
@@ -55,10 +58,6 @@ class ApiClient {
       method: 'POST',
       body: JSON.stringify(design),
     });
-  }
-
-  async getTruckDesigns() {
-    return this.request('/api/truck-designs');
   }
 
   async getLatestTruckDesign(truckId) {
@@ -77,8 +76,8 @@ class ApiClient {
     return this.request('/api/recipes');
   }
 
-  async getLatestRecipe() {
-    return this.request('/api/recipes/latest');
+  async deleteRecipe(recipeId) {
+    return this.request(`/api/recipes/${encodeURIComponent(recipeId)}`, { method: 'DELETE' });
   }
 
   // Customer Profile endpoints
@@ -103,14 +102,6 @@ class ApiClient {
 
   async getLatestDish() {
     return this.request('/api/dishes/latest');
-  }
-
-  // Assessment endpoints
-  async saveAssessment(assessment) {
-    return this.request('/api/assessments', {
-      method: 'POST',
-      body: JSON.stringify(assessment),
-    });
   }
 
   // Break-even endpoints
@@ -171,20 +162,12 @@ class ApiClient {
     return this.request('/api/scaled-batches');
   }
 
-  async getLatestScaledBatch() {
-    return this.request('/api/scaled-batches/latest');
-  }
-
   // Payroll Plan endpoints
   async savePayrollPlan(plan) {
     return this.request('/api/payroll-plans', {
       method: 'POST',
       body: JSON.stringify(plan),
     });
-  }
-
-  async getPayrollPlans() {
-    return this.request('/api/payroll-plans');
   }
 
   async getLatestPayrollPlan() {
@@ -332,6 +315,11 @@ class ApiClient {
     return this.request('/api/training-documents');
   }
 
+  // The list leaves the files out, so each one is fetched when it is opened.
+  async getTrainingDocument(docId) {
+    return this.request(`/api/training-documents/${docId}`);
+  }
+
   async deleteTrainingDocument(docId) {
     return this.request(`/api/training-documents/${docId}`, {
       method: 'DELETE',
@@ -348,16 +336,6 @@ class ApiClient {
 
   async getSimulationProgress() {
     return this.request('/api/simulation-progress');
-  }
-
-  // Customer Profiles
-  async getCustomerProfiles() {
-    return this.request('/api/customer-profiles');
-  }
-
-  // Assessments
-  async getAssessments() {
-    return this.request('/api/assessments');
   }
 
   // Subscription endpoints

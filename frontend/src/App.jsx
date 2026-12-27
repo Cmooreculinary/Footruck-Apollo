@@ -3,6 +3,7 @@ import "@/App.css";
 import { BrowserRouter, Routes, Route, Link } from "react-router-dom";
 import { Truck, Calculator, Utensils, Timer, School, Rocket, ClipboardList, Banknote, Compass, BarChart2, UserCircle, BookMarked, Paintbrush, ChefHat, LogIn, User, Store, MessagesSquare, Landmark, Coins } from "lucide-react";
 import { Toaster } from "sonner";
+import ErrorBoundary from "@/components/ErrorBoundary";
 import PhoneNav from "@/components/PhoneNav";
 import SEO from "@/components/SEO";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
@@ -32,6 +33,7 @@ const ChefPanel = lazy(() => import("@/pages/ChefPanel"));
 const LaunchChecklist = lazy(() => import("@/pages/LaunchChecklist"));
 const StartupBudget = lazy(() => import("@/pages/StartupBudget"));
 const LegalPage = lazy(() => import("@/pages/LegalPage"));
+const NotFound = lazy(() => import("@/pages/NotFound"));
 
 const RouteLoader = () => (
   <div className="min-h-screen bg-transparent text-zinc-100" role="status" aria-live="polite" aria-label="Loading page">
@@ -62,7 +64,7 @@ const Dashboard = () => {
       items: [
         { path: "/paint-shop", name: "Paint Shop", icon: Paintbrush, desc: "21 vehicles, 30 paint colors, and upgrades to buy with your capital" },
         { path: "/kitchen-builder", name: "Kitchen Builder", icon: ChefHat, desc: "Place equipment to scale and check that it fits", badge: null },
-        { path: "/kitchen-outfitter", name: "Equipment Showroom", icon: Store, desc: "Browse 70+ illustrated commercial products across 8 categories", badge: null },
+        { path: "/kitchen-outfitter", name: "Equipment Showroom", icon: Store, desc: "Browse 76 illustrated commercial products across 8 categories", badge: null },
       ],
     },
     {
@@ -235,6 +237,7 @@ const AppContent = () => {
         <Route path="/startup-budget" element={<StartupBudget />} />
         <Route path="/privacy" element={<LegalPage document="privacy" />} />
         <Route path="/terms" element={<LegalPage document="terms" />} />
+        <Route path="*" element={<NotFound />} />
       </Routes>
       <PhoneNav />
     </Suspense>
@@ -260,7 +263,9 @@ function App() {
       />
       <BrowserRouter>
         <AuthProvider>
-          <AppContent />
+          <ErrorBoundary>
+            <AppContent />
+          </ErrorBoundary>
         </AuthProvider>
       </BrowserRouter>
     </div>

@@ -1,7 +1,7 @@
 export const APP_IMAGES = {
   paintShop: {
     colorCatalog: {
-      src: "/trucks/catalog/paint-catalog-30.png",
+      src: "/trucks/catalog/paint-catalog-30.webp",
       alt: "Six food truck chassis shown in the same 30 numbered paint colors",
       dataImg: "paint-shop-color-catalog",
       width: 1635,

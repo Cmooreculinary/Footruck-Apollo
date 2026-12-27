@@ -46,8 +46,10 @@ const PaperTrailPermits = () => {
     setBusy(key);
     try {
       await action();
+      return true;
     } catch (error) {
       toast.error(failure, { description: error.message });
+      return false;
     } finally {
       setBusy("");
     }
@@ -63,8 +65,7 @@ const PaperTrailPermits = () => {
     event.preventDefault();
     const name = form.name.trim();
     if (!name) return;
-    await addPermit({ ...form, name });
-    setForm(emptyForm);
+    if (await addPermit({ ...form, name })) setForm(emptyForm);
   };
 
   const changeStatus = (permit, status) => run(permit.id, async () => {

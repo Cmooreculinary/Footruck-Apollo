@@ -8,7 +8,7 @@ const HERO_IMG = "/trucks/truck_03.webp";
 const FEATURE_IMG_1 = "/screens/paint-shop.webp";
 const FEATURE_IMG_2 = "/screens/kitchen-builder.webp";
 const FEATURE_IMG_3 = "/screens/day-one.webp";
-const OG_IMAGE = "/og-image.png";
+const OG_IMAGE = "/og-image.jpg";
 
 const features = [
   { icon: Paintbrush, title: "Truck Configurator", desc: "Design your dream truck with real-time color, wrap, and accessory previews. See every detail before you commit.", img: FEATURE_IMG_1 },
@@ -113,7 +113,7 @@ const LandingPage = () => {
             {[
               { value: "14+", label: "Pro Tools" },
               { value: "76", label: "Equipment Items" },
-              { value: "20", label: "Vehicles" },
+              { value: "21", label: "Vehicles" },
               { value: "30", label: "Paint Colors" },
             ].map((s, i) => (
               <div key={i} className="text-center">

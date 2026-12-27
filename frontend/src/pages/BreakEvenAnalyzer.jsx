@@ -6,6 +6,7 @@ import SEO from "@/components/SEO";
 import { apiClient } from "@/lib/api";
 import SupportLink from "@/components/SupportLink";
 import { analyzeBreakEven, formatDollars } from "@/lib/breakEven.mjs";
+import { readBreakEvenFile } from "@/lib/breakEvenImport.mjs";
 
 const BreakEvenAnalyzer = () => {
   const [fixedExpenses, setFixedExpenses] = useState(4500);
@@ -14,7 +15,6 @@ const BreakEvenAnalyzer = () => {
   const [operatingDays, setOperatingDays] = useState(20);
   const [avgCustomersPerDay, setAvgCustomersPerDay] = useState(65);
   const [isSaving, setIsSaving] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
   const [scenarioName, setScenarioName] = useState("My Break-Even Scenario");
   const importInputRef = useRef(null);
@@ -23,7 +23,7 @@ const BreakEvenAnalyzer = () => {
   useEffect(() => {
     const loadSavedScenario = async () => {
       try {
-        const data = await apiClient.request('/api/break-even/latest');
+        const data = await apiClient.getLatestBreakEven();
         if (data && data.name) {
           setScenarioName(data.name);
           if (data.fixed_expenses != null) setFixedExpenses(data.fixed_expenses);
@@ -35,12 +35,9 @@ const BreakEvenAnalyzer = () => {
         }
       } catch (error) {
         if (error.status !== 401) toast.error("Saved scenario not loaded", { description: error.message });
-      } finally {
-        setIsLoading(false);
       }
     };
     loadSavedScenario();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const {
@@ -74,53 +71,18 @@ const BreakEvenAnalyzer = () => {
     }
   };
 
-  const applyImportedRow = (row) => {
-    // Accept both flexible CSV header names and the JSON keys we export
-    const num = (k1, k2) => {
-      const v = row[k1] ?? row[k2];
-      const n = parseFloat(v);
-      return Number.isFinite(n) ? n : null;
-    };
-    const fe = num("fixed_expenses", "Fixed Expenses");
-    const mp = num("avg_menu_price", "Menu Price");
-    const cp = num("avg_cost_per_plate", "Cost Per Plate");
-    const od = num("operating_days", "Operating Days");
-    const cd = num("avg_customers_per_day", "Customers Per Day");
-    const name = row.name || row.scenario_name || row["Scenario Name"];
-    if (fe != null) setFixedExpenses(fe);
-    if (mp != null) setAvgMenuPrice(mp);
-    if (cp != null) setAvgCostPerPlate(cp);
-    if (od != null) setOperatingDays(parseInt(od));
-    if (cd != null) setAvgCustomersPerDay(parseInt(cd));
-    if (name) setScenarioName(name);
-  };
-
-  const parseCSV = (text) => {
-    const lines = text.trim().split(/\r?\n/).filter(Boolean);
-    if (lines.length < 2) return null;
-    const headers = lines[0].split(",").map((h) => h.trim().replace(/^"|"$/g, ""));
-    const values = lines[1].split(",").map((v) => v.trim().replace(/^"|"$/g, ""));
-    const row = {};
-    headers.forEach((h, i) => { row[h] = values[i]; });
-    return row;
-  };
-
   const onImportFile = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
     try {
-      const text = await file.text();
-      let row;
-      if (file.name.toLowerCase().endsWith(".json")) {
-        const parsed = JSON.parse(text);
-        row = Array.isArray(parsed) ? parsed[0] : parsed;
-      } else {
-        row = parseCSV(text);
-      }
-      if (!row) throw new Error("No data rows found");
-      applyImportedRow(row);
-      toast.success("Data imported", { description: "Inputs updated from file." });
+      const row = readBreakEvenFile(file.name, await file.text());
+      const inputs = {
+        fixed_expenses: setFixedExpenses, avg_menu_price: setAvgMenuPrice, avg_cost_per_plate: setAvgCostPerPlate,
+        operating_days: setOperatingDays, avg_customers_per_day: setAvgCustomersPerDay, name: setScenarioName,
+      };
+      Object.entries(row).forEach(([field, value]) => inputs[field](value));
+      toast.success("Data imported", { description: "Check the numbers below. Anything not found in the file was left as it was." });
     } catch (err) {
       toast.error("Import failed", { description: err.message || "Invalid file format." });
     }
@@ -247,9 +209,10 @@ const BreakEvenAnalyzer = () => {
                         <span className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted">$</span>
                         <input 
                           type="number"
+                          min="0"
                           aria-label="Total fixed expenses"
                           value={fixedExpenses}
-                          onChange={(e) => setFixedExpenses(parseFloat(e.target.value) || 0)}
+                          onChange={(e) => setFixedExpenses(Math.max(0, parseFloat(e.target.value) || 0))}
                           className="w-full bg-black/40 border border-border-dark rounded-lg py-2 pl-8 pr-4 text-white focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all font-mono"
                           data-testid="fixed-expenses-input"
                         />
@@ -277,10 +240,11 @@ const BreakEvenAnalyzer = () => {
                         <span className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted">$</span>
                         <input 
                           type="number"
+                          min="0"
                           step="0.50"
                           aria-label="Average menu price"
                           value={avgMenuPrice}
-                          onChange={(e) => setAvgMenuPrice(parseFloat(e.target.value) || 0)}
+                          onChange={(e) => setAvgMenuPrice(Math.max(0, parseFloat(e.target.value) || 0))}
                           className="w-full bg-black/40 border border-border-dark rounded-lg py-2 pl-8 pr-4 text-white focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all font-mono"
                           data-testid="menu-price-input"
                         />
@@ -295,10 +259,11 @@ const BreakEvenAnalyzer = () => {
                         <span className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted">$</span>
                         <input 
                           type="number"
+                          min="0"
                           step="0.25"
                           aria-label="Average cost per plate"
                           value={avgCostPerPlate}
-                          onChange={(e) => setAvgCostPerPlate(parseFloat(e.target.value) || 0)}
+                          onChange={(e) => setAvgCostPerPlate(Math.max(0, parseFloat(e.target.value) || 0))}
                           className="w-full bg-black/40 border border-border-dark rounded-lg py-2 pl-8 pr-4 text-white focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all font-mono"
                           data-testid="cost-per-plate-input"
                         />
@@ -334,6 +299,7 @@ const BreakEvenAnalyzer = () => {
                         />
                         <input 
                           type="number"
+                          min="0"
                           aria-label="Operating days per month"
                           value={operatingDays}
                           onChange={(e) => setOperatingDays(Math.min(31, Math.max(0, parseInt(e.target.value) || 0)))}
@@ -355,6 +321,7 @@ const BreakEvenAnalyzer = () => {
                         />
                         <input 
                           type="number"
+                          min="0"
                           aria-label="Average customers per day"
                           value={avgCustomersPerDay}
                           onChange={(e) => setAvgCustomersPerDay(Math.max(0, parseInt(e.target.value) || 0))}
@@ -537,7 +504,7 @@ const BreakEvenAnalyzer = () => {
             </div>
           </div>
           <div className="mx-auto max-w-[1200px] mt-12 pt-8 border-t border-border-dark text-center md:text-left">
-            <p className="text-[#54433b] text-xs">© {new Date().getFullYear()} Foodtruck Apollo. All rights reserved.</p>
+            <p className="text-text-muted text-xs">© {new Date().getFullYear()} Foodtruck Apollo. All rights reserved.</p>
           </div>
         </footer>
       </div>

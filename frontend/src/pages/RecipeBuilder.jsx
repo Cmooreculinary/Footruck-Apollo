@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { Truck, Download, Save, Layers, Plus, Clock, Thermometer, Loader2, Trash2, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
@@ -56,6 +56,9 @@ const RecipeBuilder = () => {
   const [isExporting, setIsExporting] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [errors, setErrors] = useState({});
+  const [opened, setOpened] = useState(0);
+  // The recipe as it was last opened or saved, to tell whether there are changes to lose.
+  const savedCopy = useRef("");
 
   // Load saved recipe on mount
   useEffect(() => {
@@ -87,6 +90,7 @@ const RecipeBuilder = () => {
     setWastePercent(recipe.waste_percent ?? DEFAULT_WASTE_PERCENT);
     setActiveStep(recipe.steps?.[0]?.id ?? null);
     setErrors({});
+    setOpened((count) => count + 1);
   };
 
   const startNewRecipe = () => {
@@ -134,6 +138,33 @@ const RecipeBuilder = () => {
     steps,
   });
 
+  useEffect(() => {
+    savedCopy.current = JSON.stringify(recipeData());
+  // Only when another recipe is opened, not on every change.
+  }, [opened]);
+
+  const mayLeave = () => (
+    savedCopy.current === JSON.stringify(recipeData())
+    || window.confirm("This recipe has changes you have not saved. Leave them behind?")
+  );
+
+  const handleDeleteRecipe = async () => {
+    if (!window.confirm(`Delete ${library.find((item) => item.id === selectedId).name}? This cannot be undone.`)) return;
+    setIsSaving(true);
+    try {
+      await apiClient.deleteRecipe(selectedId);
+      const rest = library.filter((item) => item.id !== selectedId);
+      setLibrary(rest);
+      if (rest.length) openRecipe(rest[0]);
+      else startNewRecipe();
+      toast.success("Recipe deleted");
+    } catch (error) {
+      toast.error("Failed to delete", { description: error.message });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const handleSaveRecipe = async () => {
     if (!validateForm()) {
       toast.error("Please fix errors", { description: "Check the highlighted fields." });
@@ -141,7 +172,9 @@ const RecipeBuilder = () => {
     }
     setIsSaving(true);
     try {
-      const saved = await apiClient.saveRecipe(recipeData());
+      const sent = recipeData();
+      const saved = await apiClient.saveRecipe(sent);
+      savedCopy.current = JSON.stringify(sent);
       setLibrary((current) => newestRecipes([saved, ...current]));
       setSelectedId(saved.id);
       toast.success("Recipe saved!", { description: "Your recipe has been saved to your library." });
@@ -222,7 +255,7 @@ const RecipeBuilder = () => {
                 value={selectedId}
                 onChange={(e) => {
                   const recipe = library.find((item) => item.id === e.target.value);
-                  if (recipe) openRecipe(recipe);
+                  if (recipe && mayLeave()) openRecipe(recipe);
                 }}
                 data-testid="recipe-library"
               >
@@ -232,12 +265,20 @@ const RecipeBuilder = () => {
             )}
             <button
               type="button"
-              onClick={startNewRecipe}
+              onClick={() => { if (mayLeave()) startNewRecipe(); }}
               className="flex items-center gap-2 px-3 py-2 border border-border-col rounded-lg text-sm hover:text-white"
               data-testid="new-recipe-btn"
             >
               <Plus className="w-4 h-4" /> New
             </button>
+            {selectedId && (
+              <button
+                type="button" onClick={handleDeleteRecipe} disabled={isSaving} aria-label="Delete this recipe" title="Delete this recipe"
+                className="flex items-center px-3 py-2 border border-border-col rounded-lg text-slate-400 hover:text-red-400 disabled:opacity-50" data-testid="delete-recipe-btn"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </header>
 

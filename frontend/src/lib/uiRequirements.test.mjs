@@ -233,6 +233,7 @@ test("planning screens show no invented results, approvals or records", () => {
     "CrewQuartersTraining.jsx": ["12 Signed", "8 Active", "googleusercontent", "completed: true,\n    image"],
     "DreamKitchen.jsx": ["analyze your culinary background", "Food Truck Founder", "© 2024"],
     "BreakEvenAnalyzer.jsx": ["JD\n", "projectedSales + 300"],
+    "SignatureDishDeveloper.jsx": ["now live on your menu", "coming soon", "Untitled Dish"],
     "PricingPage.jsx": ["backed up regularly", "upgrade or downgrade your plan at any time"],
   };
   for (const [page, phrases] of Object.entries(invented)) {

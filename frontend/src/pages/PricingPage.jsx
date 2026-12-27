@@ -99,6 +99,13 @@ const PricingPage = () => {
   const [busy, setBusy] = useState("");
   const purchase = searchParams.get("purchase");
 
+  // The browser's Back button can bring this page back exactly as it was left, with the button still busy.
+  useEffect(() => {
+    const wake = (event) => { if (event.persisted) setBusy(""); };
+    window.addEventListener("pageshow", wake);
+    return () => window.removeEventListener("pageshow", wake);
+  }, []);
+
   useEffect(() => { apiClient.getShop().then(setShop).catch(() => setShop({ items: [] })); }, []);
 
   // Back from the payment page: Stripe's confirmation can take a few seconds.

@@ -22,7 +22,10 @@ export const useWallet = () => {
     }
   }, [userId]);
 
-  useEffect(() => { reload(); }, [reload]);
+  useEffect(() => {
+    setWallet(null);
+    reload();
+  }, [reload]);
 
   return { wallet, setWallet, reload, error };
 };

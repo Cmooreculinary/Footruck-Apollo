@@ -8,9 +8,15 @@ import { apiClient } from "@/lib/api";
 import { formatDollars } from "@/lib/breakEven.mjs";
 import { formatMinutes, formatQty, newestRecipes, scaleRecipe } from "@/lib/recipeMath.mjs";
 
+// The server keeps this many, and stores showroom builds in the same place under this name.
+const KEPT_BATCHES = 20;
+const EQUIPMENT_BUILD = "Equipment Build";
+const sameName = (first, second) => first.trim().toLowerCase() === second.trim().toLowerCase();
+
 const ScalingPrepCalculator = () => {
   const { loading: checkingSession, user } = useAuth();
   const [recipes, setRecipes] = useState([]);
+  const [batches, setBatches] = useState([]);
   const [selectedId, setSelectedId] = useState("");
   const [targetServings, setTargetServings] = useState("");
   const [isLoading, setIsLoading] = useState(true);
@@ -21,14 +27,16 @@ const ScalingPrepCalculator = () => {
     if (checkingSession) return undefined;
     if (!user) {
       setRecipes([]);
+      setBatches([]);
       setIsLoading(false);
       return undefined;
     }
     let current = true;
     setIsLoading(true);
-    apiClient.getRecipes()
-      .then((saved) => {
+    Promise.all([apiClient.getRecipes(), apiClient.getScaledBatches()])
+      .then(([saved, savedBatches]) => {
         if (!current) return;
+        setBatches(savedBatches.filter((batch) => batch.recipe_name !== EQUIPMENT_BUILD));
         const library = newestRecipes(saved);
         setRecipes(library);
         setSelectedId(library[0]?.id || "");
@@ -49,10 +57,16 @@ const ScalingPrepCalculator = () => {
     setTargetServings(recipes.find((item) => item.id === id)?.batch_yield || "");
   };
 
+  const openBatch = (batch) => {
+    setSelectedId(recipes.find((item) => sameName(item.name, batch.recipe_name)).id);
+    setTargetServings(batch.target_servings);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   const handleSaveBatch = async () => {
     setIsSaving(true);
     try {
-      await apiClient.saveScaledBatch({
+      const saved = await apiClient.saveScaledBatch({
         recipe_name: recipe.name,
         target_servings: scaled.targetServings,
         total_batch_cost: Number(scaled.totalCost.toFixed(2)),
@@ -60,6 +74,7 @@ const ScalingPrepCalculator = () => {
         prep_time_hours: recipe.prep_time / 60,
         ingredients: scaled.ingredients,
       });
+      setBatches((current) => [saved, ...current].slice(0, KEPT_BATCHES));
       toast.success("Batch saved", { description: `${recipe.name} for ${scaled.targetServings} servings.` });
     } catch (error) {
       toast.error("Failed to save", { description: error.message });
@@ -244,6 +259,26 @@ const ScalingPrepCalculator = () => {
                   </div>
                 )}
               </>
+            )}
+
+            {batches.length > 0 && (
+              <section className="smoke rounded-xl p-6 print:hidden" data-testid="saved-batches">
+                <h2 className="font-bold text-lg">Saved batches</h2>
+                <p className="text-xs text-slate-400 mt-1">Costs are from the day you saved. Opening a batch works it out again with the recipe as it is now. Your newest {KEPT_BATCHES} are kept.</p>
+                <ul className="mt-4 divide-y divide-border-col/50">
+                  {batches.map((batch) => (
+                    <li key={batch.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                      <div>
+                        <p className="font-bold">{batch.recipe_name}</p>
+                        <p className="text-sm text-slate-400">{batch.target_servings} servings · {formatDollars(batch.total_batch_cost)} · {new Date(batch.created_at).toLocaleDateString()}</p>
+                      </div>
+                      {recipes.some((item) => sameName(item.name, batch.recipe_name))
+                        ? <button type="button" onClick={() => openBatch(batch)} className="px-4 py-2 border border-border-col rounded-lg text-sm font-semibold hover:bg-surface">Open</button>
+                        : <span className="text-xs text-slate-400">Recipe deleted</span>}
+                    </li>
+                  ))}
+                </ul>
+              </section>
             )}
           </main>
 

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { Users, Briefcase, GraduationCap, Camera, PartyPopper, UsersRound, Check, User, Loader2, Save } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Users, Briefcase, GraduationCap, Camera, PartyPopper, UsersRound, Check, User, Loader2, Save, LayoutGrid, Utensils, BarChart2 } from "lucide-react";
 import { toast } from "sonner";
 import SEO from "@/components/SEO";
 import { useAuth } from "@/contexts/AuthContext";
@@ -11,6 +12,12 @@ const archetypes = [
   { id: "tourist", icon: Camera, title: "Tourist / Visitor", desc: "Experiential dining, weekend peaks, higher spend.", persona: "The Foodie Explorer", estSpend: "$18 – $28", peakTime: "12:00 – 20:00", drivers: ["Unique Experience", "Photo-worthy", "Local Flavor"], painPoints: ["Hard to find", "No reviews", "Language barriers"] },
   { id: "event", icon: PartyPopper, title: "Event Goer", desc: "Captive audience, quick service needed, mood-based.", persona: "The Festival Fan", estSpend: "$12 – $18", peakTime: "Event Hours", drivers: ["Convenience", "Quick Service", "Comfort Food"], painPoints: ["Long queues", "Limited options", "High prices"] },
   { id: "families", icon: UsersRound, title: "Families", desc: "Group ordering, kid-friendly options, weekends.", persona: "The Weekend Warrior", estSpend: "$35 – $55", peakTime: "11:00 – 15:00", drivers: ["Kid-Friendly", "Value", "Seating"], painPoints: ["Messy food", "No kids menu", "Slow service"] },
+];
+
+const NEXT_TOOLS = [
+  ["/dashboard", "Dashboard", LayoutGrid],
+  ["/signature-dish", "Signature dish", Utensils],
+  ["/break-even", "Break-even", BarChart2],
 ];
 
 const incomeLabels = ["$", "$$", "$$$", "$$$$"];
@@ -84,32 +91,20 @@ const TargetCustomerProfiling = () => {
             <h2 className="font-bold text-white">Foodtruck Apollo</h2>
           </div>
           <div className="p-4 flex-1">
-            <p className="text-[9px] text-slate-500 uppercase tracking-widest font-bold mb-4 px-2">Workshop Phases</p>
+            <p className="text-[9px] text-slate-500 uppercase tracking-widest font-bold mb-4 px-2">Plan your business</p>
             <nav className="space-y-1">
-              <div className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-slate-400 text-sm">
-                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 18c-4.51 2-5-2-7-2l2-2c1-1 2-1 3 0 1.5 1.5 3.5 1.5 5 0 1-1 2-1 3 0l2 2c-2 0-2.49 4-7 2" /><circle cx="12" cy="9" r="4" /></svg>
-                <span>1. Concept Definition</span>
-                <Check className="ml-auto w-4 h-4 text-emerald-400" />
-              </div>
               <div className="px-3 py-2.5 rounded-lg bg-primary/15 border border-primary/30">
-                <div className="flex items-center gap-3 text-primary font-bold text-sm mb-2">
+                <div className="flex items-center gap-3 text-primary font-bold text-sm">
                   <Users className="w-5 h-5" />
-                  <span>2. Target Profiling</span>
-                </div>
-                <div className="ml-8 space-y-1.5">
-                  <div className="flex items-center gap-2 text-xs text-white"><span className="size-1.5 rounded-full bg-primary inline-block"></span> Demographics</div>
-                  <div className="flex items-center gap-2 text-xs text-slate-400"><span className="size-1.5 rounded-full bg-border-col inline-block"></span> Psychographics</div>
-                  <div className="flex items-center gap-2 text-xs text-slate-400"><span className="size-1.5 rounded-full bg-border-col inline-block"></span> Dining Habits</div>
+                  <span>Target customers</span>
                 </div>
               </div>
-              <div className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-slate-400 text-sm opacity-60">
-                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 19h16M4 15h16M4 11h16M4 7h16"/></svg>
-                <span>3. Menu Design</span>
-              </div>
-              <div className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-slate-400 text-sm opacity-60">
-                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
-                <span>4. Business Plan</span>
-              </div>
+              {NEXT_TOOLS.map(([to, label, Icon]) => (
+                <Link key={to} to={to} className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-slate-400 hover:text-white text-sm">
+                  <Icon className="w-5 h-5" />
+                  <span>{label}</span>
+                </Link>
+              ))}
             </nav>
           </div>
         </aside>
@@ -140,10 +135,12 @@ const TargetCustomerProfiling = () => {
                   const Icon = arch.icon;
                   const isSelected = selectedArchetypes.includes(arch.id);
                   return (
-                    <div
+                    <button
+                      type="button"
+                      aria-pressed={isSelected}
                       key={arch.id}
                       onClick={() => toggleArchetype(arch.id)}
-                      className={`relative cursor-pointer rounded-xl p-5 transition-colors ${
+                      className={`relative rounded-xl p-5 text-left transition-colors ${
                         isSelected 
                           ? 'border-2 border-primary bg-primary/5' 
                           : 'border border-border-col hover:border-primary/50'
@@ -158,7 +155,7 @@ const TargetCustomerProfiling = () => {
                       <Icon className={`w-7 h-7 mb-3 ${isSelected ? 'text-primary' : 'text-slate-400'}`} />
                       <h3 className="font-bold text-white mb-1">{arch.title}</h3>
                       <p className="text-xs text-slate-400 leading-relaxed">{arch.desc}</p>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
@@ -176,18 +173,20 @@ const TargetCustomerProfiling = () => {
                     <p className="text-xs font-bold uppercase tracking-widest text-slate-500">Target Age Range</p>
                     <p className="text-sm font-bold text-primary">{ageRange[0]} – {ageRange[1]} yrs</p>
                   </div>
-                  <input 
-                    className="w-full accent-primary" 
-                    type="range" 
-                    min="16" 
-                    max="65" 
-                    aria-label="Oldest target age"
-                    value={ageRange[1]}
-                    onChange={(e) => setAgeRange([ageRange[0], parseInt(e.target.value)])}
-                  />
-                  <div className="flex justify-between text-[10px] text-slate-500 mt-1">
-                    <span>16</span><span>25</span><span>35</span><span>45</span><span>55</span><span>65+</span>
-                  </div>
+                  {["Youngest", "Oldest"].map((label, end) => (
+                    <label key={label} className="mt-3 flex items-center gap-4 text-sm text-slate-400">
+                      <span className="w-24 shrink-0 whitespace-nowrap">{label}: {ageRange[end]}</span>
+                      <input
+                        className="w-full accent-primary" type="range" min="16" max="65" value={ageRange[end]}
+                        aria-label={`${label} target age`} data-testid={`age-${label.toLowerCase()}`}
+                        onChange={(e) => {
+                          // Moving one end past the other carries it along, so the range is never upside down.
+                          const age = Number(e.target.value);
+                          setAgeRange(end === 0 ? [age, Math.max(age, ageRange[1])] : [Math.min(age, ageRange[0]), age]);
+                        }}
+                      />
+                    </label>
+                  ))}
                 </div>
                 <div>
                   <div className="flex items-center justify-between mb-3">

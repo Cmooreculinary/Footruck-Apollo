@@ -4,7 +4,9 @@ import { Truck, Box, Thermometer, Users, AlertTriangle, Upload, CheckCircle, Loa
 import { toast } from "sonner";
 import SEO from "@/components/SEO";
 import SupportLink from "@/components/SupportLink";
+import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api";
+import { fileToDataUrl } from "@/lib/files.mjs";
 
 // Topics to train on. The lessons themselves are not written yet, so nothing here claims a video or a course.
 const trainingModules = [
@@ -15,45 +17,39 @@ const trainingModules = [
 ];
 
 const CrewQuartersTraining = () => {
+  const { user } = useAuth();
   const [activeCategory, setActiveCategory] = useState("all");
   const [trainingModulesState, setTrainingModulesState] = useState(trainingModules);
   const [savingModuleId, setSavingModuleId] = useState(null);
   const [documents, setDocuments] = useState([]);
   const [isUploading, setIsUploading] = useState(false);
   const [previewDoc, setPreviewDoc] = useState(null);
+  const [openingId, setOpeningId] = useState(null);
   const fileInputRef = useRef(null);
 
   useEffect(() => {
-    const loadDocs = async () => {
-      try {
-        const docs = await apiClient.listTrainingDocuments();
-        setDocuments(docs || []);
-      } catch (e) {
-        console.error("Failed to load documents", e);
-      }
-    };
-    loadDocs();
+    if (!user) return undefined;
+    let current = true;
+    const failed = (title) => (error) => { if (current) toast.error(title, { description: error.message }); };
+    apiClient.listTrainingDocuments()
+      .then((saved) => { if (current) setDocuments(saved); })
+      .catch(failed("Your documents were not loaded"));
     apiClient.getTrainingProgress()
       .then((saved) => {
+        if (!current) return;
         const done = new Set(saved.filter((item) => item.completed).map((item) => item.module_id));
-        setTrainingModulesState((current) => current.map((item) => ({ ...item, completed: done.has(item.id) })));
+        setTrainingModulesState((modules) => modules.map((item) => ({ ...item, completed: done.has(item.id) })));
       })
-      .catch((error) => { if (error.status !== 401) console.error("Failed to load training progress", error); });
-  }, []);
+      .catch(failed("Your training checklist was not loaded"));
+    return () => { current = false; };
+  }, [user]);
 
-  const handleMarkAsTrained = async (moduleId) => {
-    setSavingModuleId(moduleId);
-    const module = trainingModulesState.find(m => m.id === moduleId);
+  const setTrained = async (module, completed) => {
+    setSavingModuleId(module.id);
     try {
-      await apiClient.saveTrainingProgress({
-        module_id: moduleId,
-        module_title: module?.title || "Unknown Module",
-        completed: true,
-      });
-      setTrainingModulesState(prev => 
-        prev.map(m => m.id === moduleId ? { ...m, completed: true } : m)
-      );
-      toast.success("Training completed!", { description: `${module?.title} has been marked as completed.` });
+      await apiClient.saveTrainingProgress({ module_id: module.id, module_title: module.title, completed });
+      setTrainingModulesState((modules) => modules.map((item) => (item.id === module.id ? { ...item, completed } : item)));
+      toast.success(completed ? "Marked as trained" : "Mark removed", { description: module.title });
     } catch (error) {
       toast.error("Failed to save", { description: error.message });
     } finally {
@@ -71,7 +67,6 @@ const CrewQuartersTraining = () => {
     if (!file) return;
     setIsUploading(true);
     try {
-      const { fileToDataUrl } = await import("@/lib/pdfExport");
       const dataUrl = await fileToDataUrl(file);
       const created = await apiClient.uploadTrainingDocument({
         name: file.name,
@@ -89,13 +84,26 @@ const CrewQuartersTraining = () => {
     }
   };
 
-  const handleDeleteDoc = async (docId) => {
+  const handleDeleteDoc = async ({ id: docId, name }) => {
+    if (!window.confirm(`Delete ${name}? This cannot be undone.`)) return;
     try {
       await apiClient.deleteTrainingDocument(docId);
       setDocuments((prev) => prev.filter((d) => d.id !== docId));
       toast.success("Document removed");
     } catch (err) {
-      toast.error("Failed to delete");
+      toast.error("Failed to delete", { description: err.message });
+    }
+  };
+
+  // Files are large, so each one is fetched only when it is opened.
+  const withFile = async (doc, action) => {
+    setOpeningId(doc.id);
+    try {
+      action(await apiClient.getTrainingDocument(doc.id));
+    } catch (error) {
+      toast.error("That file did not open", { description: error.message });
+    } finally {
+      setOpeningId(null);
     }
   };
 
@@ -107,6 +115,8 @@ const CrewQuartersTraining = () => {
     a.click();
     document.body.removeChild(a);
   };
+
+  const shownDocuments = documents.filter((doc) => activeCategory === "all" || doc.category === activeCategory);
 
   const formatBytes = (bytes) => {
     if (bytes < 1024) return `${bytes} B`;
@@ -155,7 +165,7 @@ const CrewQuartersTraining = () => {
           <aside className="lg:col-span-3 flex flex-col gap-6">
             {/* Categories */}
             <div className="smoke rounded-xl p-6">
-              <h3 className="text-slate-100 text-xs font-bold uppercase tracking-widest mb-4 border-b border-steel/30 pb-2">Training Categories</h3>
+              <h3 className="text-slate-100 text-xs font-bold uppercase tracking-widest mb-4 border-b border-steel/30 pb-2">Document Categories</h3>
               <nav className="flex flex-col gap-2">
                 <button 
                   onClick={() => setActiveCategory("all")}
@@ -194,21 +204,25 @@ const CrewQuartersTraining = () => {
             <div className="smoke rounded-xl p-6">
               <h3 className="text-slate-100 text-xs font-bold uppercase tracking-widest mb-4 border-b border-steel/30 pb-2 flex items-center justify-between">
                 <span>Documentation Vault</span>
-                <span className="text-[10px] text-primary normal-case tracking-normal">{documents.length} files</span>
+                <span className="text-[10px] text-primary normal-case tracking-normal">{shownDocuments.length} {shownDocuments.length === 1 ? "file" : "files"}</span>
               </h3>
               <div className="flex flex-col gap-3" data-testid="doc-vault">
                 {/* User uploaded docs */}
-                {documents.map((doc) => (
+                {documents.length > 0 && shownDocuments.length === 0 && (
+                  <p className="text-xs text-slate-400">No files in this category. Pick All Materials to see everything.</p>
+                )}
+                {shownDocuments.map((doc) => (
                   <div 
                     key={doc.id} 
                     className="group flex items-center justify-between p-3 bg-black/40 rounded border border-steel/30 hover:border-primary/40 transition-colors"
                     data-testid={`doc-row-${doc.id}`}
                   >
                     <button
-                      onClick={() => setPreviewDoc(doc)}
+                      onClick={() => withFile(doc, setPreviewDoc)}
+                      disabled={openingId === doc.id}
                       className="flex items-center gap-2 flex-1 min-w-0 text-left"
                     >
-                      <FileText className="w-5 h-5 text-primary shrink-0" />
+                      {openingId === doc.id ? <Loader2 className="w-5 h-5 text-primary shrink-0 animate-spin" /> : <FileText className="w-5 h-5 text-primary shrink-0" />}
                       <div className="text-xs min-w-0">
                         <p className="text-slate-200 font-medium truncate">{doc.name}</p>
                         <p className="text-slate-500 uppercase tracking-wider text-[10px]">
@@ -218,14 +232,15 @@ const CrewQuartersTraining = () => {
                     </button>
                     <div className="flex items-center gap-1 opacity-60 group-hover:opacity-100 transition-opacity">
                       <button
-                        onClick={() => handleDownloadDoc(doc)}
+                        onClick={() => withFile(doc, handleDownloadDoc)}
+                        disabled={openingId === doc.id}
                         className="p-1.5 hover:bg-steel/30 rounded text-slate-400 hover:text-primary"
                         title="Download"
                       >
                         <Download className="w-3.5 h-3.5" />
                       </button>
                       <button
-                        onClick={() => handleDeleteDoc(doc.id)}
+                        onClick={() => handleDeleteDoc(doc)}
                         className="p-1.5 hover:bg-red-500/20 rounded text-slate-400 hover:text-red-400"
                         title="Delete"
                         data-testid={`doc-delete-${doc.id}`}
@@ -282,12 +297,18 @@ const CrewQuartersTraining = () => {
                               <CheckCircle className="w-4 h-4" />
                               <span>Marked as trained</span>
                             </div>
+                            <button
+                              type="button" onClick={() => setTrained(module, false)} disabled={savingModuleId === module.id}
+                              className="text-xs text-slate-400 underline hover:text-white disabled:opacity-50" data-testid={`untrain-btn-${module.id}`}
+                            >
+                              Undo
+                            </button>
                           </>
                         ) : (
                           <>
                             <span className="text-xs text-slate-400">Not marked yet</span>
                             <button 
-                              onClick={() => handleMarkAsTrained(module.id)}
+                              onClick={() => setTrained(module, true)}
                               disabled={savingModuleId === module.id}
                               className="bg-primary text-[#0D0D0D] text-xs font-bold uppercase tracking-wider px-4 py-2 rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50 flex items-center gap-2" 
                               data-testid={`train-btn-${module.id}`}
@@ -365,6 +386,7 @@ const CrewQuartersTraining = () => {
                 <button
                   onClick={() => setPreviewDoc(null)}
                   className="p-2 text-slate-400 hover:text-white"
+                  aria-label="Close"
                 >
                   <X className="w-5 h-5" />
                 </button>

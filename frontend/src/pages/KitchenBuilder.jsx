@@ -2,9 +2,9 @@ import React, { useState, useRef, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { 
   Truck, Save, ArrowLeft, Search, AlertTriangle, CheckCircle, 
-  Loader2, Trash2, RotateCw, ZoomIn, ZoomOut, Layers, Grid3X3,
+  Loader2, Trash2, RotateCw, ZoomIn, ZoomOut,
   Flame, Snowflake, Wrench, Droplets, Wind, Coffee, UtensilsCrossed, Zap,
-  Download
+  Download, ChevronUp, ChevronDown, ChevronLeft, ChevronRight
 } from "lucide-react";
 import { toast } from "sonner";
 import SEO from "@/components/SEO";
@@ -107,6 +107,13 @@ const truckInteriors = {
   vintage: { width: 120, depth: 72, name: "Vintage / Retro" },
 };
 
+const MOVES = [
+  { key: "ArrowLeft", label: "Move left", icon: ChevronLeft, by: [-1, 0] },
+  { key: "ArrowUp", label: "Move up", icon: ChevronUp, by: [0, -1] },
+  { key: "ArrowDown", label: "Move down", icon: ChevronDown, by: [0, 1] },
+  { key: "ArrowRight", label: "Move right", icon: ChevronRight, by: [1, 0] },
+];
+
 // ============================================================================
 // MAIN COMPONENT
 // ============================================================================
@@ -174,7 +181,6 @@ const KitchenBuilder = () => {
       })
       .catch((error) => { if (current) toast.error("Saved layout not loaded", { description: error.message }); });
     return () => { current = false; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, truckId, trucksReady]);
 
   // Calculate total cost
@@ -217,12 +223,14 @@ const KitchenBuilder = () => {
   const validationIssues = validateLayout();
 
   // Handle drag start from catalog
-  const handleDragStart = (equipment) => {
+  // placement and grab are set when the equipment is already on the floor and being moved.
+  const handleDragStart = (equipment, placement = null, grab = { x: 0, y: 0 }) => {
     suppressClickRef.current = true;
-    setDraggedItem(equipment);
+    setDraggedItem({ equipment, placement, grab });
   };
 
   const handleDragEnd = () => {
+    setDraggedItem(null);
     window.setTimeout(() => {
       suppressClickRef.current = false;
     }, 0);
@@ -260,44 +268,61 @@ const KitchenBuilder = () => {
     addPlacement(equipment, position);
   };
 
+  // Moves or turns equipment that is already on the floor. Returns false when it would not fit there.
+  const updatePlacement = (placement, change) => {
+    const equipment = equipmentById[placement.equipmentId];
+    const target = { ...placement, ...change };
+    const position = clampPlacement({ x: target.x, y: target.y, equipment, rotation: target.rotation, interior, gridSize: GRID_SIZE });
+    if (!position || placementCollides({
+      candidate: position,
+      candidateEquipment: equipment,
+      placedEquipment: placedEquipmentRef.current,
+      equipmentById,
+      ignorePlacementId: placement.id,
+    })) return false;
+    commitPlacedEquipment((items) => items.map((item) => (
+      item.id === placement.id ? { ...item, x: position.x, y: position.y, rotation: target.rotation } : item
+    )));
+    return true;
+  };
+
   // Handle drop on floor plan
   const handleDrop = (e) => {
     if (!draggedItem || !floorPlanRef.current) return;
-    
-    const rect = floorPlanRef.current.getBoundingClientRect();
-    const scaleX = interior.width / rect.width;
-    const scaleY = interior.depth / rect.height;
-    const position = clampPlacement({
-      x: (e.clientX - rect.left) * scaleX,
-      y: (e.clientY - rect.top) * scaleY,
-      equipment: draggedItem,
-      interior,
-      gridSize: GRID_SIZE,
-    });
-
-    if (!position) {
-      toast.error("Equipment does not fit", {
-        description: `${draggedItem.name} is larger than this truck interior.`,
-      });
-      setDraggedItem(null);
-      return;
-    }
-
-    const hasCollision = placementCollides({
-      candidate: position,
-      candidateEquipment: draggedItem,
-      placedEquipment: placedEquipmentRef.current,
-      equipmentById,
-    });
-    
-    if (hasCollision) {
-      toast.error("Collision detected!", { description: "Equipment cannot overlap." });
-      setDraggedItem(null);
-      return;
-    }
-    
-    addPlacement(draggedItem, position);
+    const { equipment, placement, grab } = draggedItem;
     setDraggedItem(null);
+
+    const rect = floorPlanRef.current.getBoundingClientRect();
+    const x = (e.clientX - rect.left) * (interior.width / rect.width) - grab.x;
+    const y = (e.clientY - rect.top) * (interior.depth / rect.height) - grab.y;
+
+    if (placement) {
+      if (updatePlacement(placement, { x, y })) setSelectedItem(placement.id);
+      else toast.error("No room there", { description: "Equipment cannot overlap." });
+      return;
+    }
+
+    const position = clampPlacement({ x, y, equipment, interior, gridSize: GRID_SIZE });
+    if (!position) {
+      toast.error("Equipment does not fit", { description: `${equipment.name} is larger than this truck interior.` });
+      return;
+    }
+    if (placementCollides({
+      candidate: position, candidateEquipment: equipment, placedEquipment: placedEquipmentRef.current, equipmentById,
+    })) {
+      toast.error("No room there", { description: "Equipment cannot overlap." });
+      return;
+    }
+    addPlacement(equipment, position);
+  };
+
+  // One grid square at a time, for phones and keyboards where dragging does not work.
+  const nudge = (placementId, [dx, dy]) => {
+    const placement = placedEquipmentRef.current.find((item) => item.id === placementId);
+    if (!placement) return;
+    if (!updatePlacement(placement, { x: placement.x + dx * GRID_SIZE, y: placement.y + dy * GRID_SIZE })) {
+      toast.error("Something is in the way", { id: "nudge-blocked", description: "Move the other piece first." });
+    }
   };
 
   // Delete selected item
@@ -335,41 +360,10 @@ const KitchenBuilder = () => {
 
   // Rotate selected item
   const handleRotate = () => {
-    if (!selectedItem) return;
     const current = placedEquipmentRef.current.find((item) => item.id === selectedItem);
-    if (!current) return;
-
-    const equipment = equipmentById[current.equipmentId];
-    if (!equipment) return;
-
-    const nextRotation = (current.rotation + 90) % 360;
-    const nextPosition = clampPlacement({
-      x: current.x,
-      y: current.y,
-      equipment,
-      rotation: nextRotation,
-      interior,
-      gridSize: GRID_SIZE,
-    });
-
-    if (!nextPosition || placementCollides({
-      candidate: nextPosition,
-      candidateEquipment: equipment,
-      placedEquipment: placedEquipmentRef.current,
-      equipmentById,
-      ignorePlacementId: current.id,
-    })) {
-      toast.error("Cannot rotate here", {
-        description: "Move or remove nearby equipment, then try again.",
-      });
-      return;
+    if (current && !updatePlacement(current, { rotation: (current.rotation + 90) % 360 })) {
+      toast.error("Cannot rotate here", { description: "Move or remove nearby equipment, then try again." });
     }
-
-    commitPlacedEquipment((items) => items.map((item) => (
-      item.id === selectedItem
-        ? { ...item, x: nextPosition.x, y: nextPosition.y, rotation: nextRotation }
-        : item
-    )));
   };
 
   // Save layout
@@ -548,7 +542,7 @@ const KitchenBuilder = () => {
         </aside>
 
         {/* Main Floor Plan Area */}
-        <main className="order-1 lg:order-none w-full lg:w-auto lg:flex-1 min-w-0 h-[420px] lg:h-[calc(100vh-73px)] bg-black/30 relative overflow-hidden">
+        <main className="order-1 lg:order-none w-full lg:w-auto lg:flex-1 min-w-0 h-[460px] sm:h-[420px] lg:h-[calc(100vh-73px)] bg-black/30 relative overflow-hidden">
           {/* Toolbar */}
           <div className="absolute top-4 left-4 right-4 flex flex-wrap items-center justify-between gap-2 z-20">
             <div className="flex items-center gap-2">
@@ -571,9 +565,15 @@ const KitchenBuilder = () => {
               </select>
             </div>
             
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {selectedItem && (
                 <>
+                  {MOVES.map(({ key, label, icon: Icon, by }) => (
+                    <button key={key} type="button" onClick={() => nudge(selectedItem, by)} aria-label={label} title={label}
+                      className="p-2 bg-white/10 rounded-lg hover:bg-white/20 transition-all" data-testid={`move-${key}`}>
+                      <Icon className="w-5 h-5" />
+                    </button>
+                  ))}
                   <button
                     onClick={handleRotate}
                     className="p-2 bg-white/10 rounded-lg hover:bg-white/20 transition-all"
@@ -604,7 +604,7 @@ const KitchenBuilder = () => {
 
           {/* Floor Plan */}
           <div 
-            className="absolute inset-0 flex items-center justify-center pt-24 lg:p-20"
+            className="absolute inset-0 flex items-center justify-center pt-44 sm:pt-24 lg:p-20"
             onDragOver={(e) => e.preventDefault()}
             onDrop={handleDrop}
           >
@@ -655,7 +655,30 @@ const KitchenBuilder = () => {
                 return (
                   <div
                     key={item.id}
-                    onClick={() => setSelectedItem(isSelected ? null : item.id)}
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={isSelected}
+                    draggable
+                    onDragStart={(event) => {
+                      const box = event.currentTarget.getBoundingClientRect();
+                      handleDragStart(equipData, item, {
+                        x: (event.clientX - box.left) * (displayW / box.width),
+                        y: (event.clientY - box.top) * (displayD / box.height),
+                      });
+                    }}
+                    onDragEnd={handleDragEnd}
+                    onClick={() => { if (!suppressClickRef.current) setSelectedItem(isSelected ? null : item.id); }}
+                    onKeyDown={(event) => {
+                      const move = MOVES.find(({ key }) => key === event.key);
+                      if (move) {
+                        event.preventDefault();
+                        setSelectedItem(item.id);
+                        nudge(item.id, move.by);
+                      } else if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        setSelectedItem(isSelected ? null : item.id);
+                      }
+                    }}
                     className={`absolute cursor-pointer transition-all ${equipData.overhead ? "opacity-40" : ""} ${
                       isSelected ? "ring-2 ring-[#EC5B13] z-10" : "hover:ring-2 hover:ring-white/50"
                     }`}
@@ -749,7 +772,7 @@ const KitchenBuilder = () => {
               })}
               {placedEquipment.length === 0 && (
                 <p className="text-xs text-white/60 text-center py-4">
-                  Drag equipment from the catalog to place it on the floor plan
+                  Tap equipment in the catalog to place it. Then drag it, or use the arrows, to move it.
                 </p>
               )}
             </div>
