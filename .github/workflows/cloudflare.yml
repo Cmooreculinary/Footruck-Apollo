@@ -1,7 +1,6 @@
 name: Deploy to Cloudflare
+# Publishing is a deliberate step: Actions, Deploy to Cloudflare, Run workflow. Merging does not publish.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,4 +26,6 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # The action's own default, 3.90.0, cannot publish a site that has no Worker script.
+          wranglerVersion: "4.177.0"
           command: deploy
