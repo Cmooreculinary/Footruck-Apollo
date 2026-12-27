@@ -276,3 +276,45 @@ test("PREVIEW adds noindex to site, API and error responses", async () => {
     assert.equal(response.headers.get("x-robots-tag"), "noindex, nofollow");
   }
 });
+
+test("API proxy sends the body whole and refuses one that is too large", async () => {
+  let seen;
+  upstream = async (url, init) => {
+    seen = init;
+    return new Response("ok");
+  };
+  const ok = await send({ API_ORIGIN: API }, "/api/recipes", {
+    method: "POST",
+    body: "x".repeat(1000),
+    headers: { "Content-Length": "1000", "Transfer-Encoding": "chunked" },
+  });
+  assert.equal(ok.status, 200);
+  assert.ok(seen.body instanceof Uint8Array, "a whole body, not a stream");
+  assert.equal(seen.body.byteLength, 1000);
+  assert.equal(seen.headers.get("content-length"), null);
+  assert.equal(seen.headers.get("transfer-encoding"), null);
+
+  calls = [];
+  const declared = await send({ API_ORIGIN: API }, "/api/recipes", {
+    method: "POST",
+    body: "x",
+    headers: { "Content-Length": "99999999" },
+  });
+  const actual = await send({ API_ORIGIN: API }, "/api/recipes", { method: "POST", body: "x".repeat(4_600_000) });
+  for (const response of [declared, actual]) {
+    assert.equal(response.status, 413);
+    assert.equal((await response.json()).detail, "That is too large to save");
+  }
+  assert.equal(calls.length, 0, "an oversized body never reaches the server");
+
+  const empty = await send({ API_ORIGIN: API }, "/api/auth/logout", { method: "POST" });
+  assert.equal(empty.status, 200);
+  assert.equal(seen.body, undefined);
+});
+
+test("an unexpected failure is a plain 500, still marked in preview", async () => {
+  const env = { PREVIEW: "1", ASSETS: { fetch() { throw new Error("boom"); } } };
+  const response = await send(env, "/anything");
+  assert.equal(response.status, 500);
+  assert.equal(response.headers.get("x-robots-tag"), "noindex, nofollow");
+});

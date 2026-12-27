@@ -9,6 +9,8 @@
 // One self-contained module: no imports, no build step.
 
 const MAX_KV_BYTES = 20 * 1024 * 1024;
+// The server's own limit is 4 MB and it names the exact reason; this only stops far larger bodies.
+const MAX_API_BODY_BYTES = 4_500_000;
 
 const TYPES = {
   html: "text/html",
@@ -63,6 +65,31 @@ function httpsOrigin(value) {
   }
 }
 
+// Read the whole body, up to a limit. Returns null when it is too large.
+async function readBody(request, limit) {
+  if (Number(request.headers.get("content-length")) > limit) return null;
+  const reader = request.body.getReader();
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const body = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return body;
+}
+
 async function proxy(request, env, url) {
   const origin = httpsOrigin(env.API_ORIGIN);
   if (!origin) {
@@ -84,8 +111,12 @@ async function proxy(request, env, url) {
 
   const init = { method: request.method, headers, redirect: "manual" };
   if (request.body && request.method !== "GET" && request.method !== "HEAD") {
-    init.body = request.body;
-    init.duplex = "half"; // needed by Node for a streamed body; Workers ignores it
+    // Sent whole, never streamed: the server refuses a body without a Content-Length.
+    const body = await readBody(request, MAX_API_BODY_BYTES);
+    if (body === null) return json(413, "That is too large to save");
+    headers.delete("content-length"); // set again from the bytes actually read
+    headers.delete("transfer-encoding");
+    init.body = body;
   }
 
   try {
@@ -186,7 +217,12 @@ async function route(request, env, ctx) {
 
 export default {
   async fetch(request, env, ctx) {
-    const response = await route(request, env, ctx);
+    let response;
+    try {
+      response = await route(request, env, ctx);
+    } catch {
+      response = text(500, "Something went wrong. Please try again.");
+    }
     if (env.PREVIEW !== "1") return response;
     const marked = new Response(response.body, response); // keeps every Set-Cookie
     marked.headers.set("X-Robots-Tag", "noindex, nofollow");

@@ -101,7 +101,8 @@ jobs:
             echo "JWT_SECRET is present."
           else
             secret="$(openssl rand -hex 48)"
-            flyctl secrets set --stage JWT_SECRET="$secret" --app "$APP"
+            echo "::add-mask::$secret"
+            flyctl secrets set --stage JWT_SECRET="$secret" --app "$APP" >/dev/null
             echo "Created JWT_SECRET."
           fi
           for name in STRIPE_API_KEY STRIPE_WEBHOOK_SECRET; do
