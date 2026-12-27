@@ -1281,7 +1281,7 @@ async def get_business_plan(request: Request, truck_id: Optional[str] = None):
         "break_even": await latest("break_even_scenarios", owner),
         "customers": await latest("customer_profiles", owner),
         "dish": await latest("dishes", owner),
-        "payroll": await latest("payroll_plans", owner),
+        "payroll": await latest("payroll_plans", {**owner, "schema_version": PAYROLL_PLAN_VERSION}),
         "recipes": await db.recipes.find(owner, {"_id": 0, "user_id": 0}).sort("created_at", -1).to_list(None),
         "permits": await db.permits.find(owner, {"_id": 0, "user_id": 0}).to_list(None),
     }
@@ -1487,10 +1487,10 @@ async def _update_live_record(subscription_id: Optional[str], changes: Dict[str,
     """Apply a Stripe event, unless Stripe already told us this subscription ended."""
     if not subscription_id:
         return
-    await db.subscriptions.update_one(
-        {"stripe_subscription_id": subscription_id, "ended_at": None},
-        {"$set": {**changes, "updated_at": now_iso()}}
-    )
+    record = {"stripe_subscription_id": subscription_id}
+    # Records from before 2026-12-25 have no ended_at at all, which also means "not ended".
+    for still_open in ({"ended_at": None}, {"ended_at": {"$exists": False}}):
+        await db.subscriptions.update_one({**record, **still_open}, {"$set": {**changes, "updated_at": now_iso()}})
 
 
 async def _handle_subscription_updated(data: dict):
