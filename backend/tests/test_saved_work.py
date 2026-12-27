@@ -90,3 +90,12 @@ def test_permits_have_a_limit(client, monkeypatch):
     monkeypatch.setattr(server, "MAX_SAVED_ITEMS", 1)
     permit = {"name": "Fire", "category": "fire"}
     assert [client.post("/api/permits", json=permit).status_code for _ in range(2)] == [200, 409]
+
+
+def test_the_business_plan_skips_payroll_saved_in_the_old_format(client):
+    asyncio.run(server.get_wallet(client.user_id))
+    asyncio.run(server.db.wallets.update_one({"user_id": client.user_id}, {"$set": {"pro": True}}))
+    asyncio.run(server.db.payroll_plans.insert_one({
+        "user_id": client.user_id, "created_at": "2100-01-01T00:00:00+00:00", "crew_schedule": [{"name": "Sample", "shifts": ["08:00"]}],
+    }))
+    assert client.get("/api/business-plan").json()["payroll"] is None
