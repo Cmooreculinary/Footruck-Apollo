@@ -1,22 +1,21 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
-import { ChevronLeft, Check, Coins, Palette, Layers, Type, Upload, Settings, RotateCcw, Save, X } from "lucide-react";
+import { ChevronLeft, Check, Coins, Palette, Layers, Type, Upload, Settings, RotateCcw, Save, Truck, X } from "lucide-react";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { VEHICLE_FIT } from "@/config/vehicleFit";
 import VehiclePicker from "@/components/VehiclePicker";
+import PaintedVehicle from "@/components/PaintedVehicle";
 import PageShell, { cardClass, primaryButton } from "@/components/PageShell";
 import TruckPicker from "@/components/TruckPicker";
 import { useWallet } from "@/hooks/useWallet";
 import { useTrucks } from "@/hooks/useTrucks";
 import {
-  APP_IMAGES,
   PAINT_CATALOG,
   getPaintById,
-  getPaintForTruck,
-  getPaintCatalogPanel,
-  hasPaintCatalogPanel,
   getPaintIdByHex,
+  paintLayerFor,
+  paintMask,
 } from "../config/paintCatalog";
 
 // ============================================================================
@@ -65,8 +64,6 @@ const TRUCK_MODELS = {
     photo: "/trucks/truck_06.webp",
     category: "Trailers"
   },
-  // Additional foodservice formats. These have a white base photo only —
-  // no pre-rendered 30-color panel yet (see hasPaintCatalogPanel).
   concession_trailer: {
     id: "concession_trailer",
     name: "Concession Trailer",
@@ -174,6 +171,10 @@ const TRUCK_MODELS = {
   }
 };
 
+const PICKER_MODELS = Object.fromEntries(
+  Object.values(TRUCK_MODELS).map((model) => [model.id, { ...model, paintLayer: paintLayerFor(model.id) }]),
+);
+
 // ============================================================================
 // WRAP PATTERNS - CSS Generated
 // ============================================================================
@@ -275,6 +276,7 @@ const DraggableElement = ({ canvasRef, x, y, onDrag, children }) => {
         top: `${y}%`,
         transform: "translate(-50%, -50%)",
         cursor: dragging ? "grabbing" : "grab",
+        touchAction: "none",
       }}
       onMouseDown={handleDown}
       onTouchStart={handleDown}
@@ -288,16 +290,18 @@ const DraggableElement = ({ canvasRef, x, y, onDrag, children }) => {
 };
 
 // ============================================================================
-// UPGRADE PREVIEW
-// Upgrades are drawn over the base white photo. Paint is never faked here: the
-// numbered catalog above stays the truth for color.
+// VEHICLE PICTURE
+// The photo in the chosen paint, with upgrades drawn over it.
 // ============================================================================
 const TruckCanvas = ({ state, onDragText, onDragLogo }) => {
   const truckModel = TRUCK_MODELS[state.truckModel] || TRUCK_MODELS.truck_01;
   const fit = VEHICLE_FIT[truckModel.id];
   const wrapPattern = WRAP_PATTERNS[state.wrapPattern];
-  const [imgLoaded, setImgLoaded] = React.useState(false);
-  const [imgError, setImgError] = React.useState(false);
+  const paint = getPaintById(state.paintId);
+  const paintLayer = paintLayerFor(truckModel.id);
+  // Remembered by address, so switching vehicles shows the spinner again without a reset.
+  const [loadedSrc, setLoadedSrc] = React.useState("");
+  const [failedSrc, setFailedSrc] = React.useState("");
   const canvasRef = React.useRef(null);
 
   const getContrastColor = (hexColor) => {
@@ -308,10 +312,8 @@ const TruckCanvas = ({ state, onDragText, onDragLogo }) => {
     return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.5 ? "#000000" : "#FFFFFF";
   };
 
-  const truckImageUrl = truckModel.photo;
-
-  // Reset load state on image change
-  React.useEffect(() => { setImgLoaded(false); setImgError(false); }, [truckImageUrl]);
+  const imgLoaded = loadedSrc === truckModel.photo;
+  const imgError = failedSrc === truckModel.photo;
 
   return (
     <div
@@ -334,17 +336,19 @@ const TruckCanvas = ({ state, onDragText, onDragLogo }) => {
 
       {/* Blend group — isolated so multiply stays contained */}
       <div className="absolute inset-0 bg-black" style={{ isolation: "isolate" }}>
-        {/* Layer 1: Truck image (white truck on black bg) */}
-        <img
-          src={truckImageUrl}
+        {/* Layer 1: the photo in the chosen paint */}
+        <PaintedVehicle
+          key={truckModel.id}
+          photo={truckModel.photo}
+          layer={paintLayer}
+          hex={paint.hex}
           alt={truckModel.name}
-          className="absolute inset-0 w-full h-full object-contain pointer-events-none"
-          draggable="false"
-          onLoad={() => setImgLoaded(true)}
-          onError={() => setImgError(true)}
+          className="pointer-events-none h-full w-full"
+          onLoad={() => setLoadedSrc(truckModel.photo)}
+          onError={() => setFailedSrc(truckModel.photo)}
         />
 
-        {/* Layer 2: Wrap pattern — retained for the future pre-rendered upgrade system */}
+        {/* Layer 2: wrap pattern, on the bodywork only */}
         {wrapPattern && wrapPattern.css && (
           <div
             className="absolute inset-0 pointer-events-none"
@@ -354,23 +358,37 @@ const TruckCanvas = ({ state, onDragText, onDragLogo }) => {
               backgroundPosition: wrapPattern.position || "0 0",
               opacity: state.wrapOpacity ?? 0.5,
               mixBlendMode: "overlay",
+              ...paintMask(paintLayer),
             }}
           />
         )}
-        {/* Multiplied with the photo, so the stripe follows the body and its shadows. */}
+        {/* Multiplied with the picture, so the stripe follows the body and its shadows. */}
         {state.racingStripeEnabled && (
           <div
-            className="pointer-events-none absolute inset-x-0"
-            style={{
-              top: `${fit.stripe}%`,
-              left: `${fit.left}%`,
-              right: `${100 - fit.right}%`,
-              height: { thin: "1%", medium: "2%", bold: "4%" }[state.racingStripeWidth],
-              backgroundColor: state.racingStripeColor,
-              mixBlendMode: "multiply",
-            }}
-          />
+            className="pointer-events-none absolute inset-0"
+            style={{ mixBlendMode: "multiply", ...paintMask(paintLayer) }}
+          >
+            <div
+              className="absolute"
+              style={{
+                top: `${fit.stripe}%`,
+                left: `${fit.left}%`,
+                right: `${100 - fit.right}%`,
+                height: { thin: "1%", medium: "2%", bold: "4%" }[state.racingStripeWidth],
+                backgroundColor: state.racingStripeColor,
+              }}
+            />
+          </div>
         )}
+      </div>
+
+      {/* Vehicle name and paint, under anything the owner can drag */}
+      <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex items-start justify-between gap-2 text-xs font-semibold text-white">
+        <h2 className="min-w-0 truncate rounded-md bg-black/70 px-2 py-1 text-sm font-normal leading-4 tracking-wide">{truckModel.name}</h2>
+        <p className="flex shrink-0 items-center gap-1.5 rounded-md bg-black/70 px-2 py-1" data-testid="paint-chip">
+          <span className="h-3 w-3 rounded-full border border-white/40" style={{ backgroundColor: paint.hex }} aria-hidden="true" />
+          #{paint.id} {paint.name}
+        </p>
       </div>
 
       {state.lightsEnabled && (
@@ -483,67 +501,15 @@ const TruckCanvas = ({ state, onDragText, onDragLogo }) => {
   );
 };
 
-const PaintCatalogPanel = ({ truckModel, selectedPaintId, onSelectPaint }) => {
-  const image = APP_IMAGES.paintShop.colorCatalog;
-  const panel = getPaintCatalogPanel(truckModel);
-  const imageWidth = (image.width / panel.width) * 100;
-  const imageLeft = (panel.x / panel.width) * 100;
-  const imageTop = (panel.y / panel.height) * 100;
-
-  return (
-    <div
-      className="relative overflow-hidden rounded-xl bg-[#0D0D0D] ring-1 ring-white/10"
-      style={{ aspectRatio: `${panel.width} / ${panel.height}` }}
-      data-testid="paint-catalog-panel"
-    >
-      <img
-        src={image.src}
-        alt={image.alt}
-        data-img={image.dataImg}
-        className="absolute max-w-none select-none pointer-events-none"
-        style={{
-          width: `${imageWidth}%`,
-          left: `-${imageLeft}%`,
-          top: `-${imageTop}%`,
-        }}
-        draggable="false"
-      />
-
-      {PAINT_CATALOG.map((paint) => {
-        const column = (paint.id - 1) % 6;
-        const row = Math.floor((paint.id - 1) / 6);
-        const isSelected = paint.id === selectedPaintId;
-
-        return (
-          <button
-            key={paint.id}
-            type="button"
-            aria-label={`Select paint ${paint.id}, ${getPaintForTruck(paint.id, truckModel).name}`}
-            aria-pressed={isSelected}
-            onClick={() => onSelectPaint(paint.id)}
-            className={`absolute rounded-lg transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#EC5B13]
-              ${isSelected
-                ? "ring-2 ring-[#EC5B13] bg-[#EC5B13]/10 shadow-[0_0_18px_rgba(236,91,19,0.65)]"
-                : "hover:ring-2 hover:ring-white/60 hover:bg-white/5"}`}
-            style={{
-              left: `${3.2 + column * 16.05}%`,
-              top: `${10.3 + row * 16.65}%`,
-              width: "15.8%",
-              height: "15.4%",
-            }}
-            data-testid={`paint-catalog-option-${paint.id}`}
-          />
-        );
-      })}
-    </div>
-  );
-};
-
 // ============================================================================
 // CONTROL PANEL TABS
 // ============================================================================
-const ControlTabs = ({ activeTab, setActiveTab }) => {
+// On phones the bar sticks just under the picture: header 68px, picture bar 1rem of padding plus the 3:2 box.
+const TABS_TOP = "calc(83px + min((100vw - 1.5rem) * 2 / 3, 32vh))";
+
+const ControlTabs = ({ activeTab, setActiveTab, barRef }) => {
   const tabs = [
+    { id: "model", icon: Truck, label: "Model" },
     { id: "paint", icon: Palette, label: "Paint" },
     { id: "wraps", icon: Layers, label: "Wraps" },
     { id: "lettering", icon: Type, label: "Text" },
@@ -552,12 +518,16 @@ const ControlTabs = ({ activeTab, setActiveTab }) => {
   ];
   
   return (
-    <div className="flex border-b border-white/5 mb-6 overflow-x-auto scrollbar-none">
+    <div
+      ref={barRef}
+      className="smoke-bar sticky z-30 -mx-3 mb-4 flex overflow-x-auto border-b border-white/5 px-3 scrollbar-none sm:-mx-5 sm:px-5 lg:static lg:mx-0 lg:bg-transparent lg:px-0 lg:backdrop-filter-none"
+      style={{ top: TABS_TOP }}
+    >
       {tabs.map(tab => (
         <button
           key={tab.id}
           onClick={() => setActiveTab(tab.id)}
-          className={`flex-none min-w-[52px] py-3 px-2 flex flex-col items-center gap-1 transition-colors text-xs font-medium
+          className={`flex-1 min-w-[52px] py-3 px-1 flex flex-col items-center gap-1 transition-colors text-xs font-medium
             ${activeTab === tab.id
               ? "text-[#F4793B] border-b-2 border-[#EC5B13] bg-[#EC5B13]/5"
               : "text-zinc-500 hover:text-zinc-300 hover:bg-white/[0.02]"}`}
@@ -663,25 +633,31 @@ const DEFAULT_TRUCK = {
 // ============================================================================
 const PaintShop = () => {
   const navigate = useNavigate();
-  const suggestedTruck = useLocation().state?.truckModel;
+  // A truck and color picked on the Style Ideas screen. Used once, so a reload shows the saved design again.
+  const location = useLocation();
+  const styleIdea = React.useRef(location.state);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
-  const [activeTab, setActiveTab] = useState("paint");
+  const [activeTab, setActiveTab] = useState("model");
+  const tabsRef = React.useRef(null);
+  const panelRef = React.useRef(null);
   const { wallet, setWallet } = useWallet();
   const truckChoice = useTrucks();
   const { truckId, ready: trucksReady } = truckChoice;
   const [buying, setBuying] = useState("");
-  const [unsaved, setUnsaved] = useState(false);
+  // The exact design the server holds. Any change makes a new object, so it no longer matches.
+  const [savedState, setSavedState] = useState(null);
 
   // Truck State - All customization options
   const [truckState, setTruckState] = useState(DEFAULT_TRUCK);
   
   // Update truck state helper - instant, no debounce
   const updateState = useCallback((updates) => {
-    setTruckState(prev => ({ ...prev, ...updates }));
-    setUnsaved(true);
+    setTruckState(prev => (
+      Object.entries(updates).every(([key, value]) => prev[key] === value) ? prev : { ...prev, ...updates }
+    ));
   }, []);
   
   // Load saved design on mount
@@ -691,15 +667,17 @@ const PaintShop = () => {
     const loadDesign = async () => {
       setIsLoading(true);
       setLoadError("");
+      setSavedState(null);
+      let loadFailed = false;
       try {
         const savedDesign = await api.getLatestTruckDesign(truckId);
         if (!current) return;
         setTruckState(DEFAULT_TRUCK);
-        setUnsaved(false);
         if (savedDesign) {
           const savedPaintId = savedDesign.paint_id || getPaintIdByHex(savedDesign.primary_color);
           const savedPaint = getPaintById(savedPaintId);
-          setTruckState(prev => ({
+          const prev = DEFAULT_TRUCK;
+          const loaded = {
             ...prev,
             paintId: savedPaint.id,
             primaryColor: savedPaint.hex,
@@ -729,15 +707,26 @@ const PaintShop = () => {
             logoY: savedDesign.logo_y ?? prev.logoY,
             logoScale: savedDesign.logo_scale ?? prev.logoScale,
             logoRotation: savedDesign.logo_rotation ?? prev.logoRotation,
-          }));
+          };
+          setTruckState(loaded);
+          setSavedState(loaded);
         }
       } catch (error) {
         // Signed-out visitors start from the plain truck. Anything else must load before it can be saved over.
-        if (current && error.status !== 401) setLoadError(error.message);
+        if (current && error.status !== 401) {
+          setLoadError(error.message);
+          loadFailed = true;
+        }
       } finally {
         if (current) {
-          // Arriving from a style idea: start on that truck, still unsaved.
-          if (TRUCK_MODELS[suggestedTruck]) updateState({ truckModel: suggestedTruck });
+          // Arriving from a style idea: start on that truck and color, still unsaved.
+          const { truckModel, paintId } = styleIdea.current || {};
+          if (!loadFailed && TRUCK_MODELS[truckModel]) {
+            const paint = PAINT_CATALOG.find((item) => item.id === paintId);
+            updateState({ truckModel, ...(paint && { paintId: paint.id, primaryColor: paint.hex }) });
+            styleIdea.current = null;
+            navigate(".", { replace: true, state: null });
+          }
           setIsLoading(false);
         }
       }
@@ -745,7 +734,14 @@ const PaintShop = () => {
     
     loadDesign();
     return () => { current = false; };
-  }, [truckId, trucksReady, suggestedTruck, updateState, loadAttempt]);
+  }, [truckId, trucksReady, updateState, loadAttempt, navigate]);
+
+  // After a tab change, bring the top of the new controls back up to the tab bar.
+  useEffect(() => {
+    const bar = tabsRef.current?.getBoundingClientRect();
+    const panel = panelRef.current?.getBoundingClientRect();
+    if (bar && panel && panel.top < bar.bottom + 12) window.scrollBy(0, panel.top - bar.bottom - 12);
+  }, [activeTab]);
 
   const buyUpgrade = async (upgrade) => {
     if (!window.confirm(`Spend ${upgrade.cost.toLocaleString()} simulated capital on ${upgrade.name}? This cannot be undone.`)) return;
@@ -760,7 +756,10 @@ const PaintShop = () => {
     }
   };
 
-  const selectedPaint = getPaintForTruck(truckState.paintId, truckState.truckModel);
+  const selectedPaint = getPaintById(truckState.paintId);
+  const isSaved = savedState === truckState;
+  // Work that would be lost by switching trucks: anything changed since the last save, or since a fresh start.
+  const unsaved = truckState !== (savedState || DEFAULT_TRUCK);
   const selectPaint = (paintId) => {
     const paint = getPaintById(paintId);
     updateState({ paintId: paint.id, primaryColor: paint.hex });
@@ -810,7 +809,7 @@ const PaintShop = () => {
           has("underglow") && "led_underglow", has("sign") && "roof_signage", has("stripe") && "racing_stripe",
         ].filter(Boolean),
       }, truckId);
-      setUnsaved(false);
+      setSavedState(truckState);
       toast.success("Design saved");
     } catch (error) {
       toast.error("Design not saved", { description: error.message });
@@ -820,9 +819,15 @@ const PaintShop = () => {
   };
   
   const resetDesign = () => {
+    const before = truckState;
     setTruckState(DEFAULT_TRUCK);
-    setUnsaved(true);
-    toast.success("Design reset. Save to keep it.");
+    // One stray tap must not cost someone their design.
+    toast.success("Design reset", {
+      description: "Save to keep it.",
+      action: { label: "Undo", onClick: () => setTruckState(before) },
+      actionButtonStyle: { background: "#EC5B13", color: "#0D0D0D", fontWeight: 600 },
+      duration: 8000,
+    });
   };
   
   // Handle logo upload
@@ -891,6 +896,7 @@ const PaintShop = () => {
               onClick={resetDesign}
               className="p-2 text-zinc-500 hover:text-white transition-colors rounded-lg hover:bg-white/5"
               title="Reset Design"
+              aria-label="Reset design"
               data-testid="reset-design-btn"
             >
               <RotateCcw className="w-4 h-4" />
@@ -902,7 +908,7 @@ const PaintShop = () => {
               data-testid="save-design-btn"
             >
               <Save className="w-4 h-4" />
-              {isSaving ? "Saving..." : "Save Design"}
+              {isSaving ? "Saving…" : isSaved ? "Saved" : "Save Design"}
             </button>
           </div>
         </div>
@@ -912,67 +918,20 @@ const PaintShop = () => {
         <div className="max-w-7xl mx-auto px-6 pt-5"><TruckPicker {...truckChoice} hasUnsavedWork={unsaved} /></div>
       )}
 
-      {/* Main Content - Split View */}
-      <div className="max-w-7xl mx-auto p-6 grid grid-cols-1 lg:grid-cols-[1.2fr_1fr] gap-6">
-        
-        {/* Left: Truck Preview */}
-        <div className="smoke rounded-2xl p-5">
-          <div className="flex items-start justify-between gap-4 mb-4">
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#EC5B13]">Standard Paint Catalog</p>
-              <h2 className="font-heading text-lg font-semibold text-white mt-1">
-                {TRUCK_MODELS[truckState.truckModel]?.name || "Classic Step Van"}
-              </h2>
-              <p className="text-xs text-zinc-500 mt-1">
-                {activeTab !== "paint" ? "Upgrades are shown on the white base truck. Your paint choice is kept." : hasPaintCatalogPanel(truckState.truckModel)
-                  ? "Compare all 30 finished renders. Select the exact truck you want."
-                  : "Shown in base white. Pick your color from the palette — it saves with your design."}
-              </p>
-            </div>
-            <div className="shrink-0 rounded-xl border border-[#EC5B13]/30 bg-[#EC5B13]/10 px-3 py-2 text-right">
-              <p className="text-[9px] font-bold uppercase tracking-wider text-[#EC5B13]">Selected</p>
-              <p className="text-sm font-bold text-white">#{truckState.paintId} {selectedPaint.name}</p>
-            </div>
-          </div>
-
-          {activeTab !== "paint" && (
-            <div className="aspect-[3/2]">
-              <TruckCanvas
-                state={truckState}
-                onDragText={(letteringX, letteringY) => updateState({ letteringX, letteringY })}
-                onDragLogo={(logoX, logoY) => updateState({ logoX, logoY })}
-              />
-            </div>
-          )}
-          {activeTab === "paint" && (hasPaintCatalogPanel(truckState.truckModel) ? (
-            <PaintCatalogPanel
-              truckModel={truckState.truckModel}
-              selectedPaintId={truckState.paintId}
-              onSelectPaint={selectPaint}
+      {/* Phones: the picture sticks under the header while the controls scroll. Large screens: two columns. */}
+      <div className="mx-auto max-w-7xl px-3 pb-3 lg:grid lg:grid-cols-[1.2fr_1fr] lg:items-start lg:gap-6 lg:p-6">
+        <div className="sticky top-[68px] z-40 -mx-3 bg-[#0D0D0D] px-3 py-2 lg:top-[92px] lg:mx-0 lg:bg-transparent lg:p-0" data-testid="stage">
+          <div className="mx-auto aspect-[3/2] w-[min(100%,48vh)] lg:w-full">
+            <TruckCanvas
+              state={truckState}
+              onDragText={(letteringX, letteringY) => updateState({ letteringX, letteringY })}
+              onDragLogo={(logoX, logoY) => updateState({ logoX, logoY })}
             />
-          ) : (
-            <div
-              className="relative overflow-hidden rounded-xl bg-[#0D0D0D] ring-1 ring-white/10"
-              data-testid="base-vehicle-preview"
-            >
-              <img
-                src={TRUCK_MODELS[truckState.truckModel]?.photo}
-                alt={`${TRUCK_MODELS[truckState.truckModel]?.name} in base white`}
-                className="w-full aspect-[3/2] object-contain select-none pointer-events-none"
-                draggable="false"
-              />
-              <p className="px-4 py-3 text-xs text-zinc-400 border-t border-white/10">
-                Color previews for this vehicle are not available yet. The photo stays base white.
-              </p>
-            </div>
-          ))}
-
-          <div className="mt-5"><VehiclePicker models={TRUCK_MODELS} selectedId={truckState.truckModel} onSelect={(id) => updateState({ truckModel: id })} /></div>
+          </div>
         </div>
-        
-        {/* Right: Control Panel */}
-        <div className="smoke rounded-2xl p-5">
-          <ControlTabs activeTab={activeTab} setActiveTab={setActiveTab} />
+
+        <div className="smoke rounded-2xl p-3 sm:p-5">
+          <ControlTabs activeTab={activeTab} setActiveTab={setActiveTab} barRef={tabsRef} />
           {wallet && (
             <p className="mb-4 flex items-center gap-2 text-sm text-zinc-300" data-testid="capital-balance">
               <Coins className="h-4 w-4 text-[#F4793B]" />
@@ -980,62 +939,53 @@ const PaintShop = () => {
             </p>
           )}
           
-          <div className="space-y-6 max-h-[600px] overflow-y-auto pr-2">
-            
+          <div className="space-y-6" ref={panelRef}>
+
+            {/* MODEL TAB */}
+            {activeTab === "model" && (
+              <VehiclePicker
+                models={PICKER_MODELS}
+                selectedId={truckState.truckModel}
+                paintHex={selectedPaint.hex}
+                onSelect={(id) => updateState({ truckModel: id })}
+              />
+            )}
+
             {/* PAINT TAB */}
             {activeTab === "paint" && (
-              <div className="space-y-5" data-testid="paint-color-section">
-                <div className="rounded-xl border border-[#EC5B13]/25 bg-[#EC5B13]/[0.07] p-4">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#EC5B13]">Your paint</p>
-                  <div className="mt-2 flex items-end justify-between gap-4">
-                    <div>
-                      <p className="text-2xl font-bold text-white">#{truckState.paintId}</p>
-                      <p className="text-sm text-zinc-300">{selectedPaint.name}</p>
-                    </div>
-                    <div
-                      className="h-12 w-12 rounded-xl border border-white/20 shadow-inner"
-                      style={{ backgroundColor: selectedPaint.swatch }}
-                      aria-hidden="true"
-                    />
-                  </div>
-                  <p className="mt-3 text-xs leading-relaxed text-zinc-500">
-                    Pick by number. The truck in the picture shows the color you get.
-                  </p>
+              <div data-testid="paint-color-section">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold text-white">30-Color Standard Pack</p>
+                  <span className="rounded-full border border-white/10 px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-zinc-500">
+                    Included
+                  </span>
                 </div>
-
-                <div>
-                  <div className="mb-3 flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-semibold text-white">30-Color Standard Pack</p>
-                      <p className="text-[11px] text-zinc-500">Shades can differ a little from truck to truck.</p>
-                    </div>
-                    <span className="rounded-full border border-white/10 px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-zinc-500">
-                      Included
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-                    {PAINT_CATALOG.map(({ id }) => getPaintForTruck(id, truckState.truckModel)).map((paint) => (
+                <div className="grid grid-cols-6 gap-1 sm:gap-2">
+                  {PAINT_CATALOG.map((paint) => {
+                    const isSelected = truckState.paintId === paint.id;
+                    return (
                       <button
                         key={paint.id}
                         type="button"
                         onClick={() => selectPaint(paint.id)}
-                        className={`rounded-xl border p-2 text-left transition-all
-                          ${truckState.paintId === paint.id
-                            ? "border-[#EC5B13] bg-[#EC5B13]/10 shadow-[0_0_0_1px_#EC5B13]"
-                            : "border-white/10 bg-white/[0.02] hover:border-white/25"}`}
+                        aria-pressed={isSelected}
+                        aria-label={`Paint ${paint.id}, ${paint.name}`}
                         title={`${paint.id}. ${paint.name}`}
+                        className={`flex aspect-square w-full items-center justify-center rounded-lg border border-white/20
+                          ${isSelected ? "ring-2 ring-inset ring-[#EC5B13] border-[#EC5B13]" : "hover:border-white/60"}`}
+                        style={{ backgroundColor: paint.hex }}
                         data-testid={`paint-list-option-${paint.id}`}
                       >
-                        <span
-                          className="block h-6 w-full rounded-md border border-black/20"
-                          style={{ backgroundColor: paint.swatch }}
-                        />
-                        <span className="mt-1.5 block text-[10px] font-bold text-white">#{paint.id}</span>
-                        <span className="block truncate text-[9px] text-zinc-500">{paint.name}</span>
+                        {isSelected && (
+                          <span className="rounded-full bg-black/70 p-1">
+                            <Check className="h-4 w-4 text-white" aria-hidden="true" />
+                          </span>
+                        )}
                       </button>
-                    ))}
-                  </div>
+                    );
+                  })}
                 </div>
+                <p className="mt-3 text-sm text-zinc-300">#{selectedPaint.id} · {selectedPaint.name}</p>
               </div>
             )}
             
@@ -1080,7 +1030,7 @@ const PaintShop = () => {
                       step="0.05"
                       value={truckState.wrapOpacity}
                       onChange={(e) => updateState({ wrapOpacity: parseFloat(e.target.value) })}
-                      className="w-full accent-[#EC5B13]"
+                      className="min-h-[44px] w-full accent-[#EC5B13]"
                     />
                   </div>
                 )}
@@ -1156,7 +1106,7 @@ const PaintShop = () => {
                     max="5"
                     value={truckState.letteringSize}
                     onChange={(e) => updateState({ letteringSize: parseInt(e.target.value) })}
-                    className="w-full accent-[#EC5B13]"
+                    className="min-h-[44px] w-full accent-[#EC5B13]"
                   />
                 </div>
                 
@@ -1227,7 +1177,7 @@ const PaintShop = () => {
                         step="0.1"
                         value={truckState.logoScale}
                         onChange={(e) => updateState({ logoScale: parseFloat(e.target.value) })}
-                        className="w-full accent-[#EC5B13]"
+                        className="min-h-[44px] w-full accent-[#EC5B13]"
                       />
                     </div>
                     
@@ -1241,7 +1191,7 @@ const PaintShop = () => {
                         max="45"
                         value={truckState.logoRotation}
                         onChange={(e) => updateState({ logoRotation: parseInt(e.target.value) })}
-                        className="w-full accent-[#EC5B13]"
+                        className="min-h-[44px] w-full accent-[#EC5B13]"
                       />
                     </div>
                     
@@ -1256,7 +1206,7 @@ const PaintShop = () => {
                           max="90"
                           value={truckState.logoX}
                           onChange={(e) => updateState({ logoX: parseInt(e.target.value) })}
-                          className="w-full accent-[#EC5B13]"
+                          className="min-h-[44px] w-full accent-[#EC5B13]"
                         />
                       </div>
                       <div>
@@ -1269,7 +1219,7 @@ const PaintShop = () => {
                           max="90"
                           value={truckState.logoY}
                           onChange={(e) => updateState({ logoY: parseInt(e.target.value) })}
-                          className="w-full accent-[#EC5B13]"
+                          className="min-h-[44px] w-full accent-[#EC5B13]"
                         />
                       </div>
                     </div>
@@ -1308,7 +1258,7 @@ const PaintShop = () => {
                           type="color"
                           value={truckState.awningColor}
                           onChange={(e) => updateState({ awningColor: e.target.value })}
-                          className="w-8 h-8 rounded cursor-pointer"
+                          className="h-11 w-11 rounded cursor-pointer"
                         />
                       </div>
                     </div>
@@ -1329,7 +1279,7 @@ const PaintShop = () => {
                         type="color"
                         value={truckState.lightsColor}
                         onChange={(e) => updateState({ lightsColor: e.target.value })}
-                        className="w-8 h-8 rounded cursor-pointer"
+                        className="h-11 w-11 rounded cursor-pointer"
                       />
                     </div>
                   )}
@@ -1344,7 +1294,7 @@ const PaintShop = () => {
                   <UpgradeBar id="sign" wallet={wallet} onBuy={buyUpgrade} buying={buying} />
                   {truckState.signageEnabled && (
                     <div className="flex items-center gap-4 pt-3 border-t border-white/10">
-                      <label className="flex items-center gap-2 text-xs text-zinc-400">
+                      <label className="flex min-h-[44px] items-center gap-2 text-xs text-zinc-400">
                         <input
                           type="checkbox"
                           checked={truckState.signageIlluminated}
@@ -1384,7 +1334,7 @@ const PaintShop = () => {
                           type="color"
                           value={truckState.racingStripeColor}
                           onChange={(e) => updateState({ racingStripeColor: e.target.value })}
-                          className="w-8 h-8 rounded cursor-pointer"
+                          className="h-11 w-11 rounded cursor-pointer"
                         />
                       </div>
                     </div>
@@ -1398,48 +1348,9 @@ const PaintShop = () => {
         
       </div>
 
-      <div className="max-w-7xl mx-auto px-6 pb-28">
-        <Link to="/truck-showroom" className="text-sm font-semibold text-[#F4793B] underline">Need a starting point? Browse 30 style ideas</Link>
+      <div className="max-w-7xl mx-auto px-6 pb-8">
+        <Link to="/truck-showroom" className="inline-flex min-h-[44px] items-center text-sm font-semibold text-[#F4793B] underline">Need a starting point? Browse 30 style ideas</Link>
       </div>
-
-      {/* Sticky Save Bar */}
-      {truckState.truckModel && truckState.primaryColor && (
-        <div className="smoke-bar fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] left-0 right-0 z-30 border-t border-[#EC5B13]/40 px-4 py-2 sm:px-6 lg:bottom-0 lg:py-3">
-          <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <img
-                src={TRUCK_MODELS[truckState.truckModel]?.photo}
-                alt=""
-                className="h-10 w-16 object-contain shrink-0"
-              />
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-white leading-tight truncate">
-                  {TRUCK_MODELS[truckState.truckModel]?.name}
-                </p>
-                <div className="flex items-center gap-1.5 mt-0.5">
-                  <span
-                    className="w-3 h-3 rounded-full border border-white/20 shrink-0"
-                    style={{ backgroundColor: selectedPaint.swatch }}
-                  />
-                  <span className="text-[10px] font-mono text-zinc-500 truncate">
-                    #{truckState.paintId} · {selectedPaint.name}
-                  </span>
-                </div>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                onClick={saveDesign}
-                disabled={isSaving}
-                className="flex items-center gap-2 px-4 py-2 bg-[#EC5B13] text-[#0D0D0D] rounded-xl text-xs font-bold hover:bg-[#F2742F] transition-colors disabled:opacity-60"
-              >
-                <Save className="w-3.5 h-3.5" />
-                {isSaving ? "Saving…" : unsaved ? "Save Design" : "Saved"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

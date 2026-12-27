@@ -1,5 +1,6 @@
 import React, { useMemo, useState, useEffect, useRef } from "react";
 import { Lock, Check, ImageOff } from "lucide-react";
+import PaintedVehicle from "./PaintedVehicle";
 
 export const VEHICLE_CATEGORIES = [
   "Trucks & Vans",
@@ -9,7 +10,7 @@ export const VEHICLE_CATEGORIES = [
   "Containers",
 ];
 
-function VehicleImage({ src, alt }) {
+function VehicleImage({ src, layer, hex, alt }) {
   const [failed, setFailed] = useState(false);
 
   // Reset error state if the photo path changes
@@ -32,22 +33,19 @@ function VehicleImage({ src, alt }) {
   }
 
   return (
-    <div className="aspect-[3/2] w-full overflow-hidden bg-[#0D0D0D]">
-      <img
-        src={src}
-        alt={alt}
-        loading="lazy"
-        decoding="async"
-        width={768}
-        height={512}
-        onError={() => setFailed(true)}
-        className="h-full w-full object-contain"
-      />
-    </div>
+    <PaintedVehicle
+      photo={src}
+      layer={layer}
+      hex={hex}
+      alt={alt}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      className="w-full"
+    />
   );
 }
 
-export default function VehiclePicker({ models = {}, selectedId, onSelect }) {
+export default function VehiclePicker({ models = {}, selectedId, onSelect, paintHex }) {
   // Normalize either an object map ({ id: { ... } }) or an array ([{ id, ... }])
   const modelList = useMemo(() => {
     if (Array.isArray(models)) return models;
@@ -201,6 +199,8 @@ export default function VehiclePicker({ models = {}, selectedId, onSelect }) {
                 {/* Photo / Coming Soon Tile */}
                 <VehicleImage
                   src={model.photo}
+                  layer={model.paintLayer}
+                  hex={paintHex}
                   alt={model.name}
                 />
                 {/* Status badges sit bottom-right of the photo */}

@@ -61,16 +61,28 @@ test("Paint Shop offers 21 vehicles, each with a real local photo", () => {
   }
 });
 
-test("a vehicle without a color panel never shows another vehicle's panel", async () => {
-  const { hasPaintCatalogPanel } = await import("../config/paintCatalog.js");
+test("every vehicle can be shown in any paint color", () => {
   const paintShop = readSource("src", "pages", "PaintShop.jsx");
+  const block = paintShop.match(/const TRUCK_MODELS = \{([\s\S]*?)\n\};/)?.[1] || "";
+  const vehicles = [...block.matchAll(/id:\s*"([^"]+)"[\s\S]*?photo:\s*"([^"]+)"/g)];
+  const webp = (...parts) => {
+    const image = readFileSync(join(frontendRoot, "public", ...parts));
+    const chunk = image.toString("ascii", 12, 16);
+    if (chunk === "VP8X") {
+      return { alpha: Boolean(image[20] & 0x10), size: [image.readUIntLE(24, 3) + 1, image.readUIntLE(27, 3) + 1] };
+    }
+    assert.equal(chunk, "VP8 ", `${parts.join("/")} has an unexpected WebP type.`);
+    return { alpha: false, size: [image.readUInt16LE(26) & 0x3fff, image.readUInt16LE(28) & 0x3fff] };
+  };
 
-  assert.equal(hasPaintCatalogPanel("truck_01"), true);
-  assert.equal(hasPaintCatalogPanel("truck_06"), true);
-  assert.equal(hasPaintCatalogPanel("container_20ft"), false);
-  assert.equal(hasPaintCatalogPanel("toString"), false);
-  assert.match(paintShop, /hasPaintCatalogPanel\(truckState\.truckModel\) \? \(\s*<PaintCatalogPanel/);
-  assert.equal(paintShop.includes('data-testid="base-vehicle-preview"'), true);
+  assert.equal(vehicles.length, 21);
+  for (const [, id, photo] of vehicles) {
+    const layer = webp("trucks", "paint", `${id}.webp`);
+    assert.equal(layer.alpha, true, `${id} paint layer needs transparency.`);
+    assert.deepEqual(layer.size, webp(photo).size, `${id} paint layer must match its photo.`);
+  }
+  assert.equal(/not available yet|base white/.test(paintShop), false);
+  assert.ok(paintShop.includes("<PaintedVehicle"));
 });
 
 test("Legacy Paint Shop is removed from source, routing, and sitemap", () => {
@@ -248,4 +260,23 @@ test("a kitchen layout is saved as a layout and loaded back", () => {
   assert.equal(builder.includes("saveScaledBatch"), false);
   assert.match(builder, /saveKitchenLayout/);
   assert.match(builder, /getLatestKitchenLayout/);
+});
+
+test("resetting a design in the Paint Shop can be undone", () => {
+  const paintShop = readSource("src", "pages", "PaintShop.jsx");
+  assert.match(paintShop, /action: \{ label: "Undo", onClick: \(\) => setTruckState\(before\) \}/);
+});
+
+test("every style idea has its own paint color and carries it into the Paint Shop", () => {
+  const showroom = readSource("src", "pages", "TruckShowroom.jsx");
+  const paintShop = readSource("src", "pages", "PaintShop.jsx");
+  const paints = [...showroom.matchAll(/\{ id: \d+,[^\n]*?paint: (\d+) \}/g)].map((match) => Number(match[1]));
+
+  assert.equal(paints.length, 30);
+  assert.equal(new Set(paints).size, 30, "No two ideas may share a color.");
+  assert.equal(paints.every((paint) => paint >= 1 && paint <= 30), true);
+  assert.ok(showroom.includes("<PaintedVehicle"));
+  assert.match(showroom, /paintId: truck\.paint/);
+  assert.match(paintShop, /const \{ truckModel, paintId \} = styleIdea\.current/);
+  assert.match(paintShop, /styleIdea\.current = null/, "A style idea is applied once, not again on reload.");
 });
