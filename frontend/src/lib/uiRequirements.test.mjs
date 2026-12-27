@@ -8,23 +8,50 @@ const currentDirectory = dirname(fileURLToPath(import.meta.url));
 const frontendRoot = join(currentDirectory, "..", "..");
 const readSource = (...parts) => readFileSync(join(frontendRoot, ...parts), "utf8");
 
-test("Paint Shop Level Up cards are BETA-only with no prices", () => {
+test("no screen sells or shows something that does not exist", () => {
   const paintShop = readSource("src", "pages", "PaintShop.jsx");
-  const section = paintShop.match(/\{\/\* Level Up Your Build \*\/\}([\s\S]*?)\{\/\* Sticky Save Bar \*\/\}/)?.[1];
+  const showroom = readSource("src", "pages", "TruckShowroom.jsx");
+  const pricing = readSource("src", "pages", "PricingPage.jsx");
 
-  assert.ok(section, "Level Up Your Build section must exist.");
-  assert.equal(section.includes("$"), false, "Level Up cards must not expose dollar pricing.");
-  assert.ok((section.match(/BETA/g) || []).length >= 3, "Every Level Up card must be marked BETA.");
+  assert.equal(/BETA|Share link copied/.test(paintShop), false);
+  assert.equal(/\$\d|Showroom Pass|locked/.test(showroom), false);
+  assert.equal(/\$[1-9]|price_cents:/.test(pricing), false, "Prices must come from the server.");
+  assert.equal(/free trial|startTrial|createCheckout/i.test(pricing), false);
+  assert.match(pricing, /cancelSubscription/);
 });
 
-test("Paint Shop offers 20 vehicles, each with a real local photo", () => {
+test("the chef panel is labelled as simulated and never vouches for food safety", () => {
+  const panel = readSource("src", "pages", "ChefPanel.jsx");
+  assert.match(panel, /This panel is simulated/);
+  assert.match(panel, /No real chefs take part/);
+  assert.match(panel, /cannot tell you that food is safe/);
+  assert.match(panel, /sent to Anthropic/);
+});
+
+test("no screen borrows the name of a trademarked cooking show", () => {
+  const pages = join(frontendRoot, "src", "pages");
+  for (const file of readdirSync(pages)) assert.doesNotMatch(readFileSync(join(pages, file), "utf8"), /iron chef/i, file);
+});
+
+test("the panel chefs are invented characters with an era no later than the 1980s", () => {
+  const panel = readSource("src", "pages", "ChefPanel.jsx");
+  const personas = readSource("src", "config", "panelPersonas.js");
+  const eras = [...personas.matchAll(/style: "[^"]*?(\d{4})s/g)].map((match) => Number(match[1]));
+
+  assert.match(panel, /three characters are invented/);
+  assert.match(panel, /not by any one person/);
+  assert.equal(eras.length, 3);
+  assert.equal(eras.every((era) => era <= 1980), true);
+});
+
+test("Paint Shop offers 21 vehicles, each with a real local photo", () => {
   const paintShop = readSource("src", "pages", "PaintShop.jsx");
   const block = paintShop.match(/const TRUCK_MODELS = \{([\s\S]*?)\n\};/)?.[1] || "";
   const ids = [...block.matchAll(/\n\s+id:\s*"([^"]+)"/g)].map((match) => match[1]);
   const keys = [...block.matchAll(/\n  ([a-z0-9_]+): \{/g)].map((match) => match[1]);
   const photos = [...block.matchAll(/photo:\s*"([^"]+)"/g)].map((match) => match[1]);
 
-  assert.equal(ids.length, 20);
+  assert.equal(ids.length, 21);
   assert.deepEqual(ids, keys, "Each vehicle id must match its key.");
   assert.equal(new Set(ids).size, ids.length);
   assert.equal(photos.length, ids.length);
@@ -161,7 +188,7 @@ test("every chassis has one of the five vehicle categories and none is locked", 
   const entries = [...block.matchAll(/\n  [a-z0-9_]+: \{([\s\S]*?)\n  \}/g)].map((match) => match[1]);
   const counts = {};
 
-  assert.equal(entries.length, 20);
+  assert.equal(entries.length, 21);
   for (const entry of entries) {
     const category = entry.match(/category:\s*"([^"]+)"/)?.[1];
     assert.ok(category, "Every vehicle must have a category.");
@@ -169,7 +196,7 @@ test("every chassis has one of the five vehicle categories and none is locked", 
     assert.equal(/\blocked\b/.test(entry), false);
   }
   assert.deepEqual(counts, {
-    "Trucks & Vans": 5,
+    "Trucks & Vans": 6,
     "Trailers": 5,
     "Carts & Trikes": 4,
     "Kiosks & Pods": 4,
@@ -195,4 +222,30 @@ test("VehiclePicker uses brand font tokens, readable orange contrast, and tab ro
     false,
   );
   assert.ok(picker.includes('role="tablist"'));
+});
+
+test("planning screens show no invented results, approvals or records", () => {
+  const invented = {
+    "ScalingPrepCalculator.jsx": ["842.12", "Efficiency: 92%", "Live Inventory Sync", "x4.8", "added to your inventory"],
+    "PaperTrailPermits.jsx": ["12/15/2024", "2/2 Complete", "1,240", "65%", "inspection has been scheduled"],
+    "RecipeBuilder.jsx": ["Autosave Active", "Last saved: Just now", "const batchYield = 24"],
+    "DayOneSimulator.jsx": ["1420.50", "by 40%", "07:12"],
+    "CrewQuartersTraining.jsx": ["12 Signed", "8 Active", "googleusercontent", "completed: true,\n    image"],
+    "DreamKitchen.jsx": ["analyze your culinary background", "Food Truck Founder", "© 2024"],
+    "BreakEvenAnalyzer.jsx": ["JD\n", "projectedSales + 300"],
+    "SignatureDishDeveloper.jsx": ["now live on your menu", "coming soon", "Untitled Dish"],
+    "PricingPage.jsx": ["backed up regularly", "upgrade or downgrade your plan at any time"],
+  };
+  for (const [page, phrases] of Object.entries(invented)) {
+    const source = readSource("src", "pages", page);
+    for (const phrase of phrases) assert.equal(source.includes(phrase), false, `${page} still shows "${phrase}"`);
+  }
+});
+
+test("a kitchen layout is saved as a layout and loaded back", () => {
+  const builder = readSource("src", "pages", "KitchenBuilder.jsx");
+
+  assert.equal(builder.includes("saveScaledBatch"), false);
+  assert.match(builder, /saveKitchenLayout/);
+  assert.match(builder, /getLatestKitchenLayout/);
 });

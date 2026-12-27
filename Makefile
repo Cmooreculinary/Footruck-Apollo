@@ -12,7 +12,7 @@ install-frontend:
 
 install-backend:
 	$(PYTHON) -m venv $(VENV)
-	$(VENV)/bin/pip install -r backend/requirements.txt
+	$(VENV)/bin/pip install -r backend/requirements-dev.txt
 
 frontend:
 	npm --prefix frontend run dev

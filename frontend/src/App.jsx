@@ -1,10 +1,14 @@
 import React, { lazy, Suspense } from "react";
 import "@/App.css";
 import { BrowserRouter, Routes, Route, Link } from "react-router-dom";
-import { Truck, Calculator, Utensils, Timer, School, ClipboardList, Banknote, Compass, BarChart2, UserCircle, BookMarked, Paintbrush, ChefHat, LogIn, User, Store } from "lucide-react";
+import { Truck, Calculator, Utensils, Timer, School, Rocket, ClipboardList, Banknote, Compass, BarChart2, UserCircle, BookMarked, Paintbrush, ChefHat, LogIn, User, Store, MessagesSquare, Landmark, Coins } from "lucide-react";
 import { Toaster } from "sonner";
+import ErrorBoundary from "@/components/ErrorBoundary";
+import PhoneNav from "@/components/PhoneNav";
 import SEO from "@/components/SEO";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { useWallet } from "@/hooks/useWallet";
+import { LegalLinks } from "@/components/PageShell";
 
 // Keep the landing page eager for the first paint; load tools on demand.
 import LandingPage from "@/pages/LandingPage";
@@ -24,12 +28,15 @@ const KitchenOutfitter = lazy(() => import("@/pages/KitchenOutfitter"));
 const PricingPage = lazy(() => import("@/pages/PricingPage"));
 const TruckShowroom = lazy(() => import("@/pages/TruckShowroom"));
 const LoginPage = lazy(() => import("@/pages/LoginPage"));
-
-// Hero image for OG tags
-const HERO_IMAGE = "https://images.unsplash.com/photo-1761205059493-77cd6961c875?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MDZ8MHwxfHNlYXJjaHwxfHxmb29kJTIwdHJ1Y2slMjBnb2xkZW4lMjBob3VyJTIwcHJlbWl1bSUyMHN1bnNldHxlbnwwfHx8fDE3NzgyNzkwMjR8MA&ixlib=rb-4.1.0&q=85";
+const AccountPage = lazy(() => import("@/pages/AccountPage"));
+const ChefPanel = lazy(() => import("@/pages/ChefPanel"));
+const LaunchChecklist = lazy(() => import("@/pages/LaunchChecklist"));
+const StartupBudget = lazy(() => import("@/pages/StartupBudget"));
+const LegalPage = lazy(() => import("@/pages/LegalPage"));
+const NotFound = lazy(() => import("@/pages/NotFound"));
 
 const RouteLoader = () => (
-  <div className="min-h-screen bg-[#0a0d14] text-zinc-100" role="status" aria-live="polite" aria-label="Loading page">
+  <div className="min-h-screen bg-transparent text-zinc-100" role="status" aria-live="polite" aria-label="Loading page">
     <div className="border-b border-white/5 px-6 py-4">
       <div className="h-9 w-40 rounded-lg bg-white/[0.06] animate-pulse" />
     </div>
@@ -48,23 +55,25 @@ const RouteLoader = () => (
 
 const Dashboard = () => {
   const { user, login, logout, loading, isAuthenticated } = useAuth();
+  const { wallet } = useWallet();
 
   const categories = [
     {
       title: "Design & Build",
       desc: "Bring your truck to life",
       items: [
-        { path: "/paint-shop", name: "Paint Shop", icon: Paintbrush, desc: "Real-time truck configurator with colors, wraps, and accessories", badge: "Popular" },
-        { path: "/kitchen-builder", name: "Kitchen Builder", icon: ChefHat, desc: "Click-or-drag equipment layouts with fit and planning checks", badge: null },
-        { path: "/kitchen-outfitter", name: "Equipment Showroom", icon: Store, desc: "Browse 70+ illustrated commercial products across 8 categories", badge: null },
+        { path: "/paint-shop", name: "Paint Shop", icon: Paintbrush, desc: "21 vehicles, 30 paint colors, and upgrades to buy with your capital" },
+        { path: "/kitchen-builder", name: "Kitchen Builder", icon: ChefHat, desc: "Place equipment to scale and check that it fits", badge: null },
+        { path: "/kitchen-outfitter", name: "Equipment Showroom", icon: Store, desc: "Browse 76 illustrated commercial products across 8 categories", badge: null },
       ],
     },
     {
       title: "Menu & Recipes",
       desc: "Perfect your offerings",
       items: [
-        { path: "/signature-dish", name: "Signature Dish", icon: Utensils, desc: "Hero item creation with narrative, ingredients, and imagery", badge: null },
+        { path: "/signature-dish", name: "Signature Dish", icon: Utensils, desc: "Shape your hero dish: story, main ingredient, and flavors", badge: null },
         { path: "/recipe-builder", name: "Recipe Builder", icon: BookMarked, desc: "Full recipe editor with ingredient costing and step-by-step method", badge: null },
+        { path: "/chef-panel", name: "Chef Panel", icon: MessagesSquare, desc: "A simulated panel reviews your menu, costs, and speed", badge: "New" },
         { path: "/scaling-prep", name: "Scaling Calculator", icon: Calculator, desc: "Ingredient matrix with batch scaling and cost-per-unit analysis", badge: null },
       ],
     },
@@ -72,25 +81,27 @@ const Dashboard = () => {
       title: "Business Planning",
       desc: "Know your numbers",
       items: [
-        { path: "/break-even", name: "Break-Even Analyzer", icon: BarChart2, desc: "Financial modeling with cost inputs, revenue projections", badge: null },
-        { path: "/target-customer", name: "Customer Profiling", icon: UserCircle, desc: "Build target customer archetypes with demographics", badge: null },
-        { path: "/dream-kitchen", name: "Readiness Assessment", icon: ClipboardList, desc: "Tailored roadmap, risk analysis, and capital forecast", badge: null },
+        { path: "/break-even", name: "Break-Even Analyzer", icon: BarChart2, desc: "See how many plates cover your monthly costs", badge: null },
+        { path: "/startup-budget", name: "Real Budget & Business Plan", icon: Landmark, desc: "Your own numbers, from buying the truck to opening day", badge: "Pro" },
+        { path: "/target-customer", name: "Customer Profiling", icon: UserCircle, desc: "Pick who you will serve, by group, age, and income", badge: null },
+        { path: "/dream-kitchen", name: "Getting Started", icon: ClipboardList, desc: "Where to begin: customers, costs, and permits", badge: null },
       ],
     },
     {
       title: "Operations",
       desc: "Run like a pro",
       items: [
-        { path: "/day-one", name: "Day One Simulator", icon: Timer, desc: "Interactive rush-hour training with live decision metrics", badge: null },
-        { path: "/crew-quarters", name: "Crew Training", icon: School, desc: "HACCP, sanitization, customer service standards", badge: null },
-        { path: "/payroll", name: "Payroll Planning", icon: Banknote, desc: "Shift grid, wage compliance, labor analytics", badge: null },
-        { path: "/paper-trail", name: "Permits Navigator", icon: Compass, desc: "Federal, health, city permits with progress tracking", badge: null },
+        { path: "/launch-checklist", name: "Launch Checklist", icon: Rocket, desc: "Steps to check off before opening day, with a countdown", badge: "New" },
+        { path: "/day-one", name: "Day One Simulator", icon: Timer, desc: "Practice rush-hour decisions and see how each one turns out", badge: null },
+        { path: "/crew-quarters", name: "Crew Training", icon: School, desc: "Training checklists and a place to keep your documents", badge: null },
+        { path: "/payroll", name: "Payroll Planning", icon: Banknote, desc: "Weekly crew hours and base wage estimates", badge: null },
+        { path: "/paper-trail", name: "Permits Navigator", icon: Compass, desc: "Track permits and due dates. Check rules with your local offices", badge: null },
       ],
     },
   ];
 
   return (
-    <div className="min-h-screen bg-[#0a0d14] text-zinc-100" data-testid="dashboard">
+    <div className="min-h-screen bg-transparent text-zinc-100" data-testid="dashboard">
       <SEO 
         title="Dashboard - Foodtruck Apollo"
         description="Your food truck command center. Design, plan, and launch your mobile food business."
@@ -98,20 +109,20 @@ const Dashboard = () => {
       />
 
       {/* Nav */}
-      <nav className="sticky top-0 z-50 glass">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+      <nav className="sticky top-0 z-50 smoke-bar border-b border-white/10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-3">
           <Link to="/" className="flex items-center gap-2.5 hover:opacity-80 transition-opacity">
             <div className="w-9 h-9 rounded-lg bg-[#EC5B13] flex items-center justify-center">
               <Truck className="w-5 h-5 text-white" />
             </div>
-            <span className="font-heading text-2xl font-bold tracking-wide">Foodtruck Apollo</span>
+            <span className="font-heading whitespace-nowrap text-xl sm:text-2xl font-bold tracking-wide">Foodtruck Apollo</span>
           </Link>
           <div className="flex items-center gap-3">
             {loading ? (
               <div className="w-8 h-8 rounded-full bg-zinc-800 animate-pulse" />
             ) : isAuthenticated && user ? (
               <div className="flex items-center gap-3">
-                <div className="flex items-center gap-2.5 bg-white/5 border border-white/10 rounded-full pl-1 pr-4 py-1">
+                <Link to="/account" data-testid="account-link" className="flex items-center gap-2.5 bg-white/5 border border-white/10 hover:border-white/30 rounded-full px-1.5 py-1 sm:pl-1 sm:pr-4" aria-label="Your account">
                   {user.picture ? (
                     <img src={user.picture} alt={user.name} className="w-7 h-7 rounded-full" />
                   ) : (
@@ -119,9 +130,9 @@ const Dashboard = () => {
                       <User className="w-4 h-4 text-[#EC5B13]" />
                     </div>
                   )}
-                  <span className="text-sm font-medium text-white">{user.name?.split(' ')[0]}</span>
-                </div>
-                <button onClick={logout} className="text-sm text-zinc-500 hover:text-white transition-colors font-medium" data-testid="logout-btn">
+                  <span className="hidden max-w-32 truncate text-sm font-medium text-white sm:inline">{user.name?.split(' ')[0]}</span>
+                </Link>
+                <button onClick={logout} className="whitespace-nowrap text-sm text-zinc-400 hover:text-white transition-colors font-medium" data-testid="logout-btn">
                   Sign Out
                 </button>
               </div>
@@ -137,7 +148,16 @@ const Dashboard = () => {
       {/* Header */}
       <div className="max-w-7xl mx-auto px-6 pt-12 pb-8">
         <h1 className="font-heading text-4xl md:text-5xl font-extrabold tracking-tight mb-2">Your Dashboard</h1>
-        <p className="text-zinc-500 text-lg max-w-lg">Everything you need to design, plan, and launch your food truck business.</p>
+        <p className="text-zinc-500 text-lg max-w-lg">Design, plan, and price your food truck before you spend real money.</p>
+        {wallet && (
+          <div className="mt-6 inline-flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl border border-[#EC5B13]/30 bg-[#EC5B13]/[0.07] px-5 py-3" data-testid="dashboard-capital">
+            <Coins className="h-5 w-5 text-[#F4793B]" />
+            <span className="text-sm text-zinc-300">
+              {wallet.pro ? "Pro: every truck upgrade is included" : <><strong className="text-lg text-white">{wallet.balance.toLocaleString()}</strong> simulated capital to spend</>}
+            </span>
+            {!wallet.pro && <Link to="/paint-shop" className="text-sm font-semibold text-[#F4793B] underline">Buy truck upgrades</Link>}
+          </div>
+        )}
       </div>
 
       {/* Category Sections */}
@@ -156,7 +176,7 @@ const Dashboard = () => {
                     key={item.path}
                     to={item.path}
                     data-testid={`nav-${item.name.toLowerCase().replace(/\s+/g, '-')}`}
-                    className="group relative p-5 rounded-2xl border border-white/5 bg-white/[0.02] hover:bg-white/[0.04] hover:border-[#EC5B13]/30 transition-all"
+                    className="group relative p-5 smoke rounded-2xl hover:bg-white/[0.08] hover:border-[#EC5B13]/30 transition-all"
                   >
                     {item.badge && (
                       <span className="absolute top-4 right-4 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#EC5B13]/15 text-[#F4793B] border border-[#EC5B13]/20">{item.badge}</span>
@@ -181,6 +201,7 @@ const Dashboard = () => {
           <div className="flex items-center gap-4">
             <Link to="/" className="hover:text-white transition-colors">Home</Link>
             <Link to="/pricing" className="hover:text-white transition-colors">Pricing</Link>
+            <LegalLinks />
           </div>
         </div>
       </div>
@@ -210,7 +231,15 @@ const AppContent = () => {
         <Route path="/pricing" element={<PricingPage />} />
         <Route path="/truck-showroom" element={<TruckShowroom />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/account" element={<AccountPage />} />
+        <Route path="/chef-panel" element={<ChefPanel />} />
+        <Route path="/launch-checklist" element={<LaunchChecklist />} />
+        <Route path="/startup-budget" element={<StartupBudget />} />
+        <Route path="/privacy" element={<LegalPage document="privacy" />} />
+        <Route path="/terms" element={<LegalPage document="terms" />} />
+        <Route path="*" element={<NotFound />} />
       </Routes>
+      <PhoneNav />
     </Suspense>
   );
 };
@@ -219,21 +248,24 @@ function App() {
   return (
     <div className="dark">
       <Toaster 
-        position="top-right" 
+        position="top-center"
+        mobileOffset={{ top: 80 }}
         richColors 
         closeButton
         theme="dark"
         toastOptions={{
           style: {
-            background: '#1a1714',
-            border: '1px solid #2e2820',
+            background: '#1c252e',
+            border: '1px solid rgba(255,255,255,0.14)',
             color: '#fff',
           },
         }}
       />
       <BrowserRouter>
         <AuthProvider>
-          <AppContent />
+          <ErrorBoundary>
+            <AppContent />
+          </ErrorBoundary>
         </AuthProvider>
       </BrowserRouter>
     </div>

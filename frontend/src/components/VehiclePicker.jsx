@@ -155,7 +155,7 @@ export default function VehiclePicker({ models = {}, selectedId, onSelect }) {
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EC5B13] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0D0D0D]",
                 isActive
                   ? "border-[#EC5B13] bg-[#EC5B13] text-[#0D0D0D]"
-                  : "border-[#2a2a2a] bg-[#1a1a1a] text-neutral-300 hover:border-neutral-600 hover:text-white",
+                  : "border-white/10 bg-white/[0.05] text-neutral-300 hover:border-neutral-600 hover:text-white",
               ].join(" ")}
             >
               <span>{category}</span>
@@ -190,26 +190,20 @@ export default function VehiclePicker({ models = {}, selectedId, onSelect }) {
               aria-pressed={isSelected}
               onClick={() => onSelect?.(model.id)}
               className={[
-                "group relative flex min-h-[44px] w-full flex-col overflow-hidden rounded-xl border bg-[#1a1a1a] text-left transition-colors",
+                "group relative flex min-h-[44px] w-full flex-col overflow-hidden rounded-xl border bg-white/[0.05] text-left transition-colors",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EC5B13] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0D0D0D]",
                 isSelected
                   ? "border-[#EC5B13] ring-1 ring-[#EC5B13]"
-                  : "border-[#2a2a2a] hover:border-neutral-600",
+                  : "border-white/10 hover:border-neutral-600",
               ].join(" ")}
             >
-              {model.popular && (
-                <span className="absolute top-2 left-2 z-10 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-[#EC5B13] text-[#0D0D0D] pointer-events-none">
-                  ⭐ Most Popular
-                </span>
-              )}
-
               <div className="relative">
                 {/* Photo / Coming Soon Tile */}
                 <VehicleImage
                   src={model.photo}
                   alt={model.name}
                 />
-                {/* Status badges sit bottom-right of the photo so they never collide with the Most Popular pill */}
+                {/* Status badges sit bottom-right of the photo */}
                 <div className="pointer-events-none absolute bottom-2 right-2 z-10 flex items-center gap-1.5">
                   {isLocked && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-[#EC5B13] px-2 py-0.5 font-sans text-[11px] font-semibold leading-4 text-[#0D0D0D]">
@@ -229,7 +223,7 @@ export default function VehiclePicker({ models = {}, selectedId, onSelect }) {
               </div>
 
               {/* Text Body */}
-              <div className="flex flex-1 flex-col gap-0.5 border-t border-[#2a2a2a] p-3">
+              <div className="flex flex-1 flex-col gap-0.5 border-t border-white/10 p-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-heading text-lg leading-tight tracking-wide text-white">
                     {model.name}

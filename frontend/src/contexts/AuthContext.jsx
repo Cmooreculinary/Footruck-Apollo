@@ -65,6 +65,12 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  // Account pages end the session on the server themselves.
+  const forgetUser = useCallback(() => {
+    authRequestVersion.current += 1;
+    setUser(null);
+  }, []);
+
   const value = {
     user,
     loading,
@@ -72,6 +78,7 @@ export const AuthProvider = ({ children }) => {
     logout,
     checkAuth,
     completeSignIn,
+    forgetUser,
     isAuthenticated: !!user
   };
 

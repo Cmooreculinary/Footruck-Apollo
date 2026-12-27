@@ -65,15 +65,19 @@ export const clampPlacement = ({
   };
 };
 
+// Hoods and wall shelves hang above the counter, so they only block each other.
+export const isOverhead = (equipment) => Boolean(equipment?.overhead);
+
 export const placementCollides = ({
   candidate,
+  candidateEquipment = null,
   placedEquipment,
   equipmentById,
   ignorePlacementId = null,
 }) => placedEquipment.some((placement) => {
   if (placement.id === ignorePlacementId) return false;
   const equipment = equipmentById[placement.equipmentId];
-  if (!equipment) return false;
+  if (!equipment || isOverhead(equipment) !== isOverhead(candidateEquipment)) return false;
   return rectanglesOverlap(candidate, getPlacementBounds(placement, equipment));
 });
 
@@ -96,11 +100,31 @@ export const findFirstAvailablePosition = ({
   for (let y = 0; y <= maxY; y += gridSize) {
     for (let x = 0; x <= maxX; x += gridSize) {
       const candidate = { x, y, ...dimensions };
-      if (!placementCollides({ candidate, placedEquipment, equipmentById })) {
+      if (!placementCollides({
+        candidate, candidateEquipment: equipment, placedEquipment, equipmentById,
+      })) {
         return { x, y, rotation: normalizeRotation(rotation) };
       }
     }
   }
 
   return null;
+};
+
+// Heat equipment that is not completely covered by one placed hood.
+export const findUncoveredHeat = ({ placedEquipment, equipmentById }) => {
+  const placed = placedEquipment
+    .filter((placement) => equipmentById[placement.equipmentId])
+    .map((placement) => ({
+      equipment: equipmentById[placement.equipmentId],
+      bounds: getPlacementBounds(placement, equipmentById[placement.equipmentId]),
+    }));
+  const hoods = placed.filter(({ equipment }) => equipment.id.startsWith("hood_")).map(({ bounds }) => bounds);
+  const covers = (hood, item) => (
+    hood.x <= item.x && hood.y <= item.y
+    && hood.x + hood.width >= item.x + item.width && hood.y + hood.depth >= item.y + item.depth
+  );
+  return placed
+    .filter(({ equipment, bounds }) => equipment.needsHood && !hoods.some((hood) => covers(hood, bounds)))
+    .map(({ equipment }) => equipment);
 };

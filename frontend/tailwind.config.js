@@ -3,7 +3,7 @@ module.exports = {
     darkMode: ["class"],
     content: [
         "./src/**/*.{js,jsx,ts,tsx}",
-        "./public/index.html"
+        "./index.html"
     ],
     theme: {
         extend: {
@@ -18,16 +18,16 @@ module.exports = {
                 "primary-hover": "#a63f0c",
                 "background-light": "#f8f7f6",
                 "background-dark": "#0D0D0D",
-                "surface": "#1e1a16",
-                "surface-dark": "#271f1c",
-                "surface-lighter": "#322925",
-                "border-col": "#2e2820",
-                "border-dark": "#392e28",
-                "steel": "#3d3632",
-                "industrial": "#2d2621",
-                "industrial-gray": "#393428",
+                "surface": "#1a222c",
+                "surface-dark": "#1a222c",
+                "surface-lighter": "#283039",
+                "border-col": "#34404c",
+                "border-dark": "#3b4754",
+                "steel": "#46525f",
+                "industrial": "#1c252e",
+                "industrial-gray": "#323b46",
                 "copper": "#b87333",
-                "text-muted": "#b9a69d",
+                "text-muted": "#a9b6c3",
                 border: "hsl(var(--border))",
                 input: "hsl(var(--input))",
                 ring: "hsl(var(--ring))",

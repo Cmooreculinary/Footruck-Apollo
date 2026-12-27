@@ -3,7 +3,7 @@ import { Helmet } from "react-helmet-async";
 
 // Assumed production domain (confirm). Override at build time with VITE_SITE_URL.
 const SITE_URL = (import.meta.env.VITE_SITE_URL || "https://apollo.bcappz.com").replace(/\/+$/, "");
-const DEFAULT_IMAGE = `${SITE_URL}/og-image.png`;
+const DEFAULT_IMAGE = `${SITE_URL}/og-image.jpg`;
 
 const SEO = ({ 
   title = "Foodtruck Apollo",
@@ -29,9 +29,9 @@ const SEO = ({
       <meta property="og:description" content={safeDescription} />
       <meta property="og:image" content={fullImage} />
       <meta property="og:image:secure_url" content={fullImage} />
-      <meta property="og:image:type" content="image/png" />
-      <meta property="og:image:width" content="1200" />
-      <meta property="og:image:height" content="1200" />
+      <meta property="og:image:type" content="image/jpeg" />
+      <meta property="og:image:width" content="1024" />
+      <meta property="og:image:height" content="1024" />
       <meta property="og:image:alt" content={safeTitle} />
       <meta property="og:site_name" content="Foodtruck Apollo" />
       

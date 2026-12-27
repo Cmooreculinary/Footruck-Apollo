@@ -1,0 +1,5 @@
+# Only for running the tests. The live server installs requirements.txt alone.
+-r requirements.txt
+httpx==0.28.1
+pytest==9.2.0
+requests==2.34.2

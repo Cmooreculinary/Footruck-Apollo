@@ -91,5 +91,15 @@ The machine stops when idle and wakes on the next request.
 
 Secrets live on Fly, never in Git: `fly secrets set --app bca-foodtruck-apollo-api
 JWT_SECRET=... STRIPE_API_KEY=... STRIPE_WEBHOOK_SECRET=... CORS_ORIGINS=...`.
-The deploy workflow only checks that these names exist. Stripe price IDs can be
-overridden with `FOODTRUCK_STANDARD_PRICE_ID` and `FOODTRUCK_PRO_PRICE_ID`.
+The deploy workflow only checks that these names exist. One-time prices live in `SHOP_ITEMS`
+in `backend/server.py` and stay off sale until `SHOP_ENABLED=1`. Monthly plans are no longer sold.
+Stripe Managed Payments must be switched on in the Stripe Dashboard first; it adds and files the sales tax.
+
+**Stripe webhook.** Point one endpoint at `/api/webhook/stripe`, set its API version to the one in
+`stripe.api_version` for the pinned SDK, and send these events: `checkout.session.completed`,
+`checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `charge.refunded`,
+`charge.dispute.closed`, `customer.subscription.updated`, `customer.subscription.deleted`,
+`invoice.payment_succeeded`, `invoice.payment_failed`.
+
+**Before changing to a key from another Stripe account,** make sure nobody is still paying through the old one.
+A key only sees its own account, so with the new key an old subscriber's Cancel button cannot stop their charges.

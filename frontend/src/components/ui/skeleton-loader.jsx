@@ -12,34 +12,12 @@ export const Skeleton = ({ className = "", style = {} }) => (
   <div
     className={`rounded-lg ${className}`}
     style={{
-      background: "linear-gradient(90deg, #1A1A2E 25%, #2A2A3E 50%, #1A1A2E 75%)",
+      background: "linear-gradient(90deg, #1c252e 25%, #283039 50%, #1c252e 75%)",
       backgroundSize: "200% 100%",
       animation: "shimmer 1.5s infinite linear",
       ...style
     }}
   />
-);
-
-export const SkeletonText = ({ lines = 3, className = "" }) => (
-  <div className={`space-y-2 ${className}`}>
-    {Array.from({ length: lines }).map((_, i) => (
-      <Skeleton
-        key={i}
-        style={{
-          height: "16px",
-          width: i === lines - 1 ? "60%" : "100%"
-        }}
-      />
-    ))}
-  </div>
-);
-
-export const SkeletonCard = ({ className = "" }) => (
-  <div className={`p-4 rounded-xl border border-industrial-gray bg-background-dark/50 ${className}`}>
-    <Skeleton style={{ height: "120px", marginBottom: "12px" }} />
-    <Skeleton style={{ height: "20px", width: "70%", marginBottom: "8px" }} />
-    <Skeleton style={{ height: "14px", width: "40%" }} />
-  </div>
 );
 
 export const SkeletonForm = ({ fields = 4 }) => (
@@ -79,5 +57,3 @@ if (typeof document !== 'undefined') {
     document.head.appendChild(styleEl);
   }
 }
-
-export default Skeleton;
