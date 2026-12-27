@@ -819,8 +819,15 @@ const PaintShop = () => {
   };
   
   const resetDesign = () => {
+    const before = truckState;
     setTruckState(DEFAULT_TRUCK);
-    toast.success("Design reset. Save to keep it.");
+    // One stray tap must not cost someone their design.
+    toast.success("Design reset", {
+      description: "Save to keep it.",
+      action: { label: "Undo", onClick: () => setTruckState(before) },
+      actionButtonStyle: { background: "#EC5B13", color: "#0D0D0D", fontWeight: 600 },
+      duration: 8000,
+    });
   };
   
   // Handle logo upload
@@ -889,6 +896,7 @@ const PaintShop = () => {
               onClick={resetDesign}
               className="p-2 text-zinc-500 hover:text-white transition-colors rounded-lg hover:bg-white/5"
               title="Reset Design"
+              aria-label="Reset design"
               data-testid="reset-design-btn"
             >
               <RotateCcw className="w-4 h-4" />

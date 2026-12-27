@@ -262,6 +262,11 @@ test("a kitchen layout is saved as a layout and loaded back", () => {
   assert.match(builder, /getLatestKitchenLayout/);
 });
 
+test("resetting a design in the Paint Shop can be undone", () => {
+  const paintShop = readSource("src", "pages", "PaintShop.jsx");
+  assert.match(paintShop, /action: \{ label: "Undo", onClick: \(\) => setTruckState\(before\) \}/);
+});
+
 test("every style idea has its own paint color and carries it into the Paint Shop", () => {
   const showroom = readSource("src", "pages", "TruckShowroom.jsx");
   const paintShop = readSource("src", "pages", "PaintShop.jsx");
