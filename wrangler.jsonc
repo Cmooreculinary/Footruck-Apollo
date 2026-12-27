@@ -1,9 +1,17 @@
 {
   "name": "footruck-apollo",
   "compatibility_date": "2026-10-01",
+  // The front door: one address for the website and the API (see edge/worker.js).
+  "main": "edge/worker.js",
+  // Once the server is deployed, remove the slashes so /api is forwarded to it. Until then
+  // visitors are treated as signed out and accounts and saving are off.
+  // "vars": { "API_ORIGIN": "https://bca-foodtruck-apollo-api.fly.dev" },
   // The app is built from frontend/ by Vite into frontend/build (see frontend/vite.config.js).
   "assets": {
     "directory": "./frontend/build",
+    "binding": "ASSETS",
+    // /api goes to the Worker first; other requests are answered from the built files.
+    "run_worker_first": ["/api/*"],
     // React Router app: unknown paths must serve index.html instead of a 404.
     "not_found_handling": "single-page-application"
   }
