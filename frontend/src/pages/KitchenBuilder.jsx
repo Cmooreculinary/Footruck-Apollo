@@ -142,6 +142,8 @@ const KitchenBuilder = () => {
   const placedEquipmentRef = useRef([]);
   const suppressClickRef = useRef(false);
   const loadedTruckRef = useRef(undefined);
+  const [loadError, setLoadError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const interior = truckInteriors[truckModel];
   const GRID_SIZE = 6; // 6-inch grid
 
@@ -170,6 +172,7 @@ const KitchenBuilder = () => {
       setUnsaved(false);
     }
     loadedTruckRef.current = truckId;
+    setLoadError("");
     apiClient.getLatestKitchenLayout(truckId)
       .then((layout) => {
         // Never replace equipment the owner has already started placing.
@@ -179,9 +182,10 @@ const KitchenBuilder = () => {
         setUnsaved(false);
         toast.success("Layout loaded", { description: "Your saved kitchen has been restored." });
       })
-      .catch((error) => { if (current) toast.error("Saved layout not loaded", { description: error.message }); });
+      // Saving stays off until the saved kitchen loads, so an empty floor cannot replace it.
+      .catch((error) => { if (current) setLoadError(error.message); });
     return () => { current = false; };
-  }, [user, truckId, trucksReady]);
+  }, [user, truckId, trucksReady, loadAttempt]);
 
   // Calculate total cost
   const totalCost = placedEquipment.reduce((sum, item) => {
@@ -448,7 +452,7 @@ const KitchenBuilder = () => {
             </button>
             <button
               onClick={handleSave}
-              disabled={isSaving}
+              disabled={isSaving || Boolean(loadError)}
               className="text-[#0D0D0D] px-5 py-2.5 bg-[#EC5B13] rounded-lg text-sm font-bold uppercase tracking-wide hover:bg-[#EC5B13]/90 transition-all flex items-center gap-2 disabled:opacity-50"
               data-testid="save-layout-btn"
             >
@@ -460,6 +464,14 @@ const KitchenBuilder = () => {
       </header>
       {(wallet?.pro || truckChoice.trucks.length > 1) && (
         <div className="border-b border-white/5 px-4 lg:px-6 py-2"><TruckPicker {...truckChoice} hasUnsavedWork={unsaved && placedEquipment.length > 0} /></div>
+      )}
+
+      {loadError && (
+        <div className="border-b border-amber-500/30 bg-amber-500/10 px-4 lg:px-6 py-3 text-sm" role="alert" data-testid="layout-load-error">
+          <p className="font-semibold">Your saved kitchen did not load. Saving is off so it cannot be replaced by mistake.</p>
+          <p className="mt-1 text-zinc-300">{loadError}</p>
+          <button type="button" className="mt-2 min-h-[44px] rounded-lg bg-[#EC5B13] px-4 font-bold text-[#0D0D0D]" onClick={() => setLoadAttempt((count) => count + 1)}>Try again</button>
+        </div>
       )}
 
       <div className="flex flex-col lg:flex-row max-w-[1800px] mx-auto">

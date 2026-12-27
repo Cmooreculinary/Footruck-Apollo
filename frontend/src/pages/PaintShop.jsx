@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import api from "../lib/api";
 import { VEHICLE_FIT } from "@/config/vehicleFit";
 import VehiclePicker from "@/components/VehiclePicker";
+import PageShell, { cardClass, primaryButton } from "@/components/PageShell";
 import TruckPicker from "@/components/TruckPicker";
 import { useWallet } from "@/hooks/useWallet";
 import { useTrucks } from "@/hooks/useTrucks";
@@ -664,6 +665,8 @@ const PaintShop = () => {
   const navigate = useNavigate();
   const suggestedTruck = useLocation().state?.truckModel;
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
   const [activeTab, setActiveTab] = useState("paint");
   const { wallet, setWallet } = useWallet();
@@ -687,6 +690,7 @@ const PaintShop = () => {
     let current = true;
     const loadDesign = async () => {
       setIsLoading(true);
+      setLoadError("");
       try {
         const savedDesign = await api.getLatestTruckDesign(truckId);
         if (!current) return;
@@ -728,7 +732,8 @@ const PaintShop = () => {
           }));
         }
       } catch (error) {
-        if (current && error.status !== 401) toast.error("Saved design not loaded", { description: error.message });
+        // Signed-out visitors start from the plain truck. Anything else must load before it can be saved over.
+        if (current && error.status !== 401) setLoadError(error.message);
       } finally {
         if (current) {
           // Arriving from a style idea: start on that truck, still unsaved.
@@ -740,7 +745,7 @@ const PaintShop = () => {
     
     loadDesign();
     return () => { current = false; };
-  }, [truckId, trucksReady, suggestedTruck, updateState]);
+  }, [truckId, trucksReady, suggestedTruck, updateState, loadAttempt]);
 
   const buyUpgrade = async (upgrade) => {
     if (!window.confirm(`Spend ${upgrade.cost.toLocaleString()} simulated capital on ${upgrade.name}? This cannot be undone.`)) return;
@@ -837,6 +842,19 @@ const PaintShop = () => {
     }
   };
   
+  if (!isLoading && loadError) {
+    return (
+      <PageShell title="Paint Shop" path="/paint-shop">
+        <div className={cardClass} role="alert" data-testid="design-load-error">
+          <p className="font-semibold">Your saved truck design did not load, so nothing was changed.</p>
+          <p className="mt-1 text-zinc-400">{loadError}</p>
+          <button type="button" className={`${primaryButton} mt-4`} onClick={() => setLoadAttempt((count) => count + 1)}>Try again</button>
+        </div>
+        {truckChoice.trucks.length > 1 && <TruckPicker {...truckChoice} />}
+      </PageShell>
+    );
+  }
+
   if (isLoading) {
     return (
       <div className="min-h-screen bg-transparent flex items-center justify-center">

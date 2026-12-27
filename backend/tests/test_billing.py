@@ -286,3 +286,14 @@ def test_a_plan_does_not_start_before_the_bank_payment_clears(client, fake_strip
     assert asyncio.run(server.db.subscriptions.find_one({"stripe_subscription_id": "sub_1"})) is None
     send_event(client, "checkout.session.async_payment_succeeded", {**event, "payment_status": "paid"})
     assert asyncio.run(server.db.subscriptions.find_one({"stripe_subscription_id": "sub_1"}))["status"] == "active"
+
+
+def test_records_from_before_the_update_still_follow_stripe(client, fake_stripe):
+    asyncio.run(server.db.subscriptions.insert_one({
+        "user_id": client.user_id, "plan_id": "standard", "status": "active", "stripe_subscription_id": "sub_old",
+    }))
+    record = lambda: asyncio.run(server.db.subscriptions.find_one({"stripe_subscription_id": "sub_old"}))
+    send_event(client, "invoice.payment_failed", invoice("sub_old", "before 2025-03-31"))
+    assert record()["status"] == "past_due"
+    send_event(client, "customer.subscription.deleted", {"id": "sub_old", "object": "subscription", "status": "canceled"})
+    assert record()["status"] == "cancelled"
