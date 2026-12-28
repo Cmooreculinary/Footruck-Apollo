@@ -1,17 +1,25 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Plus, Printer, X } from "lucide-react";
 import { toast } from "sonner";
 import PageShell, { cardClass, fieldClass, primaryButton, secondaryButton } from "@/components/PageShell";
 import TruckPicker from "@/components/TruckPicker";
+import NumberField from "@/components/NumberField";
+import Dialog from "@/components/Dialog";
+import SaveStatus from "@/components/SaveStatus";
+import useSavedWork from "@/hooks/useSavedWork";
+import { drafts } from "@/lib/drafts.mjs";
+import { undoToast } from "@/lib/undoToast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTrucks } from "@/hooks/useTrucks";
 import { useWallet } from "@/hooks/useWallet";
 import { apiClient } from "@/lib/api";
-import { formatDollars } from "@/lib/breakEven.mjs";
+import { formatDollars, fromScenario } from "@/lib/breakEven.mjs";
 import { buildBusinessPlan, fromSavedBudget } from "@/lib/businessPlan.mjs";
 import { summarizeCrew } from "@/lib/payrollPlan.mjs";
-import { MONTHLY_LINES, ONE_TIME_LINES, analyzeBudget, isBlank } from "@/lib/startupBudget.mjs";
+import {
+  MONTHLY_LINES, ONE_TIME_LINES, analyzeBudget, breakEvenWithBills, countsTruckTwice, isBlank, linesFromBreakEven,
+} from "@/lib/startupBudget.mjs";
 
 const NOTES = [
   ["concept", "What is the business?", "What you sell, and what makes it worth a stop."],
@@ -28,20 +36,21 @@ const NUMBERS = [
   ["loan_months", "Loan length (months)", 600],
 ];
 
-let nextKey = 0;
-const toLine = (label, amount = "") => ({ key: nextKey++, label, amount });
+// A line's key only tells React and drafts which row is which.
+const newKey = () => `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+const toLines = (lines, stem) => lines.map((line, index) => ({ key: `${stem}${index}`, label: line.label, amount: line.amount ?? null }));
+const emptyNotes = { business_name: "", concept: "", owner_background: "", locations: "", marketing: "" };
 const emptyBudget = () => ({
-  notes: { business_name: "", concept: "", owner_background: "", locations: "", marketing: "" },
-  one_time: ONE_TIME_LINES.map((label) => toLine(label)),
-  monthly: MONTHLY_LINES.map((label) => toLine(label)),
-  contingency_percent: "", reserve_months: "", own_cash: "", loan_amount: "", loan_rate_percent: "", loan_months: "",
+  notes: { ...emptyNotes },
+  one_time: toLines(ONE_TIME_LINES.map((label) => ({ label })), "o"),
+  monthly: toLines(MONTHLY_LINES.map((label) => ({ label })), "m"),
+  ...Object.fromEntries(NUMBERS.map(([key]) => [key, null])),
 });
 const fromServer = (saved) => ({
-  ...emptyBudget(),
-  notes: saved.notes,
-  one_time: saved.one_time.map((line) => toLine(line.label, line.amount ?? "")),
-  monthly: saved.monthly.map((line) => toLine(line.label, line.amount ?? "")),
-  ...Object.fromEntries(NUMBERS.map(([key]) => [key, saved[key] ?? ""])),
+  notes: { ...emptyNotes, ...saved.notes },
+  one_time: toLines(saved.one_time, "o"),
+  monthly: toLines(saved.monthly, "m"),
+  ...Object.fromEntries(NUMBERS.map(([key]) => [key, saved[key] ?? null])),
 });
 // A blank stays blank, so the plan can say what is missing instead of counting it as free.
 const numberOrBlank = (value) => (isBlank(value) ? null : Number(value));
@@ -55,34 +64,37 @@ const toServer = (budget) => ({
   ...Object.fromEntries(NUMBERS.map(([key]) => [key, numberOrBlank(budget[key])])),
 });
 
-const LineEditor = ({ title, lines, onChange, suggestion, testId }) => {
-  const update = (key, change) => onChange(lines.map((line) => (line.key === key ? { ...line, ...change } : line)));
+const LineEditor = ({ title, lines, onChange, suggestion, testId, children }) => {
+  const update = (key, change) => onChange((all) => all.map((line) => (line.key === key ? { ...line, ...change } : line)));
+  const remove = (line, index) => {
+    onChange((all) => all.filter((item) => item.key !== line.key));
+    undoToast(`Removed ${line.label || "a cost"}`, () => onChange((all) => [...all.slice(0, index), line, ...all.slice(index)]));
+  };
   return (
     <section className={cardClass} data-testid={testId}>
       <h2 className="font-heading text-xl font-bold">{title}</h2>
-      <div className="mt-4 space-y-2">
-        {lines.map((line) => (
-          <div key={line.key} className="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
+      <div className="mt-4 space-y-3">
+        {lines.map((line, index) => (
+          <div key={line.key} className="flex flex-wrap items-start justify-end gap-2 sm:flex-nowrap">
             <input className={`${fieldClass} min-w-0 sm:!w-auto sm:flex-1`} maxLength={120} value={line.label} aria-label="Cost name" placeholder="Cost name" onChange={(event) => update(line.key, { label: event.target.value })} />
-            <input className={`${fieldClass} !w-28 text-right sm:!w-36`} type="number" min="0" max="100000000" step="0.01" inputMode="decimal" value={line.amount} aria-label={`Amount in dollars for ${line.label || "this cost"}`} placeholder="$" onChange={(event) => update(line.key, { amount: event.target.value })} />
-            <button type="button" className="flex h-11 w-9 shrink-0 items-center justify-center text-zinc-500 hover:text-white" aria-label={`Remove ${line.label || "this cost"}`} onClick={() => onChange(lines.filter((item) => item.key !== line.key))}><X className="h-4 w-4" /></button>
+            <NumberField id={`${testId}-${line.key}`} hideLabel className="w-40" label={`Amount in dollars for ${line.label || "this cost"}`} prefix="$" min={0} max={100000000} value={line.amount} onChange={(amount) => update(line.key, { amount })} />
+            <button type="button" className="flex h-11 w-11 shrink-0 items-center justify-center text-zinc-400 hover:text-white" aria-label={`Remove ${line.label || "this cost"}`} onClick={() => remove(line, index)}><X className="h-4 w-4" /></button>
           </div>
         ))}
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" className={secondaryButton} disabled={lines.length >= 60} onClick={() => onChange([...lines, toLine("")])}><Plus className="h-4 w-4" /> Add a cost</button>
+        <button type="button" className={secondaryButton} disabled={lines.length >= 60} onClick={() => onChange((all) => [...all, { key: newKey(), label: "", amount: null }])}><Plus className="h-4 w-4" /> Add a cost</button>
         {suggestion && (
           <button
-            type="button" className={secondaryButton}
-            onClick={() => {
-              const existing = lines.find((line) => line.label === suggestion.label);
-              if (existing) update(existing.key, { amount: suggestion.amount });
-              else onChange([...lines, toLine(suggestion.label, suggestion.amount)]);
-            }}
+            type="button" className={`${secondaryButton} py-2 text-left`}
+            onClick={() => onChange((all) => (all.some((line) => line.label === suggestion.label)
+              ? all.map((line) => (line.label === suggestion.label ? { ...line, amount: suggestion.amount } : line))
+              : [...all, { key: newKey(), label: suggestion.label, amount: suggestion.amount }]))}
           >
             {suggestion.text}
           </button>
         )}
+        {children}
       </div>
     </section>
   );
@@ -119,65 +131,44 @@ const PlanDocument = ({ plan }) => (
 const Budget = () => {
   const truckChoice = useTrucks();
   const { truckId, ready } = truckChoice;
-  const [budget, setBudget] = useState(null);
+  const { draftOwner } = useAuth();
   const [saved, setSaved] = useState(null);
-  const [unsaved, setUnsaved] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  // Answers for a truck that is no longer on screen are dropped.
-  const currentTruck = useRef(truckId);
-  currentTruck.current = truckId;
+  const [scenarios, setScenarios] = useState([]);
+  const [dialog, setDialog] = useState(null);
 
-  const load = useCallback(async () => {
-    setError("");
-    try {
-      const work = await apiClient.getBusinessPlan(truckId);
-      if (currentTruck.current !== truckId) return;
-      setSaved(work);
-      setBudget(work.budget ? fromServer(work.budget) : emptyBudget());
-      setUnsaved(false);
-    } catch (loadError) {
-      setError(loadError.message);
-    }
-  }, [truckId]);
-
-  useEffect(() => {
-    if (!ready) return;
-    setBudget(null);
-    load();
-  }, [ready, load]);
-
-  const change = (update) => {
-    setBudget((current) => ({ ...current, ...update }));
-    setUnsaved(true);
+  const fetchPlan = async () => {
+    const [work, versions] = await Promise.all([apiClient.getBusinessPlan(truckId), apiClient.getBreakEvenScenarios()]);
+    setSaved(work);
+    setScenarios(versions);
+    return work;
   };
+  const work = useSavedWork({
+    key: ready ? `startup-budget:${truckId ?? ""}` : "startup-budget:waiting",
+    load: async () => (ready ? (await fetchPlan()).budget : null),
+    save: async (value) => {
+      const record = await apiClient.saveStartupBudget(toServer(value), truckId);
+      await fetchPlan();
+      return record;
+    },
+    fromSaved: fromServer,
+    initial: emptyBudget,
+  });
 
-  const save = async (event) => {
-    event.preventDefault();
-    setBusy(true);
-    try {
-      await apiClient.saveStartupBudget(toServer(budget), truckId);
-      await load();
-      toast.success("Budget saved");
-    } catch (saveError) {
-      toast.error("Not saved", { description: saveError.message });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const picker = <div className="print:hidden"><TruckPicker {...truckChoice} hasUnsavedWork={unsaved} /></div>;
-  if (error) {
+  const picker = <div className="print:hidden"><TruckPicker {...truckChoice} /></div>;
+  if (work.status === "failed") {
     return (
       <>
         {picker}
-        <p role="alert" className="text-red-400">{error}</p>
-        <button type="button" className={secondaryButton} onClick={load}>Try again</button>
+        <p role="alert" className="text-red-300">{work.error}</p>
+        <button type="button" className={secondaryButton} onClick={work.retry}>Try again</button>
       </>
     );
   }
-  if (!budget) return <p role="status">Loading…</p>;
+  const budget = work.value;
+  if (!ready || !budget || !saved) return <p role="status">Loading…</p>;
 
+  const change = (update) => work.setValue((current) => ({ ...current, ...update }));
+  const changeLines = (key) => (update) => work.setValue((current) => ({ ...current, [key]: update(current[key]) }));
   const totals = analyzeBudget(fromSavedBudget(toServer(budget)));
   const plan = buildBusinessPlan(saved);
   const weeklyWages = saved.payroll ? summarizeCrew(saved.payroll.crew_schedule).wages / 100 : 0;
@@ -188,40 +179,98 @@ const Budget = () => {
       ? [totals.neededIncomplete ? "Still to find, so far" : "Still to find", formatDollars(totals.gap)]
       : [totals.neededIncomplete ? "Left over, before the missing costs" : "Left over", formatDollars(-totals.gap)],
     [totals.monthlyIncomplete ? "Bills each month, so far" : "Bills each month", formatDollars(totals.monthlyTotal)],
-    ["Loan payment", totals.loanPayment === null ? "Add the loan length" : formatDollars(totals.loanPayment)],
+    [
+      budget.loan_amount > 0 && isBlank(budget.loan_rate_percent) ? "Loan payment before interest" : "Loan payment",
+      totals.loanPayment === null ? "Add the loan length" : formatDollars(totals.loanPayment),
+    ],
     ["Months of bills your cash covers", totals.monthsCovered === null ? "Add your bills" : totals.monthsCovered.toFixed(1)],
   ];
   const unpriced = [...totals.unpricedOneTime, ...totals.unpricedMonthly];
+  const twice = countsTruckTwice(budget.monthly, totals.loanPayment);
+
+  // ---- bills to and from Break-Even ----
+  const copyFrom = (scenario) => {
+    setDialog(null);
+    const before = budget.monthly;
+    const lines = linesFromBreakEven(scenario, { hasLoan: totals.loanPayment > 0 });
+    change({ monthly: lines.map((line) => ({ key: newKey(), label: line.label, amount: line.amount === "" ? null : line.amount })) });
+    undoToast(`Bills copied from ${scenario.name}`, () => change({ monthly: before }));
+  };
+  const sendTo = async (scenario) => {
+    setDialog(null);
+    const { id, created_at, ...before } = scenario;
+    const { scenario: next, total } = breakEvenWithBills(scenario, linesToSave(budget.monthly), totals.loanPayment);
+    try {
+      await apiClient.saveBreakEvenScenario(next);
+      // Unsaved changes on the Break-Even screen keep, with these bills in them.
+      const draftKey = `break-even:${scenario.name.trim().toLowerCase()}`;
+      const draft = drafts.read(draftOwner, draftKey);
+      if (draft) {
+        const { mode, bills } = fromScenario(next);
+        drafts.write(draftOwner, draftKey, { ...draft, mode, bills, total: null });
+        drafts.flush();
+      }
+      await fetchPlan();
+      undoToast(`${scenario.name} now has ${formatDollars(total)} of bills a month`, async () => {
+        try {
+          await apiClient.saveBreakEvenScenario(before);
+          if (draft) drafts.write(draftOwner, draftKey, draft);
+          await fetchPlan();
+        } catch (error) {
+          toast.error("Not undone", { description: error.message });
+        }
+      });
+    } catch (error) {
+      toast.error("Not sent", { description: error.message });
+    }
+  };
+  const choose = (type) => {
+    if (scenarios.length === 1 && type === "from") copyFrom(scenarios[0]);
+    else setDialog(type);
+  };
 
   return (
     <>
       {picker}
-      <form onSubmit={save} className="space-y-6 print:hidden">
+      <form onSubmit={(event) => { event.preventDefault(); work.save(); }} noValidate className="space-y-6 print:hidden">
+        <SaveStatus work={work} />
         <p className="text-sm text-zinc-400">Nothing is filled in for you. Use real quotes where you can. Enter 0 only if something is free, and remove what you do not need.</p>
         <LineEditor
-          title="One-time costs" testId="one-time-costs" lines={budget.one_time} onChange={(one_time) => change({ one_time })}
+          title="One-time costs" testId="one-time-costs" lines={budget.one_time} onChange={changeLines("one_time")}
           suggestion={saved.kitchen?.estimated_cost ? { label: "Kitchen equipment", amount: saved.kitchen.estimated_cost, text: `Use my kitchen estimate, ${formatDollars(saved.kitchen.estimated_cost)}` } : null}
         />
         <LineEditor
-          title="Bills every month" testId="monthly-costs" lines={budget.monthly} onChange={(monthly) => change({ monthly })}
-          suggestion={weeklyWages ? { label: "Crew wages", amount: Math.round((weeklyWages * 5200) / 12) / 100, text: `Use my crew plan, ${formatDollars((weeklyWages * 52) / 12)} before payroll taxes` } : null}
-        />
+          title="Bills every month" testId="monthly-costs" lines={budget.monthly} onChange={changeLines("monthly")}
+          suggestion={weeklyWages ? { label: "Crew pay", amount: Math.round((weeklyWages * 5200) / 12) / 100, text: `Use my crew plan, ${formatDollars((weeklyWages * 52) / 12)} before payroll taxes` } : null}
+        >
+          {scenarios.length > 0 && (
+            <>
+              <button type="button" className={`${secondaryButton} py-2`} onClick={() => choose("from")} data-testid="copy-from-break-even">Copy bills from Break-Even</button>
+              <button type="button" className={`${secondaryButton} py-2`} onClick={() => choose("to")} data-testid="copy-to-break-even">Send these bills to Break-Even</button>
+            </>
+          )}
+        </LineEditor>
+        {twice && <p className="text-sm text-amber-200" role="status">You have a truck payment in your bills and a loan below. If they are the same money, remove the truck payment so it is not counted twice.</p>}
+        <p className="text-sm text-zinc-400">
+          {scenarios.length === 0 && <>Save your numbers in <Link className="text-[#F4793B] underline" to="/break-even">Break-Even</Link> to copy bills between the two. </>}
+          Do not add the loan payment to the bills: it is worked out from the loan below.
+        </p>
         <section className={cardClass}>
           <h2 className="font-heading text-xl font-bold">Cash and loan</h2>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             {NUMBERS.map(([key, label, max]) => (
-              <label key={key} className="block text-sm text-zinc-400">
-                {label}
-                <input className={`${fieldClass} mt-1`} type="number" min="0" max={max} step={key === "loan_months" ? 1 : "any"} inputMode="decimal" value={budget[key]} onChange={(event) => change({ [key]: event.target.value })} data-testid={`budget-${key}`} />
-              </label>
+              <NumberField
+                key={key} id={`budget-${key}`} data-testid={`budget-${key}`} label={label} min={0} max={max} whole={key === "loan_months"}
+                value={budget[key]} onChange={(number) => change({ [key]: number })}
+              />
             ))}
           </div>
         </section>
         <section className="grid grid-cols-2 gap-3 lg:grid-cols-3" aria-label="Your totals" data-testid="budget-summary">
           {summary.map(([label, value]) => (
-            <div key={label} className="smoke-well rounded-xl p-4">
+            <div key={label} className="smoke-well min-w-0 rounded-xl p-4">
               <p className="text-sm text-zinc-400">{label}</p>
-              <p className="mt-1 text-xl font-bold text-white">{value}</p>
+              <p className="mt-1 break-words font-mono text-lg font-bold text-white">{value}</p>
             </div>
           ))}
           {unpriced.length > 0 && (
@@ -239,54 +288,81 @@ const Budget = () => {
           </label>
           {NOTES.map(([key, label, hint]) => (
             <label key={key} className="mt-4 block text-sm text-zinc-400">
-              {label} <span className="text-zinc-500">{hint}</span>
+              {label} <span className="text-zinc-400">{hint}</span>
               <textarea className={`${fieldClass} mt-1`} rows={3} maxLength={2000} value={budget.notes[key]} onChange={(event) => change({ notes: { ...budget.notes, [key]: event.target.value } })} data-testid={`note-${key}`} />
             </label>
           ))}
         </section>
-        <button type="submit" className={primaryButton} disabled={busy} data-testid="save-budget-btn">{busy ? "Saving…" : "Save budget"}</button>
+        <button type="submit" className={primaryButton} disabled={work.saving} data-testid="save-budget-btn">{work.saving ? "Saving…" : "Save budget"}</button>
       </form>
 
       <section className="space-y-4">
         <div className="print:hidden">
           <h2 className="font-heading text-2xl font-bold">Your business plan</h2>
-          <p className="mt-1 text-sm text-zinc-400">Built from everything you have saved. {unsaved && "Save your budget to update it."}</p>
+          <p className="mt-1 text-sm text-zinc-400">Built from everything you have saved. {work.dirty && "Save your budget to update it."}</p>
           {plan.missing.length > 0 && (
             <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm" data-testid="plan-missing">
               <p className="font-semibold text-amber-200">Still to add before you show a lender</p>
               <ul className="mt-2 list-disc space-y-1 pl-5 text-zinc-300">{plan.missing.map((item) => <li key={item}>{item}</li>)}</ul>
             </div>
           )}
-          <button type="button" className={`${secondaryButton} mt-4`} disabled={unsaved || !plan.sections.length} onClick={() => window.print()} data-testid="print-plan-btn">
+          <button type="button" className={`${secondaryButton} mt-4`} disabled={work.dirty || !plan.sections.length} onClick={() => window.print()} data-testid="print-plan-btn">
             <Printer className="h-4 w-4" /> Print or save as PDF
           </button>
         </div>
         {plan.sections.length > 0 && <PlanDocument plan={plan} />}
       </section>
+
+      <Dialog open={dialog !== null} onClose={() => setDialog(null)} title={dialog === "from" ? "Copy bills from Break-Even" : "Send bills to Break-Even"}>
+        <p className="mb-3 text-sm text-zinc-300">
+          {dialog === "from" ? "This replaces the monthly bills in this budget." : "This replaces the bills in the version you pick and saves it."}
+        </p>
+        <ul className="space-y-2">
+          {scenarios.map((item) => (
+            <li key={item.id}>
+              <button type="button" className={`${secondaryButton} w-full !justify-between py-2 text-left`} onClick={() => (dialog === "from" ? copyFrom(item) : sendTo(item))}>
+                <span className="min-w-0 break-words">{item.name}</span>
+                <span className="shrink-0 font-mono">{formatDollars(item.fixed_expenses)} a month</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Dialog>
     </>
   );
 };
 
+// Pro is not on sale: say so before anything else, with what can be used today.
+const NotYet = ({ onSale }) => (
+  <section className={cardClass} data-testid="pro-needed">
+    <h2 className="font-heading text-2xl font-bold">{onSale ? "This tool is part of Pro" : "Coming soon"}</h2>
+    <p className="mt-2 text-zinc-300">
+      Real Budget &amp; Business Plan {onSale ? "adds" : "will add"} up your one-time costs, monthly bills, cash and loan, shows what you still need to open, and puts your saved work into a business plan you can print for a lender.
+    </p>
+    {onSale ? <Link to="/pricing" className={`${primaryButton} mt-4`}>See Pro</Link> : <p className="mt-2 text-zinc-300">It is part of Pro, which is not on sale yet.</p>}
+    <h3 className="mt-5 font-semibold text-white">What you can use today</h3>
+    <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+      <Link to="/break-even" className={secondaryButton}>Break-Even</Link>
+      <Link to="/payroll" className={secondaryButton}>Payroll</Link>
+      <Link to="/kitchen-outfitter" className={secondaryButton}>Equipment Showroom</Link>
+    </div>
+  </section>
+);
+
 const StartupBudget = () => {
-  const { user, loading } = useAuth();
-  const { wallet, error } = useWallet();
+  const { user, loading, service } = useAuth();
+  const { wallet, error, reload } = useWallet();
 
   return (
     <div className="startup-budget">
-      <PageShell title="Real Budget & Business Plan" path="/startup-budget" wide intro="Your own numbers, from buying the truck to opening day, and a plan you can take to a lender.">
-        {!loading && !user && <p><Link className="text-[#F4793B] underline" to="/login">Sign in</Link> to use this tool.</p>}
-        {error && <p role="alert" className="text-red-400">{error}</p>}
-        {user && wallet?.pro === false && (
-          <section className={cardClass} data-testid="pro-needed">
-            <h2 className="font-heading text-xl font-bold">This tool is part of Pro</h2>
-            <p className="mt-2 text-zinc-300">Pro is one payment, not a monthly plan. Break-Even stays free.</p>
-            <div className="mt-4 flex flex-wrap gap-3">
-              <Link to="/pricing" className={primaryButton}>See Pro</Link>
-              <Link to="/break-even" className={secondaryButton}>Open Break-Even</Link>
-            </div>
-          </section>
-        )}
-        {wallet?.pro && <Budget />}
+      <PageShell path="/startup-budget" wide intro="Your own numbers, from buying the truck to opening day, and a plan you can take to a lender.">
+        {error ? (
+          <div className="space-y-3">
+            <p role="alert" className="text-red-300">{error}</p>
+            <button type="button" className={secondaryButton} onClick={reload}>Try again</button>
+          </div>
+        ) : loading || !wallet ? <p role="status">Loading…</p>
+          : user && wallet.pro ? <Budget key={user.user_id} /> : <NotYet onSale={Boolean(service?.shop)} />}
       </PageShell>
     </div>
   );

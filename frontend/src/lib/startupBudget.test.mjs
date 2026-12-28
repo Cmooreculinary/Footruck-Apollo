@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyzeBudget, monthlyLoanPayment, platesToCoverMonth } from "./startupBudget.mjs";
+import {
+  MONTHLY_LINES, analyzeBudget, breakEvenWithBills, countsTruckTwice, linesFromBreakEven, monthlyLoanPayment, platesToCoverMonth,
+} from "./startupBudget.mjs";
 
 const budget = {
   oneTime: [{ label: "Truck", amount: "45000" }, { label: "Equipment", amount: 15000 }, { label: "Permits", amount: "" }],
@@ -39,4 +41,34 @@ test("plates needed come from the owner's own price and plate cost", () => {
   assert.deepEqual(platesToCoverMonth(1830.33, breakEven), { plates: 229, perDay: 12 });
   assert.equal(platesToCoverMonth(1830.33, { ...breakEven, avg_cost_per_plate: 12 }), null);
   assert.equal(platesToCoverMonth(1830.33, null), null);
+});
+
+const scenario = {
+  name: "Weekday", avg_menu_price: 13.5, avg_cost_per_plate: 4.35, operating_days: 22, avg_customers_per_day: 80, fixed_expenses: 6200,
+  fixed_costs: [{ label: "Insurance", amount: 5200 }, { label: "Permits and licenses", amount: 1000 }],
+  plate_costs: { food: 4.35, packaging: null, card_fee_percent: null },
+};
+
+test("bills copy both ways so Break-Even and the budget agree", () => {
+  const lines = linesFromBreakEven({ ...scenario, fixed_costs: [{ label: "Permits and licenses", amount: 1000 / 12 }] });
+  assert.deepEqual(lines, [{ label: "Permits and licenses", amount: 83.33 }]);
+  assert.deepEqual(linesFromBreakEven({ fixed_expenses: 6200 }), [{ label: "All monthly bills", amount: 6200 }]);
+
+  const sent = breakEvenWithBills(scenario, [{ label: "Insurance", amount: 700 }, { label: "Crew pay", amount: 2000 }], 1037.92);
+  assert.equal(sent.total, 3737.92);
+  assert.equal(sent.scenario.fixed_expenses, 3737.92);
+  assert.equal(sent.scenario.break_even_units, 409); // 3737.92 / 9.15 = 408.5
+  assert.equal(sent.scenario.name, "Weekday");
+  // Copying back with the loan still in the budget does not count it twice.
+  const back = linesFromBreakEven(sent.scenario, { hasLoan: true });
+  assert.equal(analyzeBudget({ oneTime: [], monthly: back }).monthlyTotal, 2700);
+});
+
+test("a yearly permit survives the round trip, and a likely double is pointed out", () => {
+  const saved = { ...scenario, fixed_costs: [{ label: "Permits and licenses", amount: 1000 / 12 }] };
+  const sent = breakEvenWithBills(saved, linesFromBreakEven(saved), 0);
+  assert.equal(sent.scenario.fixed_costs[0].amount, 1000 / 12);
+  assert.equal(countsTruckTwice([{ label: "Truck payment", amount: 900 }], 1037.92), true);
+  assert.equal(countsTruckTwice([{ label: "Truck payment", amount: 900 }], 0), false);
+  assert.ok(MONTHLY_LINES.includes("Crew pay"));
 });

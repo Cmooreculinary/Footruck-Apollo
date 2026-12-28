@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyzeBreakEven, formatDollars } from "./breakEven.mjs";
+import {
+  analyzeBreakEven, analyzeValue, answerFor, clearExamples, exampleValue, formatDollars, fromScenario, notCounted, plateCost,
+  stillExample, toScenario,
+} from "./breakEven.mjs";
 
 const base = { fixedExpenses: 4500, avgMenuPrice: 14, avgCostPerPlate: 4.5, operatingDays: 20, avgCustomersPerDay: 65 };
 
@@ -46,4 +49,61 @@ test("sales below break-even give a negative margin of safety", () => {
 test("losses keep their minus sign", () => {
   assert.equal(formatDollars(-5800), "-$5,800.00");
   assert.equal(formatDollars(7850), "$7,850.00");
+});
+
+const mine = {
+  price: 13.5, food: 4.35, packaging: null, fee: null, days: 22, customers: 80, mode: "total", total: 6200,
+  bills: fromScenario({ fixed_costs: [] }).bills, examples: {},
+};
+
+test("the answer is one sentence with the right count of plates", () => {
+  const result = analyzeValue(mine);
+  assert.equal(result.breakEvenUnits, 678); // 6200 / 9.15 = 677.6
+  assert.equal(result.netProfit, 9904); // 1760 x 9.15 - 6200
+  const answer = answerFor(mine);
+  assert.equal(answer.headline, "Sell 31 plates a day to pay your bills.");
+  assert.ok(answer.detail.join(" ").includes("$9,904 a month left"));
+  assert.ok(answer.detail.join(" ").includes("drop 61%"));
+  assert.match(answerFor({ ...mine, price: 4 }).headline, /as much as it sells for/);
+  assert.match(answerFor({ ...mine, total: null }).headline, /Add your monthly bills/);
+  assert.match(answerFor({ ...mine, price: null }).headline, /plate price/);
+});
+
+test("packaging and the card fee are part of what a plate costs", () => {
+  const value = { ...mine, packaging: 0.4, fee: 3 };
+  assert.equal(plateCost(value), 5.16); // 4.35 + 0.40 + 3% of 13.50 (0.405, to the cent 0.41)
+  assert.equal(analyzeValue(value).breakEvenUnits, 744); // 6200 / 8.34 = 743.4
+});
+
+test("bills add up, permits by the year, and an old save with only a total still opens", () => {
+  const value = fromScenario({
+    avg_menu_price: 12, avg_cost_per_plate: 4, operating_days: 20, avg_customers_per_day: 30, fixed_expenses: 1100,
+    fixed_costs: [{ label: "Insurance", amount: 1000 }, { label: "Permits and licenses", amount: 100 }, { label: "Music", amount: null }],
+  });
+  assert.equal(value.bills.find((bill) => bill.id === "permits").amount, 1200);
+  const saved = toScenario(value, "Weekday");
+  assert.equal(saved.fixed_expenses, 1100);
+  assert.equal(saved.fixed_costs.length, 3);
+  assert.equal(saved.break_even_units, 138);
+
+  const old = fromScenario({ avg_menu_price: 14, avg_cost_per_plate: 4.5, fixed_expenses: 4500, operating_days: 20, avg_customers_per_day: 65 });
+  assert.equal(old.mode, "total");
+  assert.equal(toScenario(old, "x").fixed_expenses, 4500);
+  assert.equal(toScenario(old, "x").fixed_costs, null);
+  assert.equal(analyzeValue(old).breakEvenUnits, 474);
+});
+
+test("examples are marked until changed, and can all be emptied", () => {
+  const example = exampleValue();
+  assert.ok(stillExample(example).includes("plate price"));
+  assert.equal(toScenario(example, "x").fixed_expenses, 5230); // permits 1200 a year is 100 of it
+  const cleared = clearExamples({ ...example, price: 9, examples: { ...example.examples, price: undefined } });
+  assert.equal(cleared.food, null);
+  assert.equal(cleared.bills.every((bill) => bill.amount === null), true);
+  assert.deepEqual(stillExample(cleared), []);
+});
+
+test("what is left out is said plainly", () => {
+  const items = notCounted(mine).join(". ");
+  for (const words of ["Income tax", "sales tax", "own pay", "Packaging", "Card fees"]) assert.ok(items.includes(words), words);
 });
