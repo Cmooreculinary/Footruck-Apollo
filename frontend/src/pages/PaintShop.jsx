@@ -1,9 +1,12 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
-import { Check, Coins, Palette, Layers, Type, Upload, Settings, RotateCcw, Save, Truck, Trash2 } from "lucide-react";
+import { Check, Coins, Palette, Layers, Type, Upload, Settings, RotateCcw, Save, Truck, Trash2, Maximize2 } from "lucide-react";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { VEHICLE_FIT } from "@/config/vehicleFit";
+import {
+  CLOSED_WINDOWS, LOGO_MAX_SCALE, LOGO_WIDTH, closedPaintLayerFor, closedPhotoFor, fillSide, openingMask,
+} from "@/config/closedWindows";
 import { VEHICLES, vehicleById } from "@/config/vehicles";
 import VehiclePicker from "@/components/VehiclePicker";
 import PaintedVehicle from "@/components/PaintedVehicle";
@@ -88,7 +91,8 @@ const LETTERING_FONTS = {
 // ============================================================================
 const LETTER_COLORS = [["#FFFFFF", "White"], ["#000000", "Black"], ["#EC5B13", "Orange"], ["#FFD700", "Gold"], ["#FF0000", "Red"], ["#00FF00", "Green"], ["#0000FF", "Blue"], ["#FF00FF", "Pink"]];
 
-const DraggableElement = ({ canvasRef, x, y, onDrag, children }) => {
+// Only movable while its own controls are open. Otherwise a swipe that starts on a big logo would move it.
+const DraggableElement = ({ canvasRef, x, y, onDrag, movable, children }) => {
   const [dragging, setDragging] = React.useState(false);
   const offsetRef = React.useRef({ ox: 0, oy: 0 });
 
@@ -128,7 +132,7 @@ const DraggableElement = ({ canvasRef, x, y, onDrag, children }) => {
 
   return (
     <div
-      className="absolute z-30 group"
+      className={`absolute z-30 group ${movable ? "pointer-events-auto" : ""}`}
       style={{
         left: `${x}%`,
         top: `${y}%`,
@@ -218,16 +222,87 @@ const SideName = ({ state, unit, room }) => {
   );
 };
 
+/** The photo in the chosen paint, with the wrap and stripe on the bodywork. */
+const VehicleBody = ({ state, fit, photo, layer, alt, onLoad, onError }) => {
+  const wrapPattern = WRAP_PATTERNS[state.wrapPattern];
+  return (
+    // Isolated, so multiply stays contained.
+    <div className="absolute inset-0 bg-black" style={{ isolation: "isolate" }}>
+      <PaintedVehicle
+        photo={photo}
+        layer={layer}
+        hex={getPaintById(state.paintId).hex}
+        alt={alt}
+        className="pointer-events-none h-full w-full"
+        onLoad={onLoad}
+        onError={onError}
+      />
+      {wrapPattern?.css && (
+        <div
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background: wrapPattern.css,
+            backgroundSize: wrapPattern.size || "20px 20px",
+            backgroundPosition: wrapPattern.position || "0 0",
+            opacity: state.wrapOpacity ?? 0.5,
+            mixBlendMode: "overlay",
+            ...paintMask(layer),
+          }}
+        />
+      )}
+      {/* Multiplied with the picture, so the stripe follows the body and its shadows. */}
+      {state.racingStripeEnabled && (
+        <div className="pointer-events-none absolute inset-0" style={{ mixBlendMode: "multiply", ...paintMask(layer) }}>
+          <div
+            className="absolute"
+            style={{
+              top: `${fit.stripe}%`,
+              left: `${fit.left}%`,
+              right: `${100 - fit.right}%`,
+              height: { thin: "1%", medium: "2%", bold: "4%" }[state.racingStripeWidth],
+              backgroundColor: state.racingStripeColor,
+            }}
+          />
+        </div>
+      )}
+    </div>
+  );
+};
+
+/** A sideways swipe on the picture. Dragging a name or logo is not a swipe. */
+const useSwipe = (onSwipe) => {
+  const start = React.useRef(null);
+  return {
+    onPointerDown: (event) => {
+      start.current = event.isPrimary && !event.target.closest("[data-testid=draggable-element], button")
+        ? { x: event.clientX, y: event.clientY } : null;
+      // So a swipe that ends past the edge of the picture still counts.
+      if (start.current) event.currentTarget.setPointerCapture(event.pointerId);
+    },
+    onPointerUp: (event) => {
+      if (!start.current) return;
+      const [across, down] = [event.clientX - start.current.x, event.clientY - start.current.y];
+      start.current = null;
+      if (Math.abs(across) > 40 && Math.abs(across) > 2 * Math.abs(down)) onSwipe();
+    },
+    onPointerCancel: () => { start.current = null; },
+  };
+};
+
+const windowWords = (vehicleId) => (CLOSED_WINDOWS[vehicleId]?.shutters ? ["Shutters up", "Shutters down"] : ["Window open", "Window closed"]);
+
 // ============================================================================
 // VEHICLE PICTURE
 // The photo in the chosen paint, with upgrades drawn over it.
 // ============================================================================
-const TruckCanvas = ({ state, onDragText, onDragLogo }) => {
+const TruckCanvas = ({ state, closed: wantClosed, onClosed, moving, onDragText, onDragLogo }) => {
   const truckModel = vehicleById[state.truckModel] || vehicleById.truck_01;
   const fit = VEHICLE_FIT[truckModel.id];
-  const wrapPattern = WRAP_PATTERNS[state.wrapPattern];
   const paint = getPaintById(state.paintId);
-  const paintLayer = paintLayerFor(truckModel.id);
+  const view = CLOSED_WINDOWS[truckModel.id];
+  const canClose = Boolean(view);
+  const closed = canClose && wantClosed;
+  const swipe = useSwipe(() => canClose && onClosed(!closed));
   // Remembered by address, so switching vehicles shows the spinner again without a reset.
   const [loadedSrc, setLoadedSrc] = React.useState("");
   const [failedSrc, setFailedSrc] = React.useState("");
@@ -241,7 +316,9 @@ const TruckCanvas = ({ state, onDragText, onDragLogo }) => {
   return (
     <div
       ref={canvasRef}
-      className="relative w-full h-full overflow-hidden rounded-xl bg-black"
+      className="relative w-full h-full select-none overflow-hidden rounded-xl bg-black"
+      style={{ touchAction: "pan-y pinch-zoom" }}
+      {...swipe}
       data-testid="truck-canvas"
     >
       {/* Loading indicator */}
@@ -256,53 +333,21 @@ const TruckCanvas = ({ state, onDragText, onDragLogo }) => {
         </div>
       )}
 
-      {/* Blend group — isolated so multiply stays contained */}
-      <div className="absolute inset-0 bg-black" style={{ isolation: "isolate" }}>
-        {/* Layer 1: the photo in the chosen paint */}
-        <PaintedVehicle
-          key={truckModel.id}
-          photo={truckModel.photo}
-          layer={paintLayer}
-          hex={paint.hex}
-          alt={truckModel.name}
-          className="pointer-events-none h-full w-full"
-          onLoad={() => setLoadedSrc(truckModel.photo)}
-          onError={() => setFailedSrc(truckModel.photo)}
-        />
-
-        {/* Layer 2: wrap pattern, on the bodywork only */}
-        {wrapPattern && wrapPattern.css && (
-          <div
-            className="absolute inset-0 pointer-events-none"
-            style={{
-              background: wrapPattern.css,
-              backgroundSize: wrapPattern.size || "20px 20px",
-              backgroundPosition: wrapPattern.position || "0 0",
-              opacity: state.wrapOpacity ?? 0.5,
-              mixBlendMode: "overlay",
-              ...paintMask(paintLayer),
-            }}
+      <VehicleBody
+        key={truckModel.id}
+        state={state} fit={fit} photo={truckModel.photo} layer={paintLayerFor(truckModel.id)} alt={closed ? "" : truckModel.name}
+        onLoad={() => setLoadedSrc(truckModel.photo)}
+        onError={() => setFailedSrc(truckModel.photo)}
+      />
+      {/* Fetched once the first picture is there, so closing the window is instant. */}
+      {canClose && (imgLoaded || closed) && (
+        <div className={`absolute inset-0 motion-safe:transition-opacity motion-safe:duration-300 ${closed ? "opacity-100" : "pointer-events-none opacity-0"}`} aria-hidden={!closed} data-testid="closed-view">
+          <VehicleBody
+            key={truckModel.id}
+            state={state} fit={fit} photo={closedPhotoFor(truckModel.id)} layer={closedPaintLayerFor(truckModel.id)} alt={`${truckModel.name}, closed`}
           />
-        )}
-        {/* Multiplied with the picture, so the stripe follows the body and its shadows. */}
-        {state.racingStripeEnabled && (
-          <div
-            className="pointer-events-none absolute inset-0"
-            style={{ mixBlendMode: "multiply", ...paintMask(paintLayer) }}
-          >
-            <div
-              className="absolute"
-              style={{
-                top: `${fit.stripe}%`,
-                left: `${fit.left}%`,
-                right: `${100 - fit.right}%`,
-                height: { thin: "1%", medium: "2%", bold: "4%" }[state.racingStripeWidth],
-                backgroundColor: state.racingStripeColor,
-              }}
-            />
-          </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Vehicle name and paint, under anything the owner can drag */}
       <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex items-start justify-between gap-2 text-xs font-semibold text-white">
@@ -324,7 +369,8 @@ const TruckCanvas = ({ state, onDragText, onDragLogo }) => {
           }}
         />
       )}
-      {state.awningEnabled && (
+      {/* The awning is folded away while the window is closed. */}
+      {state.awningEnabled && !closed && (
         <div
           className="pointer-events-none absolute"
           style={{
@@ -369,33 +415,50 @@ const TruckCanvas = ({ state, onDragText, onDragLogo }) => {
           </span>
         </div>
       )}
-      {state.logoUrl && (
-        <DraggableElement
-          canvasRef={canvasRef}
-          x={state.logoX || 50}
-          y={state.logoY || 35}
-          onDrag={(x, y) => onDragLogo?.(x, y)}
-        >
-          <div
-            style={{
-              transform: `scale(${state.logoScale || 1}) rotate(${state.logoRotation || 0}deg)`,
-              width: size(18),
-              filter: "drop-shadow(2px 2px 4px rgba(0,0,0,0.5))",
-            }}
+      {/* With the window open, the part of a name or logo that is on the hatch is not there to see. */}
+      <div className="pointer-events-none absolute inset-0 z-30" style={view && !closed ? openingMask(view.openings) : undefined} data-testid="on-the-side">
+        {state.logoUrl && (
+          <DraggableElement
+            canvasRef={canvasRef}
+            x={state.logoX || 50}
+            y={state.logoY || 35}
+            movable={moving === "logo"}
+            onDrag={(x, y) => onDragLogo?.(x, y)}
           >
-            <img src={state.logoUrl} alt="Logo" className="w-full object-contain" draggable="false" />
-          </div>
-        </DraggableElement>
-      )}
-      {state.sideName && state.businessName.trim() && (
-        <DraggableElement
-          canvasRef={canvasRef}
-          x={state.letteringX || 50}
-          y={state.letteringY || 40}
-          onDrag={(x, y) => onDragText?.(x, y)}
-        >
-          <SideName state={state} unit={unit} room={(fit.right - fit.left) * unit * 0.96} />
-        </DraggableElement>
+            <div
+              style={{
+                transform: `scale(${state.logoScale || 1}) rotate(${state.logoRotation || 0}deg)`,
+                width: size(LOGO_WIDTH),
+                filter: "drop-shadow(2px 2px 4px rgba(0,0,0,0.5))",
+              }}
+            >
+              <img src={state.logoUrl} alt="Logo" className="w-full object-contain" draggable="false" />
+            </div>
+          </DraggableElement>
+        )}
+        {state.sideName && state.businessName.trim() && (
+          <DraggableElement
+            canvasRef={canvasRef}
+            x={state.letteringX || 50}
+            y={state.letteringY || 40}
+            movable={moving === "lettering"}
+            onDrag={(x, y) => onDragText?.(x, y)}
+          >
+            <SideName state={state} unit={unit} room={(fit.right - fit.left) * unit * 0.96} />
+          </DraggableElement>
+        )}
+      </div>
+      {canClose && (
+        <div role="group" aria-label={view.shutters ? "Shutters" : "Serving window"} className="absolute bottom-2 left-1/2 z-40 flex -translate-x-1/2 rounded-full bg-black/80 p-1" data-testid="window-switch">
+          {windowWords(truckModel.id).map((label, index) => (
+            <button
+              key={label} type="button" aria-pressed={closed === Boolean(index)} onClick={() => onClosed(Boolean(index))}
+              className={`min-h-[36px] whitespace-nowrap rounded-full px-3 text-xs font-semibold ${closed === Boolean(index) ? "bg-[#EC5B13] text-[#0D0D0D]" : "text-zinc-200"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       )}
     </div>
   );
@@ -683,6 +746,8 @@ const PaintShop = () => {
   const [offer, setOffer] = useState(null);
   const [ideaName, setIdeaName] = useState("");
   const [readingLogo, setReadingLogo] = useState(false);
+  // Only how the picture is shown. It is not part of the design, so it is never "unsaved".
+  const [windowClosed, setWindowClosed] = useState(false);
 
   const work = useSavedWork({
     key: `paint:${trucksReady ? truckId || "first" : "waiting"}`,
@@ -765,12 +830,28 @@ const PaintShop = () => {
     setReadingLogo(true);
     try {
       updateState({ logoUrl: await prepareLogo(file) });
+      setWindowClosed(true); // The whole side is free.
       toast.success("Logo added");
     } catch (error) {
       toast.error("Logo not added", { description: error.message });
     } finally {
       setReadingLogo(false);
     }
+  };
+
+  const fillWithLogo = async () => {
+    const picture = new Image();
+    picture.src = truckState.logoUrl;
+    try {
+      await picture.decode();
+    } catch {
+      toast.error("The logo could not be measured", { description: "Use the size bar instead." });
+      return;
+    }
+    const before = { logoX: truckState.logoX, logoY: truckState.logoY, logoScale: truckState.logoScale, logoRotation: truckState.logoRotation };
+    setWindowClosed(true);
+    updateState(fillSide(CLOSED_WINDOWS[truckState.truckModel].side, (picture.naturalWidth || 1) / (picture.naturalHeight || 1)));
+    undoToast("Logo fills the side", () => updateState(before));
   };
 
   const removeLogo = () => {
@@ -862,6 +943,9 @@ const PaintShop = () => {
           <div className="mx-auto aspect-[3/2] w-[min(100%,48vh)] sideways:w-[min(100%,calc((100vh-9rem)*1.5))] lg:w-full">
             <TruckCanvas
               state={truckState}
+              closed={windowClosed}
+              onClosed={setWindowClosed}
+              moving={activeTab}
               onDragText={(letteringX, letteringY) => updateState({ letteringX, letteringY })}
               onDragLogo={(logoX, logoY) => updateState({ logoX, logoY })}
             />
@@ -1057,7 +1141,19 @@ const PaintShop = () => {
                 </div>
                 {truckState.logoUrl && (
                   <>
-                    <Slider label={`Size: ${truckState.logoScale.toFixed(1)}x`} min="0.5" max="2" step="0.1" value={truckState.logoScale} onChange={(e) => updateState({ logoScale: parseFloat(e.target.value) })} />
+                    {CLOSED_WINDOWS[truckState.truckModel] && (
+                      <div className="space-y-2">
+                        <button type="button" className={secondaryButton} onClick={fillWithLogo} data-testid="fill-side">
+                          <Maximize2 className="h-4 w-4" aria-hidden="true" /> Fill the whole side
+                        </button>
+                        <p className="text-xs text-zinc-400">
+                          Drag the logo to move it. {CLOSED_WINDOWS[truckState.truckModel].shutters
+                            ? "With the shutters up, the part of the logo on them is out of sight."
+                            : "With the window open, the part of the logo on the hatch is out of sight."}
+                        </p>
+                      </div>
+                    )}
+                    <Slider label={`Size: ${truckState.logoScale.toFixed(1)}x`} min="0.5" max={LOGO_MAX_SCALE} step="0.1" value={truckState.logoScale} onChange={(e) => updateState({ logoScale: parseFloat(e.target.value) })} />
                     <Slider label={`Tilt: ${truckState.logoRotation}°`} min="-45" max="45" value={truckState.logoRotation} onChange={(e) => updateState({ logoRotation: parseInt(e.target.value, 10) })} />
                     <div className="grid grid-cols-2 gap-4">
                       <Slider label={`Left to right: ${truckState.logoX}%`} min="10" max="90" value={truckState.logoX} onChange={(e) => updateState({ logoX: parseInt(e.target.value, 10) })} />
