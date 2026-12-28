@@ -2297,7 +2297,10 @@ def plain_problem(problem: Dict[str, Any]) -> str:
         return f"{message.replace('Password', label, 1)}."
     for key, words in (("ge", "at least"), ("gt", "more than"), ("le", "at most"), ("lt", "less than")):
         if key in limits:
-            return f"{label} must be {words} {limits[key]:,}."
+            limit = limits[key]
+            if isinstance(limit, float) and limit.is_integer():
+                limit = int(limit)
+            return f"{label} must be {words} {limit:,}."
     return f"{label} is not filled in correctly."
 
 

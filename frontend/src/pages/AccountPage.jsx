@@ -1,10 +1,58 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import PageShell, { cardClass, fieldClass, primaryButton, secondaryButton } from "@/components/PageShell";
+import MoveWork from "@/components/MoveWork";
 import RecoveryCode from "@/components/RecoveryCode";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api";
+import { deviceStore } from "@/lib/deviceStore.mjs";
+import { drafts } from "@/lib/drafts.mjs";
+import { signInPath } from "@/lib/nextPath.mjs";
+import { listWork } from "@/lib/moveWork.mjs";
+import { pendingRecovery } from "@/lib/recoveryPending.mjs";
+
+const saveFile = (name, contents) => {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([contents], { type: "application/json" }));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
+
+// What is on this device, or why it cannot be read.
+const readDevice = () => {
+  try {
+    return { items: listWork(deviceStore.read()), hasWork: deviceStore.hasWork(), error: "" };
+  } catch (error) {
+    return { items: [], hasWork: false, error: error.message };
+  }
+};
+
+const eraseDevice = (owners) => {
+  if (!window.confirm("Erase your work from this device? This cannot be undone.")) return false;
+  try {
+    deviceStore.erase();
+    owners.forEach((owner) => drafts.clear(owner));
+    localStorage.removeItem("apollo.truck");
+    toast.success("Erased from this device");
+    return true;
+  } catch (error) {
+    toast.error("Not erased", { description: error.message });
+    return false;
+  }
+};
+
+const DeviceList = ({ items }) => (
+  <ul className="mt-3 divide-y divide-white/10 text-sm" data-testid="device-work">
+    {items.map((item) => (
+      <li key={item.id} className="py-2">
+        <span className="block break-words font-semibold text-zinc-100">{item.label}</span>
+        <span className="block break-words text-zinc-400">{item.detail}</span>
+      </li>
+    ))}
+  </ul>
+);
 
 const PasswordForm = ({ action, danger = false, newPassword = false, confirmText, onSubmit }) => {
   const [password, setPassword] = useState("");
@@ -41,7 +89,7 @@ const PasswordForm = ({ action, danger = false, newPassword = false, confirmText
           <input type="password" required minLength={8} autoComplete="new-password" className={`${fieldClass} mt-1`} value={next} onChange={(event) => setNext(event.target.value)} data-testid={`${field}-new`} />
         </label>
       )}
-      <button type="submit" disabled={busy} className={danger ? `${secondaryButton} border-red-500/50 text-red-300` : primaryButton} data-testid={`${field}-btn`}>
+      <button type="submit" disabled={busy} className={danger ? `${secondaryButton} !border-red-500/50 !text-red-300` : primaryButton} data-testid={`${field}-btn`}>
         {busy ? "Working…" : action}
       </button>
       {error && <p role="alert" className="w-full text-sm text-red-400">{error}</p>}
@@ -57,35 +105,129 @@ const Section = ({ title, text, children }) => (
   </section>
 );
 
+const SignedOut = () => {
+  const { service, sessionEnded, draftOwner } = useAuth();
+  const [device, setDevice] = useState(readDevice);
+  const picker = useRef(null);
+  const owners = [...new Set(["device", draftOwner])];
+
+  const download = () => {
+    try {
+      saveFile("foodtruck-apollo-copy.json", device.error ? deviceStore.raw() || "" : JSON.stringify(deviceStore.backup(), null, 2));
+    } catch (error) {
+      toast.error("Download failed", { description: error.message });
+    }
+  };
+
+  const restore = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      if (file.size > 8_000_000) throw new Error("That file is too large to be a Foodtruck Apollo copy, so nothing was changed.");
+      const contents = await file.text();
+      if (device.hasWork && !window.confirm("This replaces the work now on this device. Restore the copy?")) return;
+      const { skipped } = deviceStore.restore(contents);
+      setDevice(readDevice());
+      toast.success("Your copy is back on this device", skipped ? { description: `Items that could not be read: ${skipped}.` } : undefined);
+    } catch (error) {
+      toast.error("Not restored", { description: error.message });
+    }
+  };
+
+  return (
+    <>
+      {sessionEnded && <p role="alert" className="rounded-xl border border-[#EC5B13]/40 bg-[#EC5B13]/10 p-4">You were signed out. Sign in again.</p>}
+      <section className={cardClass}>
+        {service.accounts ? (
+          <>
+            <p className="text-zinc-300">Sign in to keep your work in an account and open it on any phone or computer.</p>
+            <div className="mt-4 flex flex-wrap gap-3">
+              <Link to={signInPath("/account")} className={primaryButton} data-testid="account-sign-in">Sign in</Link>
+              <Link to={signInPath("/account", true)} className={secondaryButton}>Create account</Link>
+            </div>
+          </>
+        ) : <p className="text-zinc-300">Accounts are not open yet. Everything you save is kept on this device, in this browser.</p>}
+      </section>
+      <Section title="Saved on this device" text="Clearing this browser's data erases it, so keep a copy.">
+        {device.error
+          ? <p role="alert" className="mt-3 text-sm text-red-300">{device.error}</p>
+          : device.items.length ? <DeviceList items={device.items} /> : <p className="mt-3 text-sm text-zinc-300">Nothing yet.</p>}
+        <div className="mt-4 flex flex-wrap gap-3">
+          <button type="button" className={secondaryButton} onClick={download} disabled={!device.hasWork && !device.error} data-testid="device-download-btn">Download a copy</button>
+          <button type="button" className={secondaryButton} onClick={() => picker.current.click()} data-testid="device-restore-btn">Restore from a copy</button>
+          <input ref={picker} type="file" accept="application/json,.json" className="hidden" onChange={restore} aria-label="Choose a copy to restore" data-testid="device-restore-input" />
+        </div>
+        <p className="mt-2 text-xs text-zinc-400">The copy is for restoring your work here. It is not meant for reading.</p>
+        <button type="button" className={`${secondaryButton} mt-4 !border-red-500/50 !text-red-300`} onClick={() => { if (eraseDevice(owners)) setDevice(readDevice()); }} data-testid="device-erase-btn">
+          Erase my work from this device
+        </button>
+      </Section>
+    </>
+  );
+};
+
+// Work saved while signed out that has not reached the account yet.
+const LeftOnDevice = () => {
+  const [device, setDevice] = useState(readDevice);
+  const [moving, setMoving] = useState(false);
+  if (!moving && !device.hasWork) return null;
+  return (
+    <Section title="Work still on this device" text="This was saved while you were signed out. It is not in your account yet.">
+      {moving ? (
+        <div className="mt-4"><MoveWork onDone={() => { setMoving(false); setDevice(readDevice()); }} /></div>
+      ) : (
+        <>
+          <DeviceList items={device.items} />
+          <div className="mt-4 flex flex-wrap gap-3">
+            <button type="button" className={primaryButton} onClick={() => setMoving(true)} data-testid="move-work-btn">Move it into my account</button>
+            <button type="button" className={`${secondaryButton} !border-red-500/50 !text-red-300`} onClick={() => { if (eraseDevice(["device"])) setDevice(readDevice()); }}>Erase it from this device</button>
+          </div>
+        </>
+      )}
+    </Section>
+  );
+};
+
 const AccountPage = () => {
-  const { user, loading, checkAuth, forgetUser } = useAuth();
+  const { user, loading, authError, checkAuth, forgetUser, logout } = useAuth();
   const navigate = useNavigate();
-  const [code, setCode] = useState("");
+  const [pending, setPending] = useState(() => pendingRecovery.get());
+  const [checking, setChecking] = useState(false);
+  const code = user && pending?.userId === user.user_id ? pending.code : "";
+
+  const retry = async () => {
+    setChecking(true);
+    await checkAuth();
+    setChecking(false);
+  };
 
   const download = async () => {
     try {
       const data = await apiClient.exportAccount();
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
-      link.download = "foodtruck-apollo-my-data.json";
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      saveFile("foodtruck-apollo-my-data.json", JSON.stringify(data, null, 2));
     } catch (error) {
       toast.error("Download failed", { description: error.message });
     }
   };
 
   if (loading) return <PageShell title="Account" path="/account"><p role="status">Loading…</p></PageShell>;
-  if (!user) {
+  if (authError) {
     return (
       <PageShell title="Account" path="/account">
-        <p><Link className="text-[#F4793B] underline" to="/login">Sign in</Link> to manage your account.</p>
+        <section className={cardClass} role="alert">
+          <h2 className="font-heading text-xl font-bold text-white">We could not reach the server</h2>
+          <p className="mt-1 text-zinc-300">You are not signed out. Check your connection, then try again.</p>
+          <button type="button" className={`${primaryButton} mt-4`} onClick={retry} disabled={checking}>{checking ? "Trying…" : "Try again"}</button>
+        </section>
       </PageShell>
     );
   }
+  if (!user) return <PageShell title="Account" path="/account"><SignedOut /></PageShell>;
 
   return (
     <PageShell title="Account" intro={`Signed in as ${user.email}`} path="/account">
+      <LeftOnDevice />
       <Section
         title="Recovery code"
         text={user.has_recovery_code
@@ -93,8 +235,17 @@ const AccountPage = () => {
           : "You do not have one yet. Without it, a forgotten password cannot be reset."}
       >
         {code
-          ? <div className="mt-4"><RecoveryCode code={code} onDone={() => { setCode(""); checkAuth(); }} /></div>
-          : <PasswordForm action="Make a new code" onSubmit={async (password) => setCode((await apiClient.createRecoveryCode(password)).recovery_code)} />}
+          ? <div className="mt-4"><RecoveryCode code={code} onDone={() => { pendingRecovery.clear(); setPending(null); checkAuth(); }} /></div>
+          : (
+            <PasswordForm
+              action="Make a new code"
+              onSubmit={async (password) => {
+                const entry = { code: (await apiClient.createRecoveryCode(password)).recovery_code, userId: user.user_id, next: "/account", screen: "/account" };
+                pendingRecovery.set(entry);
+                setPending(entry);
+              }}
+            />
+          )}
       </Section>
       <Section title="Change password" text="This also signs out your other phones and computers.">
         <PasswordForm action="Change password" newPassword onSubmit={async (password, next) => toast.success((await apiClient.changePassword(password, next)).message)} />
@@ -102,7 +253,10 @@ const AccountPage = () => {
       <Section title="Sign out everywhere else" text="Use this if you lost a phone or signed in on someone else's computer.">
         <PasswordForm action="Sign out other devices" onSubmit={async (password) => toast.success((await apiClient.signOutEverywhere(password)).message)} />
       </Section>
-      <Section title="Download my data" text="One file with everything you have saved.">
+      <Section title="Sign out" text="Your work stays in your account.">
+        <button type="button" className={`${secondaryButton} mt-4`} onClick={logout} data-testid="account-sign-out">Sign out</button>
+      </Section>
+      <Section title="Download my data" text="A backup of everything saved in your account. It is a file for restoring your work, not for reading.">
         <button type="button" className={`${secondaryButton} mt-4`} onClick={download} data-testid="export-data-btn">Download</button>
       </Section>
       <Section title="Delete my account" text="This erases your trucks, recipes, plans and files, and ends any paid plan right away. It cannot be undone.">
