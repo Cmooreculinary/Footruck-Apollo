@@ -2,6 +2,7 @@
 // server (backend/server.py), with the same shapes, limits and rules, so screens need not care
 // which one is keeping the work.
 import { STARTING_CAPITAL, TRUCK_UPGRADES } from "../config/upgrades.js";
+import { summarizeCrew } from "./payrollPlan.mjs";
 
 export const DEVICE_KEY = "apollo.device.v1";
 export const SIGN_IN_NEEDED = "Sign in to save or load your work";
@@ -207,14 +208,14 @@ export const summarize = (data) => {
   return {
     design: design && { vehicle: design.base_model, paint_id: design.paint_id, name: design.business_name },
     kitchen: kitchen && { pieces: kitchen.equipment.length, cost: kitchen.estimated_cost },
-    equipment: equipment && { items: equipment.ingredients.length, cost: equipment.total_batch_cost },
+    equipment: equipment && { items: equipment.ingredients.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0), cost: equipment.total_batch_cost },
     customers: customers && { groups: customers.archetypes },
     dish: dish && { name: dish.name },
     recipes: recipes.length ? { count: recipes.length, name: recipes[0].name, cost_per_serving: recipes[0].cost_per_serving } : null,
     break_even: breakEven && {
       break_even_units: breakEven.break_even_units, operating_days: breakEven.operating_days, net_profit: breakEven.net_profit,
     },
-    payroll: payroll && { weekly_cents: payroll.base_wages_cents, people: payroll.crew_schedule.length },
+    payroll: payroll && { weekly_cents: summarizeCrew(payroll.crew_schedule).wages, people: payroll.crew_schedule.length },
     permits: permits.length ? {
       total: permits.length,
       approved: permits.filter((permit) => permit.status === "complete").length,

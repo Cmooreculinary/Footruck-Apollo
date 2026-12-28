@@ -19,7 +19,7 @@ export const TOOLS = [
   { path: "/scaling-prep", name: "Scaling Calculator", section: "menu", icon: ClipboardList, desc: "Turn a recipe into the amounts for a busy day" },
   { path: "/chef-panel", name: "Chef Panel", section: "menu", icon: MessagesSquare, desc: "Made-up chefs, written by AI, review your menu" },
   { path: "/break-even", name: "Break-Even", section: "money", icon: BarChart2, desc: "How many plates cover your monthly costs" },
-  { path: "/payroll", name: "Payroll", section: "money", icon: Banknote, desc: "Crew hours and weekly base wages" },
+  { path: "/payroll", name: "Payroll", section: "money", icon: Banknote, desc: "Crew hours and what a week of pay costs" },
   { path: "/startup-budget", name: "Real Budget & Business Plan", section: "money", icon: Landmark, desc: "Your own numbers, and a plan for a lender" },
   { path: "/launch-checklist", name: "Launch Checklist", section: "launch", icon: Rocket, desc: "What to do before opening day, with a countdown" },
   { path: "/paper-trail", name: "Permits", section: "launch", icon: Compass, desc: "Your permits, inspections, and due dates" },

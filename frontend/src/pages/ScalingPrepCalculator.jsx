@@ -8,7 +8,7 @@ import useDraft from "@/hooks/useDraft";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api";
 import { undoToast } from "@/lib/undoToast";
-import { formatCost, formatMinutes, formatQty, newestRecipes, scaleRecipe } from "@/lib/recipeMath.mjs";
+import { formatBuy, formatCost, formatMinutes, formatQty, isRoundedUp, newestRecipes, scaleRecipe } from "@/lib/recipeMath.mjs";
 
 // The server keeps this many, and stores showroom builds in the same place under this name.
 const KEPT_BATCHES = 20;
@@ -49,6 +49,8 @@ const ScalingPrepCalculator = () => {
   const servings = recipe && (choice.value.recipeId === recipe.id ? choice.value.servings : recipe.batch_yield);
   const whole = Number.isInteger(servings) && servings >= 1 && servings <= 100000;
   const scaled = recipe && whole ? scaleRecipe(recipe, servings) : null;
+  const times = recipe && [recipe.prep_time && `${formatMinutes(recipe.prep_time)} to prep`, recipe.cook_time && `${formatMinutes(recipe.cook_time)} to cook`]
+    .filter(Boolean).join(" and ");
   const unpriced = scaled?.ingredients.filter((item) => !item.priced).map((item) => item.name) || [];
   const alreadySaved = scaled && batches[0] && sameName(batches[0].recipe_name, recipe.name)
     && batches[0].target_servings === scaled.targetServings && batches[0].total_batch_cost === Number(scaled.totalCost.toFixed(2));
@@ -150,7 +152,7 @@ const ScalingPrepCalculator = () => {
                     <li key={index} className="smoke rounded-xl p-4" data-testid="shop-card">
                       <h3 className="break-words font-bold">{item.name}</h3>
                       <div className="mt-2 flex flex-wrap items-end justify-between gap-2">
-                        <p className="text-xs text-zinc-400">Buy<span className="block font-mono text-2xl font-bold text-white" data-testid="buy">{formatQty(item.buy, item.unit)}</span></p>
+                        <p className="text-xs text-zinc-400">Buy<span className="block font-mono text-2xl font-bold text-white" data-testid="buy">{formatBuy(item.buy, item.unit)}</span></p>
                         <p className="text-right text-xs text-zinc-400">Cost<span className="block font-mono text-2xl font-bold text-[#F4793B]" data-testid="cost">{item.priced ? formatCost(item.cost) : "No price"}</span></p>
                       </div>
                       <p className="mt-2 text-xs text-zinc-400" data-testid="needs">Recipe needs {formatQty(item.target, item.unit)}</p>
@@ -164,10 +166,11 @@ const ScalingPrepCalculator = () => {
                   </div>
                   <p className="mt-3 text-sm text-zinc-400">
                     Buy amounts and costs allow for {scaled.wastePercent}% waste.
+                    {scaled.ingredients.some((item) => isRoundedUp(item.buy, item.unit)) && " Things sold whole are rounded up. The cost counts only what you use."}
                     {unpriced.length > 0 && ` The cost is too low: no price for ${unpriced.join(", ")}.`}
                   </p>
                   <p className="mt-2 text-sm text-zinc-400">
-                    The recipe as written takes {formatMinutes(recipe.prep_time)} to prep and {formatMinutes(recipe.cook_time)} to cook. Time does not grow in step with servings, so plan around your equipment and crew.
+                    {times && `The recipe as written takes ${times}. `}Time does not grow in step with servings, so plan around your equipment and crew.
                   </p>
                   <div className="mt-4 flex flex-wrap gap-2">
                     <button type="button" onClick={saveBatch} disabled={isSaving || alreadySaved} className={primaryButton} data-testid="save-batch-btn">
@@ -184,7 +187,7 @@ const ScalingPrepCalculator = () => {
               <section className="hidden text-black print:!mt-0 print:block" data-testid="print-sheet">
                 <style>{"@media print { main h1, main h1 + p, main a { display: none !important } }"}</style>
                 <h2 className="text-2xl font-bold">{recipe.name}: {scaled.targetServings} servings</h2>
-                <p>Prep {formatMinutes(recipe.prep_time)}, cook {formatMinutes(recipe.cook_time)} for the recipe as written ({recipe.batch_yield} servings).</p>
+                {times && <p>Takes {times} for the recipe as written ({recipe.batch_yield} servings).</p>}
                 <h3 className="mt-4 text-lg font-bold">Shopping list</h3>
                 <table className="w-full text-left text-sm">
                   <thead><tr className="border-b border-black"><th className="py-1">Got it</th><th>Item</th><th className="text-right">Buy</th><th className="text-right">Cost</th></tr></thead>
@@ -193,7 +196,7 @@ const ScalingPrepCalculator = () => {
                       <tr key={index} className="border-b border-gray-400">
                         <td className="py-1.5"><span className="inline-block h-3 w-3 border border-black" /></td>
                         <td>{item.name}</td>
-                        <td className="text-right">{formatQty(item.buy, item.unit)}</td>
+                        <td className="text-right">{formatBuy(item.buy, item.unit)}</td>
                         <td className="text-right">{item.priced ? formatCost(item.cost) : "No price"}</td>
                       </tr>
                     ))}

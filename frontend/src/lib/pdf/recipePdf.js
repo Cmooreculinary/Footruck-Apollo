@@ -1,5 +1,5 @@
 import { createPdf } from "./base.js";
-import { costRecipe, formatCost, formatMinutes, formatPrice, formatQty, keepShare, lineTotal } from "../recipeMath.mjs";
+import { costRecipe, formatBuy, formatCost, formatMinutes, formatPrice, formatQty, keepShare, lineTotal, perUnit } from "../recipeMath.mjs";
 
 /** A recipe as it is saved, on paper. `options` go to createPdf (tests pass fonts). */
 export const buildRecipePdf = async (recipe, options = {}) => {
@@ -8,10 +8,10 @@ export const buildRecipePdf = async (recipe, options = {}) => {
   const keep = keepShare(recipe.waste_percent) ?? 1;
   const doc = await createPdf({ title: recipe.name, subtitle: "Recipe", ...options });
 
-  doc.keyValue("Servings per batch", String(servings))
-    .keyValue("Prep time", formatMinutes(recipe.prep_time))
-    .keyValue("Cook time", formatMinutes(recipe.cook_time))
-    .keyValue("Waste (trimmed away or lost)", `${recipe.waste_percent}%`)
+  doc.keyValue("Servings per batch", String(servings));
+  if (recipe.prep_time) doc.keyValue("Prep time", formatMinutes(recipe.prep_time));
+  if (recipe.cook_time) doc.keyValue("Cook time", formatMinutes(recipe.cook_time));
+  doc.keyValue("Waste (trimmed away or lost)", `${recipe.waste_percent}%`)
     .keyValue("Batch cost", formatCost(cost.total), { bold: true })
     .keyValue("Cost per serving", formatCost(cost.costPerServing), { bold: true });
 
@@ -26,8 +26,8 @@ export const buildRecipePdf = async (recipe, options = {}) => {
     rows: recipe.ingredients.map((item) => [
       item.name,
       formatQty(item.qty, item.unit),
-      formatQty(item.qty / keep, item.unit),
-      item.unitCost > 0 ? `${formatPrice(item.unitCost)} / ${item.unit}` : "No price",
+      formatBuy(item.qty / keep, item.unit),
+      item.unitCost > 0 ? `${formatPrice(item.unitCost)} ${perUnit(item.unit)}` : "No price",
       item.unitCost > 0 ? formatCost(lineTotal(item) / keep) : "—",
     ]),
     foot: [["Total", "", "", "", formatCost(cost.total)]],

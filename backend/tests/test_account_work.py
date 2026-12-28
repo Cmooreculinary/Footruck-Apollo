@@ -136,12 +136,13 @@ def test_the_summary_says_where_each_tool_stands(client):
         "truck_model": "van", "equipment": [{"id": "a", "equipmentId": "grill", "x": 0, "y": 0}], "estimated_cost": 900})
     client.post("/api/scaled-batches", json={
         "recipe_name": server.EQUIPMENT_BUILD, "target_servings": 2, "total_batch_cost": 500, "cost_per_unit": 0,
-        "prep_time_hours": 0, "ingredients": [{"id": 1}, {"id": 2}]})
+        "prep_time_hours": 0, "ingredients": [{"id": 1}, {"id": 2, "quantity": 3}]})
     client.post("/api/customer-profiles", json={"archetypes": ["family"], "age_range": [20, 40], "income_level": 3})
     client.post("/api/dishes", json={"name": "Taco", "narrative": "", "primary_component": "", "x_factor": "", "flavor_profiles": []})
     client.post("/api/recipes", json=RECIPE)
     client.post("/api/break-even", json=BREAK_EVEN)
-    client.post("/api/payroll-plans", json={"location": "Truck", "crew_schedule": [crew()]})
+    long_week = {**crew("Bo"), "hourly_rate_cents": 1650, "daily_minutes": [561, 561, 561, 561, 561, 0, 0]}
+    client.post("/api/payroll-plans", json={"location": "Truck", "crew_schedule": [crew(), long_week]})
     for name, status, due in (("A", "complete", "2027-01-01"), ("B", "pending", "2027-03-01"), ("C", "pending", "2027-02-01")):
         client.post("/api/permits", json={"name": name, "category": "city", "status": status, "due_date": due})
     client.put("/api/launch-checklist", json={"done": ["costs", "spot"], "launch_date": "2027-04-01"})
@@ -151,12 +152,12 @@ def test_the_summary_says_where_each_tool_stands(client):
     assert client.get("/api/summary").json() == {
         "design": {"vehicle": "van", "paint_id": 4, "name": "Ana's"},
         "kitchen": {"pieces": 1, "cost": 900},
-        "equipment": {"items": 2, "cost": 500},
+        "equipment": {"items": 4, "cost": 500},
         "customers": {"groups": ["family"]},
         "dish": {"name": "Taco"},
         "recipes": {"count": 1, "name": "Birria", "cost_per_serving": 2.5},
         "break_even": {"break_even_units": 1, "operating_days": 20, "net_profit": 119},
-        "payroll": {"weekly_cents": 1500, "people": 1},
+        "payroll": {"weekly_cents": 1500 + 82706, "people": 2},  # 46:45 hours at $16.50, overtime at 1.5
         "permits": {"total": 3, "approved": 1, "due_dates": ["2027-02-01", "2027-03-01"]},
         "checklist": {"done": ["costs", "spot"], "launch_date": "2027-04-01"},
         "training": {"done": 1},

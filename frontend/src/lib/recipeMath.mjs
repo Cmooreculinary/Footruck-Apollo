@@ -107,8 +107,16 @@ const SMALLER = { kg: "g", lb: "oz", l: "ml", gal: "fl oz", qt: "fl oz", cup: "f
 export const formatQty = (value, unit = "") => {
   const smaller = value > 0 && value < 0.1 && SMALLER[unitKey(unit)];
   const shown = smaller ? convertAmount(value, unit, smaller) : value;
-  return `${formatNumber(shown)} ${smaller || unit}`.trim();
+  return `${formatNumber(shown)} ${smaller || (unitKey(unit) === "each" ? "" : unit)}`.trim();
 };
+
+const SOLD_WHOLE = new Set(["each", "bunch", "bag", "case"]);
+/** Nobody can buy 11.43 rolls: 12. */
+export const isRoundedUp = (value, unit) => SOLD_WHOLE.has(unitKey(unit)) && Math.ceil(value - 1e-9) !== value;
+export const formatBuy = (value, unit) => formatQty(SOLD_WHOLE.has(unitKey(unit)) ? Math.ceil(value - 1e-9) : value, unit);
+
+/** "per lb", or "each" for things that are counted. */
+export const perUnit = (unit) => (unitKey(unit) === "each" ? "each" : `per ${unit || "unit"}`);
 
 /** Money for a line or a price: a few cents or less keeps its digits. */
 export const formatPrice = (value) => (

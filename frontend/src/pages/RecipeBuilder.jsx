@@ -14,8 +14,8 @@ import { signInPath } from "@/lib/nextPath.mjs";
 import { parseAmount, roundMoney } from "@/lib/numbers.mjs";
 import { undoToast } from "@/lib/undoToast";
 import {
-  DEFAULT_WASTE_PERCENT, MAX_WASTE_PERCENT, UNITS, costRecipe, formatCost, formatMinutes, formatPrice, formatQty,
-  freeName, keepShare, lineTotal, newestRecipes, nextId, pricePerUnit,
+  DEFAULT_WASTE_PERCENT, MAX_WASTE_PERCENT, UNITS, costRecipe, formatBuy, formatCost, formatMinutes, formatPrice,
+  freeName, keepShare, lineTotal, newestRecipes, nextId, perUnit, pricePerUnit,
 } from "@/lib/recipeMath.mjs";
 
 const emptyRow = (id) => ({ id, name: "", qty: null, unit: "lb", unitCost: null });
@@ -121,11 +121,11 @@ const CaseHelper = ({ item, onChange }) => {
       </div>
       <p role="status" className="mt-2 text-sm text-zinc-300">
         {mismatch && `We cannot turn ${pack.unit} into ${item.unit || "this unit"}. Count both the same way, or both by weight, or both by volume.`}
-        {price !== null && `That is ${formatPrice(price)} per ${item.unit}.`}
+        {price !== null && `That is ${formatPrice(price)} ${perUnit(item.unit)}.`}
         {price === null && !mismatch && "Type both numbers to fill in the price."}
       </p>
       {price !== null && price !== item.unitCost && (
-        <button type="button" className={`${secondaryButton} mt-2`} onClick={() => onChange({ unitCost: price })}>Use {formatPrice(price)} per {item.unit}</button>
+        <button type="button" className={`${secondaryButton} mt-2`} onClick={() => onChange({ unitCost: price })}>Use {formatPrice(price)} {perUnit(item.unit)}</button>
       )}
     </div>
   );
@@ -376,11 +376,11 @@ const RecipeBuilder = () => {
                         <NumberField id={`${id}-qty`} label="Amount" {...RULES.qty} value={item.qty} error={shown(`${id}-qty`)}
                           onChange={(n, info) => setRow(item.id, { qty: typed(n, info) })} />
                         <UnitSelect id={`${id}-unit`} label="Unit" value={item.unit} onChange={(unit) => setRow(item.id, { unit })} />
-                        <NumberField id={`${id}-price`} label={`Price per ${item.unit || "unit"}`} prefix="$" {...RULES.unitCost} value={item.unitCost}
+                        <NumberField id={`${id}-price`} label={`Price ${perUnit(item.unit)}`} prefix="$" {...RULES.unitCost} value={item.unitCost}
                           error={shown(`${id}-price`)} onChange={(n, info) => setRow(item.id, { unitCost: typed(n, info) })} />
                         <div className="min-w-0 self-end pb-1 text-right" data-testid="line-cost">
                           <p className="font-mono text-lg font-bold text-[#F4793B]">{keep && Number(item.unitCost) > 0 && bought ? formatCost(lineTotal(item) / keep) : "—"}</p>
-                          {bought && <p className="text-xs text-zinc-400">buy {formatQty(bought, item.unit)}</p>}
+                          {bought && <p className="text-xs text-zinc-400">buy {formatBuy(bought, item.unit)}</p>}
                         </div>
                       </div>
                       <button type="button" aria-expanded={Boolean(helperOpen[item.id])} onClick={() => setHelperOpen((now) => ({ ...now, [item.id]: !now[item.id] }))}
@@ -454,7 +454,7 @@ const RecipeBuilder = () => {
             </section>
           )}
 
-          <div className="smoke-bar sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 -mx-4 border-t border-white/10 px-4 py-2 sm:-mx-6 sm:px-6 lg:bottom-0">
+          <div className="smoke-bar sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 -mx-4 border-t border-white/10 px-4 py-2 sm:-mx-6 sm:px-6 lg:bottom-0" data-save-bar>
             <SaveStatus work={{ ...draft, saving, saved: clean ? true : draft.dirty ? false : undefined }} />
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
               <p className="min-w-0 text-xs text-zinc-400">{unpriced && priced ? "Cost per serving, prices missing" : "Cost per serving"}

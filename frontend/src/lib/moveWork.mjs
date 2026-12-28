@@ -3,6 +3,7 @@
 // chose the account's version), so one refusal or a lost connection loses nothing.
 import { TRUCK_UPGRADES } from "../config/upgrades.js";
 import { same } from "./drafts.mjs";
+import { summarizeCrew } from "./payrollPlan.mjs";
 
 const EQUIPMENT_BUILD = "Equipment Build";
 const nameKey = (value) => String(value ?? "").trim().toLowerCase();
@@ -30,12 +31,12 @@ const DESCRIBE = {
   design: (design) => [design.business_name ? `"${design.business_name}"` : "No name yet", design.base_model?.replaceAll("_", " ")]
     .filter(Boolean).join(", "),
   kitchen: (layout) => `${count(layout.equipment.length, "piece")}${layout.estimated_cost ? `, ${money(layout.estimated_cost)}` : ""}`,
-  equipment: (batch) => `${count(batch.ingredients.length, "item")}, ${money(batch.total_batch_cost)}`,
+  equipment: (batch) => `${count(batch.ingredients.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0), "piece")}, ${money(batch.total_batch_cost)}`,
   recipe: (recipe) => `${count(recipe.ingredients.length, "ingredient")}, ${money(recipe.cost_per_serving)} a serving`,
   customers: (profile) => profile.archetypes.join(", ") || "No groups picked",
   dish: (dish) => dish.name || "No name yet",
   breakEven: (plan) => `Fixed costs ${money(plan.fixed_expenses)}, price ${money(plan.avg_menu_price)}`,
-  payroll: (plan) => `${count(plan.crew_schedule.length, "person", "people")}, ${money(plan.base_wages_cents / 100)} a week`,
+  payroll: (plan) => `${count(plan.crew_schedule.length, "person", "people")}, ${money(summarizeCrew(plan.crew_schedule).wages / 100)} a week`,
   permit: (permit) => [permit.status.replace("_", " "), permit.due_date].filter(Boolean).join(", due "),
   checklist: (list) => `${count(list.done.length, "step")} checked${list.launch_date ? `, opening ${list.launch_date}` : ""}`,
   practice: (answers) => `${answers.length} answered, ${answers.filter((item) => item.is_correct).length} right`,

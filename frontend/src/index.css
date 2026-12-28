@@ -24,6 +24,10 @@ button:not(.sr-only):not([aria-hidden="true"]):not([data-close-button]) {
     min-width: 44px;
 }
 
+/* A page with its own Save bar at the bottom marks it data-save-bar, so messages do not cover it. */
+:root { --save-bar: 0px; }
+:root:has([data-save-bar]) { --save-bar: 5.5rem; }
+
 /* The close button sits inside the message, small to look at and 44px to tap. */
 [data-sonner-toaster] [data-sonner-toast] {
     padding-right: 48px !important;

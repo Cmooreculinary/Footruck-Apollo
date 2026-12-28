@@ -3,24 +3,29 @@ import { fieldClass } from "@/components/PageShell";
 import { parseAmount } from "@/lib/numbers.mjs";
 
 const asNumber = (value) => (value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? null : Number(value));
-const asText = (number) => (number === null ? "" : number.toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 10 }));
+const asText = (number, money) => {
+  const text = number === null ? "" : number.toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 10 });
+  return money && /\.\d$/.test(text) ? `${text}0` : text; // $5.5 is $5.50
+};
 
 /**
  * A number box that keeps exactly what was typed. The parent gets a number, or null when the box
  * is empty or wrong. Keep the null: storing 0 instead would put "0" back in the box.
+ * Money ("$" as prefix) typed as ".5" or "4,5" is written out as 0.50 and 4.50 when leaving the box.
  */
 const NumberField = ({ id, label, value, onChange, prefix, suffix, hint, min, max, whole = false, required = false, error, hideLabel = false, className = "", onBlur, onFocus, ...input }) => {
   const incoming = asNumber(value);
+  const money = prefix === "$";
   const rules = { min, max, whole, required };
   const box = useRef(null);
   const [focused, setFocused] = useState(false);
   const [touched, setTouched] = useState(false);
   // text: what is in the box. sent: the number the box stands for. seen: the parent's last value.
-  const [state, setState] = useState(() => ({ text: asText(incoming), sent: incoming, seen: incoming }));
+  const [state, setState] = useState(() => ({ text: asText(incoming, money), sent: incoming, seen: incoming }));
 
   // Only a change made by the parent (load, undo, reset) rewrites the box.
   if (incoming !== state.seen) {
-    setState(incoming === state.sent ? { ...state, seen: incoming } : { text: asText(incoming), sent: incoming, seen: incoming });
+    setState(incoming === state.sent ? { ...state, seen: incoming } : { text: asText(incoming, money), sent: incoming, seen: incoming });
   }
 
   const parsed = parseAmount(state.text, rules);
@@ -57,7 +62,12 @@ const NumberField = ({ id, label, value, onChange, prefix, suffix, hint, min, ma
           required={required}
           onChange={type}
           onFocus={(event) => { setFocused(true); onFocus?.(event); }}
-          onBlur={(event) => { setFocused(false); setTouched(true); onBlur?.(event); }}
+          onBlur={(event) => {
+            setFocused(false);
+            setTouched(true);
+            if (money && parsed.value !== null && /^[.,]|[.,]\d$|,\d\d$/.test(state.text)) setState((current) => ({ ...current, text: asText(parsed.value, true) }));
+            onBlur?.(event);
+          }}
           aria-invalid={problem ? true : undefined}
           aria-describedby={describedBy}
           className="w-full min-w-0 flex-1 bg-transparent font-mono text-base text-white outline-none placeholder:text-zinc-500"

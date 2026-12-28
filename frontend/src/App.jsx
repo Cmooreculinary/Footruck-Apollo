@@ -95,8 +95,8 @@ function App() {
       {/* At the bottom, so a message never covers a header button. On phones it clears the menu bar. */}
       <Toaster
         position="bottom-center"
-        offset={{ bottom: "calc(5rem + env(safe-area-inset-bottom))" }}
-        mobileOffset={{ bottom: "calc(4.75rem + env(safe-area-inset-bottom))", left: 12, right: 12 }}
+        offset={{ bottom: "calc(5rem + var(--save-bar) + env(safe-area-inset-bottom))" }}
+        mobileOffset={{ bottom: "calc(4.75rem + var(--save-bar) + env(safe-area-inset-bottom))", left: 12, right: 12 }}
         richColors
         closeButton
         theme="dark"

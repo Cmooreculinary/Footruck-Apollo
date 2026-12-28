@@ -463,6 +463,16 @@ class PayrollCrewMember(BaseModel):
         return (self.weekly_minutes() * self.hourly_rate_cents + 30) // 60
 
 
+def weekly_pay_cents(crew: List[dict]) -> int:
+    """A week of pay with time and a half past 40 hours, rounded per person like the payroll screen."""
+    total = 0
+    for member in crew:
+        minutes = sum(member["daily_minutes"])
+        overtime = max(0, minutes - 40 * 60)
+        total += ((minutes - overtime) * member["hourly_rate_cents"] * 2 + overtime * member["hourly_rate_cents"] * 3 + 60) // 120
+    return total
+
+
 class PayrollPlanCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     location: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
@@ -2205,7 +2215,8 @@ async def read_summary(request: Request, truck_id: Optional[str] = None):
         },
         "kitchen": kitchen and {"pieces": len(kitchen.get("equipment") or []), "cost": kitchen.get("estimated_cost")},
         "equipment": equipment and {
-            "items": len(equipment.get("ingredients") or []), "cost": equipment.get("total_batch_cost"),
+            "items": sum(item.get("quantity") or 1 for item in equipment.get("ingredients") or []),
+            "cost": equipment.get("total_batch_cost"),
         },
         "customers": customers and {"groups": customers.get("archetypes") or []},
         "dish": dish and {"name": dish.get("name")},
@@ -2216,7 +2227,7 @@ async def read_summary(request: Request, truck_id: Optional[str] = None):
             key: break_even.get(key) for key in ("break_even_units", "operating_days", "net_profit")
         },
         "payroll": payroll and {
-            "weekly_cents": payroll["base_wages_cents"], "people": len(payroll.get("crew_schedule") or []),
+            "weekly_cents": weekly_pay_cents(payroll["crew_schedule"]), "people": len(payroll["crew_schedule"]),
         },
         "permits": {
             "total": len(permits),

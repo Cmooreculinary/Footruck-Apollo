@@ -77,7 +77,7 @@ export const toolStates = (summary, today) => {
   return {
     ...steps,
     "/paint-shop": design?.vehicle ? [design.name, getPaintById(design.paint_id).name].filter(Boolean).join(", ") : "",
-    "/kitchen-outfitter": equipment?.items ? `${count(equipment.items, "item")}, about ${dollars(equipment.cost)}` : "",
+    "/kitchen-outfitter": equipment?.items ? `${count(equipment.items, "piece")}, about ${dollars(equipment.cost)}` : "",
     "/signature-dish": dish?.name || "",
     "/crew-quarters": training?.done ? `${count(training.done, "topic")} trained` : "",
     "/day-one": practice?.answered ? `${practice.right} of ${practice.answered} right` : "",
