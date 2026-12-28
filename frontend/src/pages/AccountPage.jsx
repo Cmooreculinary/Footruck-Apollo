@@ -159,9 +159,11 @@ const SignedOut = () => {
           <input ref={picker} type="file" accept="application/json,.json" className="hidden" onChange={restore} aria-label="Choose a copy to restore" data-testid="device-restore-input" />
         </div>
         <p className="mt-2 text-xs text-zinc-400">The copy is for restoring your work here. It is not meant for reading.</p>
-        <button type="button" className={`${secondaryButton} mt-4 !border-red-500/50 !text-red-300`} onClick={() => { if (eraseDevice(owners)) setDevice(readDevice()); }} data-testid="device-erase-btn">
-          Erase my work from this device
-        </button>
+        {(device.hasWork || device.error) && (
+          <button type="button" className={`${secondaryButton} mt-4 !border-red-500/50 !text-red-300`} onClick={() => { if (eraseDevice(owners)) setDevice(readDevice()); }} data-testid="device-erase-btn">
+            Erase my work from this device
+          </button>
+        )}
       </Section>
     </>
   );
