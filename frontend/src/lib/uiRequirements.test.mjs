@@ -274,3 +274,12 @@ test("small-screen rules are not switched off by the screens we add", async () =
   const screens = { ...config.theme.screens, ...config.theme.extend.screens };
   assert.deepEqual(Object.values(screens).filter((value) => typeof value !== "string"), []);
 });
+
+test("the start screen is dark, says something, and tries again when a file is missing", () => {
+  const html = readSource("index.html");
+  assert.match(html, /<meta name="color-scheme" content="dark" \/>/);
+  assert.match(html, /<div id="root"><p id="boot" role="status">Loading/);
+  const listens = html.indexOf('addEventListener("error"');
+  assert.ok(listens > 0 && listens < html.indexOf('<script type="module"'), "It has to listen before the app's own file is asked for.");
+  assert.match(html, /indexOf\(location\.origin \+ "\/"\) !== 0\) return/, "A blocked script of another company must not reload the page.");
+});
