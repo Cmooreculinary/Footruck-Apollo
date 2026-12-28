@@ -1,225 +1,149 @@
-import React, { useState, useEffect } from "react";
-import { Users, Briefcase, GraduationCap, Camera, PartyPopper, UsersRound, Check, User, Loader2, Save } from "lucide-react";
-import { toast } from "sonner";
-import PageShell from "@/components/PageShell";
-import { useAuth } from "@/contexts/AuthContext";
+import React, { useState } from "react";
+import { Link } from "react-router-dom";
+import { Briefcase, GraduationCap, Camera, PartyPopper, UsersRound, Check } from "lucide-react";
+import PageShell, { cardClass, primaryButton, secondaryButton } from "@/components/PageShell";
+import SaveStatus from "@/components/SaveStatus";
+import useSavedWork from "@/hooks/useSavedWork";
 import { apiClient } from "@/lib/api";
 
-const archetypes = [
-  { id: "corporate", icon: Briefcase, title: "Corporate Worker", desc: "Short lunch breaks, higher disposable income, values speed.", persona: "The Power Luncher", estSpend: "$15 – $22", peakTime: "11:30 – 13:30", drivers: ["Fast Service", "Healthy", "Quality"], painPoints: ["Long wait times", "Heavy/greasy food", "No seating available"] },
-  { id: "student", icon: GraduationCap, title: "Student", desc: "Budget-conscious, late-night hours, social dining.", persona: "The Campus Cruiser", estSpend: "$8 – $12", peakTime: "17:00 – 22:00", drivers: ["Affordable", "Large Portions", "Late Hours"], painPoints: ["Limited budget", "Boring options", "Long lines"] },
-  { id: "tourist", icon: Camera, title: "Tourist / Visitor", desc: "Experiential dining, weekend peaks, higher spend.", persona: "The Foodie Explorer", estSpend: "$18 – $28", peakTime: "12:00 – 20:00", drivers: ["Unique Experience", "Photo-worthy", "Local Flavor"], painPoints: ["Hard to find", "No reviews", "Language barriers"] },
-  { id: "event", icon: PartyPopper, title: "Event Goer", desc: "Captive audience, quick service needed, mood-based.", persona: "The Festival Fan", estSpend: "$12 – $18", peakTime: "Event Hours", drivers: ["Convenience", "Quick Service", "Comfort Food"], painPoints: ["Long queues", "Limited options", "High prices"] },
-  { id: "families", icon: UsersRound, title: "Families", desc: "Group ordering, kid-friendly options, weekends.", persona: "The Weekend Warrior", estSpend: "$35 – $55", peakTime: "11:00 – 15:00", drivers: ["Kid-Friendly", "Value", "Seating"], painPoints: ["Messy food", "No kids menu", "Slow service"] },
+// Rough starting points for a new owner to check against their own town. Spend is in dollars.
+const GROUPS = [
+  { id: "corporate", icon: Briefcase, title: "Office workers", desc: "Short lunch breaks. They value speed.", spend: [15, 22], per: "person", busy: "11:30 a.m. to 1:30 p.m.", wants: ["Fast service", "Healthy choices", "Good quality"], dislikes: ["Long waits", "Heavy, greasy food", "Nowhere to sit"] },
+  { id: "student", icon: GraduationCap, title: "Students", desc: "Watch their money. Out late, often in groups.", spend: [8, 12], per: "person", busy: "5 p.m. to 10 p.m.", wants: ["Low prices", "Big portions", "Late hours"], dislikes: ["High prices", "Boring choices", "Long lines"] },
+  { id: "tourist", icon: Camera, title: "Visitors", desc: "Want something local. Busiest on weekends.", spend: [18, 28], per: "person", busy: "noon to 8 p.m.", wants: ["Something new", "Food worth a photo", "Local flavor"], dislikes: ["Hard to find you", "No reviews", "Unclear menu"] },
+  { id: "event", icon: PartyPopper, title: "Event crowds", desc: "Already there and want to get back to the fun.", spend: [12, 18], per: "person", busy: "while the event runs", wants: ["Easy to carry", "Quick service", "Comfort food"], dislikes: ["Long lines", "Few choices", "High prices"] },
+  { id: "families", icon: UsersRound, title: "Families", desc: "Order for several people, with kids along.", spend: [35, 55], per: "family", busy: "11 a.m. to 3 p.m.", wants: ["Kids' choices", "Good value", "Seating"], dislikes: ["Messy food", "No kids' menu", "Slow service"] },
 ];
 
-const incomeLabels = ["$", "$$", "$$$", "$$$$"];
+const SPENDING = [
+  { sign: "$", word: "Careful", note: "careful with money" },
+  { sign: "$$", word: "Middle", note: "middle spenders" },
+  { sign: "$$$", word: "Comfortable", note: "comfortable spenders" },
+  { sign: "$$$$", word: "Premium", note: "happy to pay for the best" },
+];
+
+const BLANK = { archetypes: [], age_range: [24, 45], income_level: 1 };
+const fromSaved = (record) => ({ archetypes: record.archetypes, age_range: record.age_range, income_level: record.income_level });
+const unique = (lists) => [...new Set(lists.flat())];
 
 const TargetCustomerProfiling = () => {
-  const { user } = useAuth();
-  const [selectedArchetypes, setSelectedArchetypes] = useState(["corporate"]);
-  const [ageRange, setAgeRange] = useState([24, 45]);
-  const [incomeLevel, setIncomeLevel] = useState(2);
-  const [isSaving, setIsSaving] = useState(false);
+  const [tried, setTried] = useState(false);
+  const work = useSavedWork({
+    key: "customers",
+    load: () => apiClient.getLatestCustomerProfile(),
+    save: (value) => apiClient.saveCustomerProfile(value),
+    fromSaved,
+    initial: BLANK,
+  });
+  const { archetypes, age_range: ages, income_level: level } = work.value || BLANK;
+  const set = (changes) => work.setValue((now) => ({ ...now, ...changes }));
+  const picked = GROUPS.filter((group) => archetypes.includes(group.id));
 
-  useEffect(() => {
-    if (!user) return undefined;
-    let current = true;
-    apiClient.getLatestCustomerProfile()
-      .then((saved) => {
-        if (!current || !saved) return;
-        setSelectedArchetypes(saved.archetypes);
-        setAgeRange(saved.age_range);
-        setIncomeLevel(saved.income_level);
-      })
-      .catch((error) => { if (current) toast.error("Saved profile not loaded", { description: error.message }); });
-    return () => { current = false; };
-  }, [user]);
-
-  const toggleArchetype = (id) => {
-    if (selectedArchetypes.includes(id)) {
-      setSelectedArchetypes(selectedArchetypes.filter(a => a !== id));
-    } else {
-      setSelectedArchetypes([...selectedArchetypes, id]);
-    }
+  const toggle = (id) => set({ archetypes: archetypes.includes(id) ? archetypes.filter((item) => item !== id) : [...archetypes, id] });
+  const save = () => {
+    setTried(true);
+    if (archetypes.length) return work.save();
+    document.getElementById("groups").scrollIntoView({ block: "start" });
   };
-
-  const handleSaveProfile = async () => {
-    if (selectedArchetypes.length === 0) {
-      toast.error("Pick at least one kind of customer", { description: "Choose a customer type to save your profile." });
-      return;
-    }
-    setIsSaving(true);
-    try {
-      await apiClient.saveCustomerProfile({
-        archetypes: selectedArchetypes,
-        age_range: ageRange,
-        income_level: incomeLevel,
-      });
-      toast.success("Profile saved!", { description: "Your target customer profile has been saved." });
-    } catch (error) {
-      toast.error("Failed to save", { description: error.message });
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const primaryArchetype = archetypes.find(a => a.id === selectedArchetypes[0]) || archetypes[0];
 
   return (
-    <PageShell path="/target-customer" wide intro="Pick who you expect to see waiting at your window.">
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
-        <div className="min-w-0">
-            {/* Core Archetypes */}
-            <div className="smoke rounded-xl p-6 mb-6" data-testid="archetypes-section">
-              <div className="flex items-center justify-between mb-5">
-                <div className="flex items-center gap-3">
-                  <span className="size-7 rounded-full bg-primary/20 flex items-center justify-center text-xs font-black text-[#F4793B]">01</span>
-                  <h2 className="font-bold text-lg">Kinds of customers</h2>
-                </div>
-                <span className="text-[10px] text-slate-500 uppercase tracking-widest font-bold">Multiple Choice</span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {archetypes.map((arch) => {
-                  const Icon = arch.icon;
-                  const isSelected = selectedArchetypes.includes(arch.id);
+    <PageShell path="/target-customer" wide intro="Pick who you expect at your window. It helps you set prices, hours and the menu.">
+      {work.status === "loading" && <p role="status" className="text-zinc-400">Loading your customers…</p>}
+      {work.status === "failed" && (
+        <div role="alert" className={cardClass}>
+          <p className="text-red-300">Your customers could not be loaded. {work.error}</p>
+          <button type="button" className={`${secondaryButton} mt-3`} onClick={work.retry}>Try again</button>
+        </div>
+      )}
+      {work.status === "ready" && (
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+          <div className="min-w-0 space-y-4">
+            <fieldset id="groups" className={`${cardClass} scroll-mt-20`} data-testid="archetypes-section">
+              <legend className="sr-only">Kinds of customers</legend>
+              <h2 className="font-heading text-2xl">Who will you serve?</h2>
+              <p className="text-sm text-zinc-400">Pick all that fit.</p>
+              {tried && !archetypes.length && <p role="alert" className="mt-1 text-sm text-red-300">Pick at least one kind of customer to save.</p>}
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                {GROUPS.map((group) => {
+                  const Icon = group.icon;
+                  const on = archetypes.includes(group.id);
                   return (
-                    <button
-                      type="button"
-                      aria-pressed={isSelected}
-                      key={arch.id}
-                      onClick={() => toggleArchetype(arch.id)}
-                      className={`relative rounded-xl p-5 text-left transition-colors ${
-                        isSelected 
-                          ? 'border-2 border-primary bg-primary/5' 
-                          : 'border border-border-col hover:border-primary/50'
-                      }`}
-                      data-testid={`archetype-${arch.id}`}
-                    >
-                      {isSelected && (
-                        <div className="absolute top-3 right-3 size-6 rounded-full bg-primary flex items-center justify-center">
-                          <Check className="w-3 h-3 text-white" />
-                        </div>
-                      )}
-                      <Icon className={`w-7 h-7 mb-3 ${isSelected ? 'text-primary' : 'text-slate-400'}`} />
-                      <h3 className="font-bold text-white mb-1">{arch.title}</h3>
-                      <p className="text-xs text-slate-400 leading-relaxed">{arch.desc}</p>
+                    <button type="button" key={group.id} aria-pressed={on} onClick={() => toggle(group.id)} data-testid={`archetype-${group.id}`}
+                      className={`flex items-start gap-3 rounded-xl border-2 p-4 text-left ${on ? "border-[#EC5B13] bg-[#EC5B13]/10" : "border-white/15"}`}>
+                      <Icon className={`h-6 w-6 shrink-0 ${on ? "text-[#F4793B]" : "text-zinc-400"}`} aria-hidden="true" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-bold text-white">{group.title}</span>
+                        <span className="block text-sm text-zinc-400">{group.desc}</span>
+                      </span>
+                      {on && <Check className="h-5 w-5 shrink-0 text-[#F4793B]" aria-hidden="true" />}
                     </button>
                   );
                 })}
               </div>
-            </div>
+            </fieldset>
 
-            {/* Demographic Details */}
-            <div className="smoke rounded-xl p-6" data-testid="demographics-section">
-              <div className="flex items-center gap-3 mb-5">
-                <span className="size-7 rounded-full bg-primary/20 flex items-center justify-center text-xs font-black text-[#F4793B]">02</span>
-                <h2 className="font-bold text-lg">Demographic Details</h2>
+            <section className={cardClass} data-testid="demographics-section">
+              <h2 className="font-heading text-2xl">Ages</h2>
+              {["Youngest", "Oldest"].map((label, end) => (
+                <label key={label} className="flex items-center gap-3 text-sm text-zinc-300">
+                  <span className="w-24 shrink-0 whitespace-nowrap">{label}: {ages[end]}</span>
+                  <input className="h-11 w-full min-w-0 accent-[#EC5B13]" type="range" min="16" max="65" value={ages[end]}
+                    aria-label={`${label} age`} data-testid={`age-${label.toLowerCase()}`}
+                    onChange={(event) => {
+                      // Moving one end past the other carries it along, so the range is never upside down.
+                      const age = Number(event.target.value);
+                      set({ age_range: end === 0 ? [age, Math.max(age, ages[1])] : [Math.min(age, ages[0]), age] });
+                    }} />
+                </label>
+              ))}
+              <h2 className="mt-4 font-heading text-2xl">How they spend</h2>
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {SPENDING.map((item, index) => (
+                  <button type="button" key={item.sign} aria-pressed={level === index} onClick={() => set({ income_level: index })} data-testid={`income-${item.sign}`}
+                    className={`min-h-[52px] rounded-lg border-2 px-1 py-1.5 text-sm leading-tight ${level === index ? "border-[#EC5B13] bg-[#EC5B13]/10 font-bold text-[#F4793B]" : "border-white/15 text-zinc-300"}`}>
+                    <span className="block font-mono">{item.sign}</span>{item.word}
+                  </button>
+                ))}
               </div>
-              <div className="space-y-6">
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <p className="text-xs font-bold uppercase tracking-widest text-slate-500">Target Age Range</p>
-                    <p className="text-sm font-bold text-primary">{ageRange[0]} – {ageRange[1]} yrs</p>
-                  </div>
-                  {["Youngest", "Oldest"].map((label, end) => (
-                    <label key={label} className="mt-3 flex items-center gap-4 text-sm text-slate-400">
-                      <span className="w-24 shrink-0 whitespace-nowrap">{label}: {ageRange[end]}</span>
-                      <input
-                        className="w-full accent-primary" type="range" min="16" max="65" value={ageRange[end]}
-                        aria-label={`${label} target age`} data-testid={`age-${label.toLowerCase()}`}
-                        onChange={(e) => {
-                          // Moving one end past the other carries it along, so the range is never upside down.
-                          const age = Number(e.target.value);
-                          setAgeRange(end === 0 ? [age, Math.max(age, ageRange[1])] : [Math.min(age, ageRange[0]), age]);
-                        }}
-                      />
-                    </label>
+            </section>
+          </div>
+
+          <aside className={cardClass} data-testid="preview" aria-live="polite">
+            <h2 className="font-heading text-2xl">Your crowd</h2>
+            {!picked.length ? (
+              <p className="mt-2 text-zinc-400">Pick a kind of customer and a sketch of your crowd shows up here.</p>
+            ) : (
+              <>
+                <p className="mt-1">{picked.map((group) => group.title).join(", ")}. Ages {ages[0]} to {ages[1]}, {SPENDING[level]?.note}.</p>
+                <p className="mt-3 rounded-lg border border-[#EC5B13]/50 p-3 text-sm text-zinc-300">The dollar amounts and hours are typical starting points, not facts about your town. Check them yourself.</p>
+                <ul className="mt-3 space-y-3">
+                  {picked.map((group) => (
+                    <li key={group.id} className="smoke-well rounded-xl p-3">
+                      <h3 className="font-bold">{group.title}</h3>
+                      <p className="text-sm text-zinc-300">Try an order around <span className="font-mono font-bold text-white">${Math.round(group.spend[0] + ((group.spend[1] - group.spend[0]) * level) / 3)}</span> per {group.per} (typical ${group.spend[0]} to ${group.spend[1]}).</p>
+                      <p className="text-sm text-zinc-300">Often busy: {group.busy.replace(/\.$/, "")}.</p>
+                    </li>
                   ))}
-                </div>
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <p className="text-xs font-bold uppercase tracking-widest text-slate-500">Disposable Income Level</p>
-                    <p className="text-sm font-bold text-primary">{incomeLabels[incomeLevel]} ({['Low', 'Medium', 'High', 'Premium'][incomeLevel]})</p>
-                  </div>
-                  <div className="grid grid-cols-4 gap-2">
-                    {incomeLabels.map((label, idx) => (
-                      <button
-                        key={label}
-                        onClick={() => setIncomeLevel(idx)}
-                        className={`py-2 border rounded-lg text-xs font-bold transition-colors ${
-                          incomeLevel === idx 
-                            ? 'border-2 border-primary text-[#F4793B] bg-primary/10' 
-                            : 'border-border-col text-slate-500 hover:border-primary/50'
-                        }`}
-                        data-testid={`income-${label}`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-        </div>
-
-          {/* Profile Preview Panel */}
-          <aside className="smoke rounded-xl flex flex-col p-6">
-            <div className="flex items-center justify-between mb-5">
-              <div>
-                <h2 className="text-xs text-slate-400 uppercase tracking-widest font-bold">Profile Preview</h2>
-                <p className="text-xs text-slate-400">Example persona, not market data</p>
-              </div>
-              <User className="w-5 h-5 text-primary" />
-            </div>
-            {/* Avatar */}
-            <div className="flex flex-col items-center mb-6">
-              <div className="size-20 rounded-full border-4 border-primary/50 bg-gradient-to-br from-slate-600 to-slate-800 flex items-center justify-center mb-3 overflow-hidden">
-                <User className="w-10 h-10 text-slate-400" />
-              </div>
-              <h3 className="font-bold text-white text-lg">"{primaryArchetype.persona}"</h3>
-              <p className="text-primary text-sm font-medium">{primaryArchetype.title}</p>
-            </div>
-            {/* Stats */}
-            <div className="grid grid-cols-2 gap-3 mb-5">
-              <div className="bg-black/40 rounded-xl p-4">
-                <p className="text-[10px] text-slate-500 uppercase tracking-widest mb-1">Example Spend</p>
-                <p className="text-xl font-black text-white">{primaryArchetype.estSpend}</p>
-              </div>
-              <div className="bg-black/40 rounded-xl p-4">
-                <p className="text-[10px] text-slate-500 uppercase tracking-widest mb-1">Example Peak</p>
-                <p className="text-xl font-black text-white">{primaryArchetype.peakTime}</p>
-              </div>
-            </div>
-            {/* Key Drivers */}
-            <div className="mb-5">
-              <p className="text-[10px] text-slate-500 uppercase tracking-widest font-bold mb-2">Key Drivers</p>
-              <div className="flex flex-wrap gap-2">
-                {primaryArchetype.drivers.map((driver, idx) => (
-                  <span key={idx} className="px-3 py-1 bg-black/40 border border-border-col rounded-full text-xs font-bold text-slate-300">{driver}</span>
-                ))}
-              </div>
-            </div>
-            {/* Pain Points */}
-            <div className="mb-6">
-              <p className="text-[10px] text-slate-500 uppercase tracking-widest font-bold mb-2">Pain Points</p>
-              <ul className="space-y-1 text-sm text-slate-400 list-disc list-inside">
-                {primaryArchetype.painPoints.map((point, idx) => (
-                  <li key={idx}>{point}</li>
-                ))}
-              </ul>
-            </div>
-            <button 
-              onClick={handleSaveProfile}
-              disabled={isSaving}
-              className="w-full py-3 bg-primary rounded-xl text-sm font-bold text-[#0D0D0D] flex items-center justify-center gap-2 hover:bg-primary/90 transition-colors disabled:opacity-50 mt-3" 
-              data-testid="save-profile-btn"
-            >
-              {isSaving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
-              {isSaving ? "Saving..." : "Save Profile"}
+                </ul>
+                <h3 className="mt-4 font-bold">What they want</h3>
+                <p className="text-sm text-zinc-300">{unique(picked.map((group) => group.wants)).join(" · ")}</p>
+                <h3 className="mt-3 font-bold">What puts them off</h3>
+                <p className="text-sm text-zinc-300">{unique(picked.map((group) => group.dislikes)).join(" · ")}</p>
+              </>
+            )}
+            <SaveStatus work={work} className="mt-4" />
+            <button type="button" onClick={save} disabled={work.saving} className={`${primaryButton} mt-2 w-full`} data-testid="save-profile-btn">
+              {work.saving ? "Saving…" : "Save customers"}
             </button>
+            {work.saved && !work.dirty && (
+              <div className="mt-4 border-t border-white/10 pt-3" data-testid="next-steps">
+                <p className="text-sm text-zinc-400">Next, pick the plate they will come back for.</p>
+                <Link to="/signature-dish" className={`${secondaryButton} mt-2 w-full`}>Go to Signature Dish</Link>
+              </div>
+            )}
           </aside>
-      </div>
+        </div>
+      )}
     </PageShell>
   );
 };

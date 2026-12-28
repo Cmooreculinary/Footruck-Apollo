@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { costRecipe, formatMinutes, newestRecipes, nextId, scaleRecipe } from "./recipeMath.mjs";
+import { convertAmount, costRecipe, formatMinutes, formatPrice, formatQty, freeName, newestRecipes, nextId, pricePerUnit, scaleRecipe } from "./recipeMath.mjs";
 
 const chili = {
   name: "Chili",
@@ -15,9 +15,10 @@ const chili = {
 test("cost per serving uses the recipe's own yield and waste", () => {
   const cost = costRecipe({ ingredients: chili.ingredients, batchYield: 20, wastePercent: 10 });
   assert.equal(cost.subtotal, 50);
-  assert.equal(cost.waste, 5);
-  assert.equal(cost.costPerServing, 2.75);
-  assert.equal(costRecipe({ ingredients: chili.ingredients, batchYield: 10, wastePercent: 10 }).costPerServing, 5.5);
+  assert.equal(cost.total.toFixed(4), "55.5556"); // 50 / 0.90
+  assert.equal(cost.waste.toFixed(4), "5.5556");
+  assert.equal(cost.costPerServing.toFixed(4), "2.7778");
+  assert.equal(costRecipe({ ingredients: chili.ingredients, batchYield: 10, wastePercent: 10 }).costPerServing.toFixed(4), "5.5556");
 });
 
 test("a missing yield has no cost per serving instead of a wrong one", () => {
@@ -28,14 +29,14 @@ test("changing the servings changes quantities and total, not cost per serving",
   const scaled = scaleRecipe(chili, 50);
   assert.equal(scaled.factor, 2.5);
   assert.equal(scaled.ingredients[0].target, 10);
-  assert.equal(scaled.ingredients[0].buy.toFixed(2), "11.00");
-  assert.equal(scaled.totalCost.toFixed(2), "137.50");
-  assert.equal(scaled.costPerServing.toFixed(2), "2.75");
-  assert.equal(scaleRecipe(chili, 100).totalCost.toFixed(2), "275.00");
+  assert.equal(scaled.ingredients[0].buy.toFixed(2), "11.11"); // 10 / 0.90
+  assert.equal(scaled.totalCost.toFixed(2), "138.89");
+  assert.equal(scaled.costPerServing.toFixed(2), "2.78");
+  assert.equal(scaleRecipe(chili, 100).totalCost.toFixed(2), "277.78");
 });
 
 test("scaling refuses blank or zero servings", () => {
-  for (const target of [0, NaN, "", -5]) assert.equal(scaleRecipe(chili, target), null);
+  for (const target of [0, NaN, "", -5, 30.7, null]) assert.equal(scaleRecipe(chili, target), null);
   assert.equal(scaleRecipe({ ...chili, batch_yield: 0 }, 50), null);
 });
 
@@ -55,4 +56,37 @@ test("the first row added to an empty list gets a usable id", () => {
 
 test("times read naturally", () => {
   assert.deepEqual([45, 720, 90].map(formatMinutes), ["45 min", "12 h", "1 h 30 min"]);
+});
+
+test("waste is the share lost, so what you buy is the need divided by what is left", () => {
+  const scaled = scaleRecipe({ batch_yield: 1, waste_percent: 30, ingredients: [{ name: "Pork", qty: 4.5, unit: "lb", unitCost: 2 }] }, 1);
+  assert.equal(scaled.ingredients[0].buy.toFixed(2), "6.43");
+  assert.equal(scaled.totalCost.toFixed(2), "12.86");
+  for (const waste of [91, 100, -1, "?"]) {
+    assert.equal(costRecipe({ ingredients: chili.ingredients, batchYield: 2, wastePercent: waste }).total, null);
+    assert.equal(scaleRecipe({ ...chili, waste_percent: waste }, 5), null);
+  }
+});
+
+test("a case price becomes a price per unit, between weights or between volumes only", () => {
+  assert.equal(pricePerUnit({ paid: 45, size: 40, packUnit: "lb", unit: "lb" }), 1.125);
+  assert.equal(pricePerUnit({ paid: 32, size: 2, packUnit: "lb", unit: "oz" }), 1);
+  assert.equal(pricePerUnit({ paid: 12.8, size: 1, packUnit: "gal", unit: "fl oz" }), 0.1);
+  assert.equal(pricePerUnit({ paid: 30, size: 48, packUnit: "each", unit: "each" }), 0.625);
+  assert.equal(pricePerUnit({ paid: 10, size: 1, packUnit: "lb", unit: "cup" }), null);
+  assert.equal(pricePerUnit({ paid: 10, size: 1, packUnit: "case", unit: "each" }), null);
+  assert.equal(pricePerUnit({ paid: 10, size: 0, packUnit: "lb", unit: "lb" }), null);
+  assert.equal(convertAmount(1, "kg", "g"), 1000);
+});
+
+test("small amounts never read as nothing", () => {
+  assert.equal(formatQty(0.004, "kg"), "4 g");
+  assert.equal(formatQty(0.05, "lb"), "0.8 oz");
+  assert.equal(formatQty(0.001, "bag"), "0.001 bag");
+  assert.equal(formatQty(6.428571, "lb"), "6.43 lb");
+  assert.equal(formatPrice(0.0023148), "$0.00231");
+});
+
+test("keeping both gets a name nobody has", () => {
+  assert.equal(freeName("Chili ", [{ name: "chili" }, { name: "CHILI (2)" }]), "Chili (3)");
 });
