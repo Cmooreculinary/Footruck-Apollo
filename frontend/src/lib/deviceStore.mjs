@@ -183,7 +183,7 @@ const payrollRecord = (input) => ({
 const openWallet = () => ({
   balance: STARTING_CAPITAL,
   owned: {},
-  history: [{ at: stamp(), label: "Free starting capital", amount: STARTING_CAPITAL }],
+  history: [{ at: stamp(), label: "Free practice money to start", amount: STARTING_CAPITAL }],
 });
 const walletView = (wallet) => ({
   balance: wallet.balance,
@@ -260,7 +260,7 @@ const buy = (data, upgradeId) => {
   const wallet = data.wallet || openWallet();
   if (!(upgradeId in wallet.owned)) {
     if (wallet.balance < upgrade.cost) {
-      refuse(409, `You need ${(upgrade.cost - wallet.balance).toLocaleString("en-US")} more simulated capital for this upgrade`);
+      refuse(409, `You need ${(upgrade.cost - wallet.balance).toLocaleString("en-US")} more practice money for this upgrade`);
     }
     wallet.balance -= upgrade.cost;
     wallet.owned[upgradeId] = upgrade.cost;

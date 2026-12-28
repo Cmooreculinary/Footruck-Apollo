@@ -43,7 +43,7 @@ const DOCUMENTS = {
         "Never rely on the app to decide that food is safe, fully cooked, or free of allergens.",
       ]],
       ["The chef panel is simulated", ["An AI writes every review. The chefs on the panel are invented characters. No real chef takes part or endorses your menu, and any likeness to a real person is not intended. Reviews can be wrong, so use your own judgment."]],
-      ["Simulated capital", ["Simulated capital is pretend money for planning. It has no cash value. It cannot be bought, sold, traded, given to someone else, or cashed out."]],
+      ["Practice money", ["Practice money is pretend money for planning. It has no cash value. It cannot be bought, sold, traded, given to someone else, or cashed out."]],
       ["Paying", [
         "Panel reviews and Pro are single payments in US dollars. Nothing renews. The full price shows before you pay.",
         "Panel reviews you bought do not expire. If a review fails, you get it back.",

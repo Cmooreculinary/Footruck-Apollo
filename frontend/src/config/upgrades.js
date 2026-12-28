@@ -1,4 +1,4 @@
-// The simulated capital and truck upgrades, the same as the server's (backend/server.py TRUCK_UPGRADES).
+// The practice money and truck upgrades, the same as the server's (backend/server.py TRUCK_UPGRADES).
 // A test keeps the two in step. This is pretend money: nothing here is ever charged.
 export const STARTING_CAPITAL = 10_000;
 

@@ -172,7 +172,7 @@ export const planMove = async (api, data) => {
   });
 };
 
-// Simulated capital comes first: the server refuses a design with upgrades the account does not own.
+// Practice money comes first: the server refuses a design with upgrades the account does not own.
 const buyMissing = async (api, ids) => {
   if (!ids.length) return;
   const wallet = await api.getWallet();
@@ -180,7 +180,7 @@ const buyMissing = async (api, ids) => {
   const short = missing.reduce((sum, upgrade) => sum + upgrade.cost, 0) - wallet.balance;
   // Checked up front, so nothing is spent on a design that could not be saved anyway.
   if (short > 0 && !wallet.pro) {
-    throw Object.assign(new Error(`Your account needs ${short.toLocaleString("en-US")} more simulated capital for this design's upgrades.`), { status: 409 });
+    throw Object.assign(new Error(`Your account needs ${short.toLocaleString("en-US")} more practice money for this design's upgrades.`), { status: 409 });
   }
   for (const upgrade of missing) await api.buyUpgrade(upgrade.id);
 };

@@ -934,7 +934,7 @@ class ShopItem(NamedTuple):
 
 # Prices approved by the owner on 2026-12-26. Nothing can be bought until SHOP_ENABLED=1, which waits for
 # a full Stripe test-mode run.
-# Every item is a one-time payment. Simulated capital is never sold.
+# Every item is a one-time payment. Practice money is never sold.
 # Tax codes must be on Stripe's Managed Payments list: AI service and online software, both for business use.
 SHOP_ITEMS = {
     "reviews_5": ShopItem("5 chef panel reviews", "Five more reviews from the simulated chef panel.", 500, "txcd_10105002", reviews=5),
@@ -960,13 +960,13 @@ class ShopCheckout(BaseModel):
 
 
 async def get_wallet(user_id: str) -> Dict[str, Any]:
-    """Simulated capital, panel reviews and Pro for one owner. Opened with the free amounts on first use."""
+    """Practice money, panel reviews and Pro for one owner. Opened with the free amounts on first use."""
     await db.wallets.update_one({"user_id": user_id}, {"$setOnInsert": {
         "balance": STARTING_CAPITAL,
         "owned": {},
         "reviews": FREE_PANEL_REVIEWS,
         "pro": False,
-        "history": [{"at": now_iso(), "label": "Free starting capital", "amount": STARTING_CAPITAL}],
+        "history": [{"at": now_iso(), "label": "Free practice money to start", "amount": STARTING_CAPITAL}],
     }}, upsert=True)
     return await db.wallets.find_one({"user_id": user_id}, {"_id": 0})
 
@@ -1021,7 +1021,7 @@ async def buy_upgrade(body: UpgradePurchase, request: Request):
     wallet = await get_wallet(owner["user_id"])
     if not result.modified_count and body.upgrade_id not in wallet["owned"]:
         short = upgrade["cost"] - wallet["balance"]
-        raise HTTPException(status_code=409, detail=f"You need {short:,} more simulated capital for this upgrade")
+        raise HTTPException(status_code=409, detail=f"You need {short:,} more practice money for this upgrade")
     return wallet_view(wallet)
 
 

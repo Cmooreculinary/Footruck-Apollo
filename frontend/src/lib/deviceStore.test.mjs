@@ -22,7 +22,7 @@ const BREAK_EVEN = {
 };
 const crew = (name) => ({ name, hourly_rate_cents: 1500, daily_minutes: [60, 0, 0, 0, 0, 0, 0] });
 
-test("simulated capital and upgrade prices match the server's", () => {
+test("practice money and upgrade prices match the server's", () => {
   const server = readFileSync(new URL("../../../backend/server.py", import.meta.url), "utf8");
   const block = server.match(/TRUCK_UPGRADES = \{\n([\s\S]*?)\n\}/)[1];
   const theirs = [...block.matchAll(/"(\w+)": \{"name": "([^"]+)", "cost": ([\d_]+)/g)]

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api";
 
-// Simulated capital, panel reviews and Pro: the account's when signed in, this device's when not.
+// Practice money, panel reviews and Pro: the account's when signed in, this device's when not.
 // Null while loading.
 export const useWallet = () => {
   const { user, loading } = useAuth();

@@ -319,7 +319,7 @@ export class ApiClient {
     return this.post('/api/auth/delete-account', { password }, { timeout: 60000 });
   }
 
-  // Simulated capital, panel reviews and Pro
+  // Practice money, panel reviews and Pro
   async getWallet() {
     return this.request('/api/wallet');
   }
