@@ -23,4 +23,7 @@ export const VEHICLES = [
   { id: "container_40ft", name: "40ft Container Hub", category: "Containers", photo: "/trucks/formats/container_40ft.webp", description: "Multi-window, high-volume sites" },
 ];
 
+// Named under the headline on the home page. Each one can be picked: it is in a name above.
+export const OTHER_KINDS = ["Food cart", "Kiosk", "Food trailer", "Concession trailer", "Food trike", "Event pod", "Container kitchen"];
+
 export const vehicleById = Object.fromEntries(VEHICLES.map((vehicle) => [vehicle.id, vehicle]));

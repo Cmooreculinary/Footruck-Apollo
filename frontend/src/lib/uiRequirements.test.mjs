@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { VEHICLES } from "../config/vehicles.js";
+import { resolveConfig } from "vite";
+import { OTHER_KINDS, VEHICLES } from "../config/vehicles.js";
 import { OLD_KITCHEN_SIZES, VEHICLE_SIZES } from "../config/vehicleSizes.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
@@ -133,6 +134,39 @@ test("Customer-facing name is Foodtruck Apollo and the old brand is gone", () =>
   assert.equal(seo.includes("foodtrucklaunchpad.com"), false);
   for (const file of sources) {
     assert.equal(/launch ?pad|FTLP/i.test(readFileSync(file, "utf8")), false, `${file} still uses the old name`);
+  }
+});
+
+test("the home page names only what people can pick, and other sites and search engines read the same words", () => {
+  const names = VEHICLES.map(({ name }) => name.toLowerCase());
+  for (const kind of OTHER_KINDS) assert.ok(names.some((name) => name.includes(kind.toLowerCase())), `${kind} cannot be picked`);
+
+  const about = readSource("src", "pages", "LandingPage.jsx").match(/const ABOUT = "([^"]+)"/)[1];
+  assert.equal(readSource("index.html").split(`content="${about}"`).length - 1, 2);
+  assert.ok(about.length <= 155, "Search engines cut off longer ones.");
+});
+
+test("a shared link shows our picture, at the address the site was built for", async () => {
+  const picture = readFileSync(join(frontendRoot, "public", "og-image.jpg"));
+  let at = 2; // walks the parts of the JPEG to the one that holds its size
+  while (![0xc0, 0xc2].includes(picture[at + 1])) at += 2 + picture.readUInt16BE(at + 2);
+  const size = { width: picture.readUInt16BE(at + 7), height: picture.readUInt16BE(at + 5) };
+  assert.deepEqual(size, { width: 1200, height: 630 });
+  for (const file of [readSource("index.html"), readSource("src", "components", "SEO.jsx")]) {
+    for (const [side, pixels] of Object.entries(size)) assert.ok(file.includes(`property="og:image:${side}" content="${pixels}"`), side);
+  }
+
+  const before = process.env.VITE_SITE_URL;
+  process.env.VITE_SITE_URL = "https://preview.example/";
+  try {
+    const { plugins } = await resolveConfig({ root: frontendRoot, logLevel: "silent" }, "build");
+    const html = plugins.find(({ name }) => name === "site-address").transformIndexHtml(readSource("index.html"));
+    assert.match(html, /property="og:url" content="https:\/\/preview\.example\/"/);
+    assert.match(html, /property="og:image" content="https:\/\/preview\.example\/og-image\.jpg"/);
+    assert.equal(html.includes("apollo.bcappz.com"), false);
+  } finally {
+    if (before === undefined) delete process.env.VITE_SITE_URL;
+    else process.env.VITE_SITE_URL = before;
   }
 });
 

@@ -30,8 +30,8 @@ const SEO = ({
       <meta property="og:image" content={fullImage} />
       <meta property="og:image:secure_url" content={fullImage} />
       <meta property="og:image:type" content="image/jpeg" />
-      <meta property="og:image:width" content="1024" />
-      <meta property="og:image:height" content="1024" />
+      <meta property="og:image:width" content="1200" />
+      <meta property="og:image:height" content="630" />
       <meta property="og:image:alt" content={safeTitle} />
       <meta property="og:site_name" content="Foodtruck Apollo" />
       
