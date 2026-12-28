@@ -1,7 +1,7 @@
 // Everything the Kitchen Builder knows about space: what may sit where, how pieces move, and what
 // is wrong with a plan. All sizes are inches. x runs from front to back, y from the serving window
 // wall (0) to the other wall. No screen code here.
-import { EQUIPMENT, equipmentById } from "../config/equipment.js";
+import { EQUIPMENT, equipmentById, missingMusts } from "../config/equipment.js";
 import { OLD_KITCHEN_SIZES, VEHICLE_SIZES, DEFAULT_VEHICLE } from "../config/vehicleSizes.js";
 
 export const STEP = 6; // one arrow tap
@@ -63,9 +63,12 @@ const SHORT_BY_ART = {
   tank: "Tank", heater: "Heater", extinguisher: "Fire ext.", hood: "Hood", espresso: "Espresso", coffee: "Coffee",
   tea: "Tea", fountain: "Soda", blender: "Blender", softserve: "Ice cream", steam: "Steam", cabinet: "Warmer",
   drawer: "Drawer", lamp: "Lamp", register: "Register", rail: "Tickets", caddy: "Caddy", ac: "A/C", battery: "Battery",
+  ricecooker: "Rice", panini: "Panini", waffle: "Waffles", gyro: "Gyro", mixer: "Mixer", slicer: "Slicer", processor: "Chopper",
+  trashcan: "Trash", slush: "Slush", reachin: "Fridge",
 };
 export const shortName = (equipment) => {
   if (equipment.id === "range_4burner") return "Range";
+  if (equipment.id === "reach_in_freezer") return "Freezer";
   if (equipment.tank) return equipment.tank === "fresh" ? "Fresh" : "Waste";
   return SHORT_BY_ART[equipment.art] || equipment.name.split(/[ ,]/)[0];
 };
@@ -438,27 +441,29 @@ export const findUncoveredHeat = (items) => {
 
 const POWER = ["el-1", "el-2", "el-7", "el-8"];
 
-// Swap the body for missingMusts(ids).filter((item) => item.level) once config/equipment.js has it.
-const missingMustHaves = (ids) => EQUIPMENT.filter((item) => item.must && item.level && !ids.includes(item.id));
-
 /**
- * What is wrong with the plan, in plain sentences. level "fix" is a problem; "think" is something
- * a working kitchen needs that is not on the plan yet. Each has a piece to show, or one to add.
+ * What we see on the plan, in plain sentences. level "fix" is a problem with what is there; "need"
+ * is what almost every inspector asks for and is not there yet; "think" is worth a thought.
+ * Each has a piece to show (pieceId), or words that find one to add (find).
  */
 export const checkKitchen = (items, interior, inside = true) => {
   const checks = [];
   const fix = (id, text, more) => checks.push({ id, level: "fix", text, ...more });
-  const think = (id, text, add) => checks.push({ id, level: "think", text, add });
+  const think = (id, text, find) => checks.push({ id, level: "think", text, find });
   const here = items.filter((item) => item.place !== "aside" && equipmentById(item.equipmentId));
   const pieces = here.map((item) => equipmentById(item.equipmentId));
   const drawn = items.filter((item) => equipmentById(item.equipmentId) && isDrawn(item));
   const the = (item) => capital(theName(item));
   const has = (test) => pieces.some(test);
 
-  // Set-aside pieces count as had: each has its own line below.
-  const must = missingMustHaves(items.map((item) => equipmentById(item.equipmentId)?.id));
-  for (const equipment of must) {
-    fix(`must-${equipment.id}`, `No ${equipment.name} yet. Almost every health or fire inspector asks for one.`, { add: equipment.id });
+  // Set-aside pieces count as had: each has its own line below. Hand tools are not placed here.
+  for (const equipment of missingMusts(items.map((item) => item.equipmentId)).filter((entry) => entry.level)) {
+    const anySize = typeof equipment.must === "string";
+    checks.push({
+      id: `must-${equipment.id}`, level: "need",
+      text: anySize ? `${capital(equipment.must)}, the size you need` : equipment.name,
+      find: anySize ? equipment.must.replace(/^an? /, "") : equipment.name,
+    });
   }
 
   for (const item of items.filter((entry) => entry.place === "aside" && equipmentById(entry.equipmentId))) {
@@ -515,17 +520,14 @@ export const checkKitchen = (items, interior, inside = true) => {
   if (fresh && waste) {
     const sizes = `Your waste water tanks hold ${waste} gal and your fresh tanks ${fresh} gal.`;
     // Whole numbers, so that exactly 115% is not called too small.
-    if (waste * 100 < fresh * 115) fix("waste", `${sizes} That is too small: plan on at least ${Math.ceil((fresh * 115) / 100)} gal of waste tank.`, { add: "waste" });
-    else if (waste * 100 < fresh * 150) fix("waste", `${sizes} That is fine in most states, but too small for California (${Math.ceil((fresh * 150) / 100)} gal).`, { add: "waste" });
+    if (waste * 100 < fresh * 115) fix("waste", `${sizes} That is too small: plan on at least ${Math.ceil((fresh * 115) / 100)} gal of waste tank.`, { find: "waste water tank" });
+    else if (waste * 100 < fresh * 150) fix("waste", `${sizes} That is fine in most states, but too small for California (${Math.ceil((fresh * 150) / 100)} gal).`, { find: "waste water tank" });
   }
 
-  // A tank already asked for above is not asked for twice.
-  if (!fresh && !must.some((item) => item.tank === "fresh")) think("fresh", "A fresh water tank.", "water_tank_fresh");
-  if (!waste && !must.some((item) => item.tank === "waste")) think("waste-missing", "A waste water tank.", "waste_tank_65");
-  if (!has((piece) => piece.id === "water_heater")) think("heater", "A water heater.", "water_heater");
-  if (!has((piece) => piece.cold)) think("cold", "Something to keep food cold.", "undercounter_fridge_1");
-  if (has(isHot) && !has((piece) => piece.fireSystem)) think("fire", "A hood fire system, because you have hot cooking gear.", "hv-3");
-  if (!has((piece) => POWER.includes(piece.id))) think("power", "A way to make power: a generator, battery or plug-in inlet.", "el-1");
+  if (!has((piece) => piece.cold)) think("cold", "Something to keep food cold.", "fridge");
+  if (has(isHot) && !has((piece) => piece.fireSystem)) think("fire", "A hood fire system, because you have hot cooking gear.", "hood fire system");
+  if (has((piece) => piece.needs?.includes("gas")) && !has((piece) => piece.art === "propane")) think("gas", "Propane tanks for your gas equipment.", "propane tank");
+  if (!has((piece) => POWER.includes(piece.id))) think("power", "A way to make power: a generator, battery or plug-in inlet.", "generator");
   return checks;
 };
 

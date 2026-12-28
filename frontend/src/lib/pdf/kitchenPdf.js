@@ -122,9 +122,8 @@ export const buildKitchenPdf = async ({ kitchen, vehicleName, truckName, inside,
   doc.section("To fix");
   if (texts("fix").length) doc.list(texts("fix"));
   else doc.text("Nothing on our list of checks.");
-  if (texts("think").length) {
-    doc.section("Still to think about");
-    doc.list(texts("think"));
+  for (const [level, title] of [["need", "Still to add (almost every inspector asks for these)"], ["think", "Worth a thought"]]) {
+    if (texts(level).length) doc.section(title).list(texts(level));
   }
   doc.text("Not checked: gas, power, weight and your local rules.", { size: 10, gray: 90 });
   return doc;

@@ -39,6 +39,7 @@ const DRAWINGS = {
   cold: <>{box(10, 14, 80, 72, WATER)}<path d="M50 16 V84" stroke={DIM} strokeWidth="3" /><circle cx="74" cy="64" r="6" fill={WATER} /></>,
   prep: <>{box(8, 14, 84, 72, WATER)}{[16, 30, 44, 58, 72].map((x) => <rect key={x} x={x} y="22" width="10" height="22" fill={WATER} />)}{rows([58])}</>,
   hot: <>{box(10, 20, 80, 60)}{[28, 50, 72].map((x) => <circle key={x} cx={x} cy="50" r="9" fill={FIRE} />)}</>,
+  round: <><circle cx="50" cy="50" r="42" fill={INK} stroke={STEEL} strokeWidth="4" /><circle cx="50" cy="50" r="24" fill="none" stroke={DIM} strokeWidth="4" /><circle cx="50" cy="50" r="7" fill={FIRE} /></>,
   other: <>{box(12, 16, 76, 68)}<circle cx="50" cy="50" r="16" fill={FIRE} opacity="0.6" /></>,
 };
 const ALIKE = {
@@ -46,7 +47,8 @@ const ALIKE = {
   stand: "table", shelf: "shelving", rail: "shelving", rack: "shelving", espresso: "drinks", coffee: "drinks", tea: "drinks",
   fountain: "drinks", blender: "drinks", softserve: "drinks", fridge: "cold", fridge2: "cold", freezer: "cold",
   cooler: "cold", ice: "cold", icebin: "cold", chiller: "cold", display: "cold", chefbase: "cold", steam: "hot",
-  cabinet: "hot", drawer: "hot", lamp: "hot", roller: "hot",
+  cabinet: "hot", drawer: "hot", lamp: "hot", roller: "hot", reachin: "cold", slush: "drinks", panini: "oven", waffle: "oven",
+  ricecooker: "round", gyro: "round", mixer: "round", processor: "round", trashcan: "table",
 };
 
 /** A small picture of a piece seen from above. `bare` leaves out the backing, for use on the floor plan. */

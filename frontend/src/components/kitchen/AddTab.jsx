@@ -1,5 +1,5 @@
 import { Plus, Search } from "lucide-react";
-import EquipmentPlanDiagram from "@/components/EquipmentPlanDiagram";
+import Picture from "@/components/showroom/Art";
 import { fieldClass } from "@/components/PageShell";
 import { EQUIPMENT_CATEGORIES, PLACEABLE, searchEquipment, sizeText } from "@/config/equipment";
 import { dollars } from "@/lib/kitchenGeometry.mjs";
@@ -7,7 +7,7 @@ import { dollars } from "@/lib/kitchenGeometry.mjs";
 const Row = ({ equipment, count, wanted, onAdd }) => (
   <li>
     <button type="button" onClick={() => onAdd(equipment)} className="flex w-full items-start gap-3 rounded-xl border border-white/10 bg-white/[0.04] p-2.5 text-left hover:border-[#EC5B13]/60 active:bg-white/10" data-testid={`add-${equipment.id}`}>
-      <EquipmentPlanDiagram equipment={equipment} className="mt-0.5 h-10 w-10 shrink-0 rounded-md" />
+      <Picture item={equipment} className="mt-0.5 h-12 w-12 shrink-0" />
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-bold leading-snug text-white">{equipment.name}</span>
         <span className="mt-0.5 block text-xs leading-snug text-zinc-300">{equipment.what}</span>

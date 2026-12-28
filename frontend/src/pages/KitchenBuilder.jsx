@@ -15,6 +15,7 @@ import TruckTab from "@/components/kitchen/TruckTab";
 import { equipmentById } from "@/config/equipment";
 import { vehicleById } from "@/config/vehicles";
 import { VEHICLE_SIZES } from "@/config/vehicleSizes";
+import usePinnedTop from "@/hooks/usePinnedTop";
 import useSavedWork from "@/hooks/useSavedWork";
 import { useTrucks } from "@/hooks/useTrucks";
 import { useWallet } from "@/hooks/useWallet";
@@ -102,6 +103,7 @@ const KitchenBuilder = () => {
   const top = useRef(null);
   const panel = useRef(null);
   const screen = layoutFor(useWindowSize());
+  usePinnedTop(top);
 
   const selected = items.find((item) => item.id === picked && equipmentById(item.equipmentId)) || null;
   const select = useCallback((id) => { setPicked(id); setNote(""); }, []);
@@ -203,7 +205,7 @@ const KitchenBuilder = () => {
     } else {
       select(null);
       setKind("");
-      setQuery(check.add === "waste" ? "waste water tank" : equipmentById(check.add).name);
+      setQuery(check.find);
       openTab("add");
     }
   };
@@ -273,7 +275,7 @@ const KitchenBuilder = () => {
       <SaveStatus work={work} />
       {tab === "add" && <AddTab items={items} fromList={fromList} query={query} setQuery={setQuery} kind={kind} setKind={setKind} onAdd={handleQuickAdd} />}
       {tab === "truck" && <TruckTab items={items} selectedId={selected?.id} onPick={(id) => { select(id); if (id) setLookAt({ id }); }} onAddSome={() => openTab("add")} />}
-      {tab === "checks" && <ChecksTab checks={checks} onShow={onShow} />}
+      {tab === "checks" && <ChecksTab checks={checks} empty={!items.length} onShow={onShow} />}
       {tab === "size" && (
         <SizeTab
           kitchen={kitchen} onSize={onSize} onExport={onExport} exporting={exporting}

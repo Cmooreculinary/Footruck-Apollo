@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { equipmentById } from "../config/equipment.js";
+import { PLACEABLE, equipmentById, searchEquipment } from "../config/equipment.js";
 import {
   addPiece, checkKitchen, feetText, findUncoveredHeat, fitToSize, floorUse, fromLayout, getEquipmentDimensions,
   listPieces, moveTo, nudge, rectFor, rectanglesOverlap, snapDrop, totalPrice, turn, unreachable, whyNot,
@@ -93,9 +93,16 @@ test("saved kitchens keep their old size, old ids still open, and nothing pokes 
   assert.equal(fromLayout({ truck_model: "food_cart", interior: { width: 90, depth: 36 }, equipment: [] }).width, 90);
 });
 
-test("the three must-haves and the things to think about are listed", () => {
+test("what inspectors ask for and what is worth a thought are listed, apart from mistakes", () => {
   const checks = checkKitchen([], van);
-  assert.deepEqual(ids(checks), ["must-sink_hand", "must-sink_3comp", "must-fire_ext", "fresh", "waste-missing", "heater", "cold", "power"]);
+  assert.deepEqual(ids(checks), [
+    "must-sink_hand", "must-sink_3comp", "must-water_tank_30", "must-waste_tank_42", "must-water_heater", "must-pl-8", "must-fire_ext", "must-fire_ext_abc", "must-gas_alarm",
+    "cold", "power",
+  ]);
+  assert.equal(checks.filter((check) => check.level === "fix").length, 0, "An empty plan has nothing to fix.");
+  assert.equal(checks[2].text, "A fresh water tank, the size you need");
+  for (const { find } of checks) assert.ok(searchEquipment(find, PLACEABLE).length, `"${find}" must find something to add.`);
+  assert.ok(!ids(checkKitchen([piece("pl-5", 0, 0, { place: "outside" })], van)).includes("must-water_tank_30"), "any size will do");
 });
 
 test("blocked door, tall piece at the window and no walkway are found", () => {
