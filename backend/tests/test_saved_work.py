@@ -24,10 +24,10 @@ def save_layout(client, cost, truck_id=None):
 
 
 def test_only_the_newest_versions_are_kept(client):
-    for expenses in range(9):
-        assert client.post("/api/break-even", json={**BREAK_EVEN, "fixed_expenses": expenses}).status_code == 200
-    assert client.get("/api/break-even/latest").json()["fixed_expenses"] == 8
-    assert sorted(item["fixed_expenses"] for item in stored(client, "break_even_scenarios")) == [4, 5, 6, 7, 8]
+    for cost in range(9):
+        save_layout(client, cost)
+    assert client.get("/api/kitchen-layouts/latest").json()["estimated_cost"] == 8
+    assert sorted(item["estimated_cost"] for item in stored(client, "kitchen_layouts")) == [4, 5, 6, 7, 8]
 
 
 def test_one_trucks_saves_never_push_out_another_trucks(client):

@@ -1,4 +1,5 @@
 from fastapi import FastAPI, APIRouter, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import JSONResponse
@@ -291,6 +292,12 @@ class AssessmentCreate(BaseModel):
     answers: Dict[str, Any] = {}
 
 
+class BudgetLine(BaseModel):
+    label: str = Field(max_length=120)
+    # None means the owner has not priced it yet. Zero means it is free.
+    amount: Optional[float] = Field(default=None, ge=0, le=100_000_000, allow_inf_nan=False)
+
+
 class BreakEvenScenario(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
@@ -303,6 +310,7 @@ class BreakEvenScenario(BaseModel):
     break_even_units: Optional[int] = None  # None: price does not cover plate cost
     projected_sales: int
     net_profit: float
+    fixed_costs: Optional[List[BudgetLine]] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class BreakEvenScenarioCreate(BaseModel):
@@ -315,6 +323,7 @@ class BreakEvenScenarioCreate(BaseModel):
     break_even_units: Optional[int] = None  # None: price does not cover plate cost
     projected_sales: int
     net_profit: float
+    fixed_costs: Optional[List[BudgetLine]] = Field(default=None, max_length=60)
 
 
 class Permit(BaseModel):
@@ -335,6 +344,15 @@ class PermitCreate(BaseModel):
     notes: str = ""
 
 
+class PermitUpdate(BaseModel):
+    """Only the fields that are sent change. A due date sent as null is cleared."""
+    name: Optional[str] = None
+    category: Optional[Literal["federal", "state", "health", "fire", "city", "county"]] = None
+    status: Optional[Literal["pending", "in_progress", "complete"]] = None
+    due_date: Optional[str] = None
+    notes: Optional[str] = None
+
+
 class PlacedEquipment(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str = Field(max_length=120)
@@ -344,7 +362,14 @@ class PlacedEquipment(BaseModel):
     rotation: int = 0
 
 
+class InteriorSize(BaseModel):
+    """A custom inside size, in inches."""
+    width: float = Field(ge=12, le=1200, allow_inf_nan=False)
+    depth: float = Field(ge=12, le=1200, allow_inf_nan=False)
+
+
 class KitchenLayoutCreate(BaseModel):
+    interior: Optional[InteriorSize] = None
     truck_model: str = Field(min_length=1, max_length=80)
     equipment: List[PlacedEquipment] = Field(max_length=200)
     estimated_cost: Optional[float] = Field(default=None, ge=0)
@@ -353,12 +378,6 @@ class KitchenLayoutCreate(BaseModel):
 class KitchenLayout(KitchenLayoutCreate):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-
-
-class BudgetLine(BaseModel):
-    label: str = Field(max_length=120)
-    # None means the owner has not priced it yet. Zero means it is free.
-    amount: Optional[float] = Field(default=None, ge=0, le=100_000_000, allow_inf_nan=False)
 
 
 class PlanNotes(BaseModel):
@@ -498,6 +517,11 @@ class TrainingDocument(TrainingDocumentDetails):
     data_url: str  # base64 data URL
 
 
+class TrainingDocumentUpdate(BaseModel):
+    name: Optional[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]] = None
+    category: Optional[Literal["safety", "service", "emergency", "general"]] = None
+
+
 class TrainingDocumentCreate(BaseModel):
     name: str
     category: str = "general"
@@ -530,7 +554,11 @@ def deserialize_doc(doc):
 
 @api_router.get("/")
 async def root():
-    return {"message": "Foodtruck Apollo API v1.0", "status": "healthy"}
+    return {
+        "message": "Foodtruck Apollo API v1.0",
+        "status": "healthy",
+        "features": {"shop": shop_enabled(), "panel": chef_panel.is_configured()},
+    }
 
 
 # ==================== AUTH ROUTES ====================
@@ -601,7 +629,7 @@ def check_new_password(value: str) -> str:
     if len(value) < MIN_PASSWORD_LENGTH:
         raise ValueError(f"Password must be at least {MIN_PASSWORD_LENGTH} characters")
     if len(value.encode("utf-8")) > MAX_PASSWORD_BYTES:
-        raise ValueError("Password is too long")
+        raise ValueError(f"Password is too long. Use {MAX_PASSWORD_BYTES} characters or fewer")
     if "\x00" in value:
         raise ValueError("Password has a character that cannot be used")
     return value
@@ -613,7 +641,7 @@ NewPassword = Annotated[str, AfterValidator(check_new_password)]
 class RegisterRequest(BaseModel):
     email: EmailStr
     password: NewPassword
-    name: str = Field(max_length=120)
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 
 class LoginRequest(BaseModel):
     email: str
@@ -698,7 +726,8 @@ async def register(body: RegisterRequest, response: Response):
 async def login(body: LoginRequest, response: Response):
     """Login with email and password"""
     email = normalize_email(body.email)
-    start_attempt(email, "Too many failed sign-ins. Wait 15 minutes and try again.")
+    start_attempt(email, "Too many failed sign-ins. Wait 15 minutes and try again. "
+                         "\"Forgot your password?\" with your recovery code still works now.")
     user = await find_user_by_email(body.email)
     if not await password_matches(body.password, (user or {}).get("password_hash")):
         raise HTTPException(status_code=401, detail="Invalid email or password")
@@ -739,7 +768,8 @@ async def confirm_password(request: Request, password: str) -> Dict[str, Any]:
     if not user:
         raise HTTPException(status_code=401, detail="Not authenticated")
     email = normalize_email(user.email)
-    start_attempt(email, "Too many wrong passwords. Wait 15 minutes and try again.")
+    start_attempt(email, "Too many wrong passwords. Wait 15 minutes and try again. "
+                         "If you forgot it, sign out and use \"Forgot your password?\" with your recovery code.")
     account = await db.users.find_one({"user_id": user.user_id}, {"_id": 0})
     if not account or not await password_matches(password, account.get("password_hash")):
         raise HTTPException(status_code=403, detail="That password is not right")
@@ -792,6 +822,8 @@ async def replace_recovery_code(body: PasswordConfirmation, request: Request):
 @api_router.post("/auth/change-password")
 async def change_password(body: ChangePasswordRequest, request: Request, response: Response):
     account = await confirm_password(request, body.password)
+    if body.new_password == body.password:
+        raise HTTPException(status_code=400, detail="Your new password is the same as the old one. Choose a different one.")
     await end_other_sessions(account, response, password_hash=await hash_password(body.new_password))
     return {"message": "Password changed. Your other devices are signed out."}
 
@@ -1673,20 +1705,44 @@ async def get_latest_truck_design(request: Request, truck_id: Optional[str] = No
 
 
 # Recipe endpoints
-@api_router.post("/recipes", response_model=Recipe)
-async def create_recipe(input: RecipeCreate, request: Request):
-    """Saving under a name you already used replaces that recipe."""
-    owner = owner_query(await get_current_user(request))
-    recipe = Recipe(**input.model_dump())
-    same_name = recipe.name.strip().lower()
+def name_key(value: Any) -> str:
+    """Two names that differ only in capitals or outer spaces are the same name."""
+    return str(value or "").strip().lower()
+
+
+async def write_recipe(owner: Dict[str, str], recipe: Recipe, updating: bool, replace: bool) -> Recipe:
     saved = await db.recipes.find(owner).to_list()
-    replaced = [old["id"] for old in saved if old["name"].strip().lower() == same_name]
-    if not replaced and len(saved) >= MAX_SAVED_ITEMS:
+    if updating and not any(old["id"] == recipe.id for old in saved):
+        raise HTTPException(status_code=404, detail="Recipe not found")
+    same = [old["id"] for old in saved if old["id"] != recipe.id and name_key(old["name"]) == name_key(recipe.name)]
+    if same and not replace:
+        raise HTTPException(
+            status_code=409,
+            detail=f"You already have a recipe called {recipe.name.strip()}. Replace it, or use another name.",
+        )
+    if not updating and not same and len(saved) >= MAX_SAVED_ITEMS:
         raise HTTPException(status_code=409, detail=f"You can keep {MAX_SAVED_ITEMS} recipes. Delete one to add another.")
-    await db.recipes.insert_one({**serialize_doc(recipe.model_dump()), **owner})
-    for recipe_id in replaced:
+    document = {**serialize_doc(recipe.model_dump()), **owner}
+    if updating:
+        await db.recipes.update_one({"id": recipe.id, **owner}, {"$set": document})
+    else:
+        await db.recipes.insert_one(document)
+    for recipe_id in same:
         await db.recipes.delete_one({"id": recipe_id, **owner})
     return recipe
+
+
+@api_router.post("/recipes", response_model=Recipe)
+async def create_recipe(input: RecipeCreate, request: Request, replace: bool = False):
+    """A new recipe. A name already in use is refused unless the owner chose to replace it."""
+    owner = owner_query(await get_current_user(request))
+    return await write_recipe(owner, Recipe(**input.model_dump()), updating=False, replace=replace)
+
+
+@api_router.put("/recipes/{recipe_id}", response_model=Recipe)
+async def update_recipe(recipe_id: str, input: RecipeCreate, request: Request, replace: bool = False):
+    owner = owner_query(await get_current_user(request))
+    return await write_recipe(owner, Recipe(**input.model_dump(), id=recipe_id), updating=True, replace=replace)
 
 
 @api_router.delete("/recipes/{recipe_id}")
@@ -1776,18 +1832,48 @@ async def get_assessments(request: Request):
 
 
 # Break-Even endpoints
+KEPT_SCENARIOS = 20
+
+
+async def newest_per_name(collection: str, query: Dict[str, Any], field: str) -> List[Dict[str, Any]]:
+    """Newest first, one record for each name. Older saves from before that rule are left out."""
+    records = await db[collection].find(query, {"_id": 0}).sort("created_at", -1).to_list(None)
+    newest: Dict[str, Dict[str, Any]] = {}
+    for record in records:
+        newest.setdefault(name_key(record.get(field)), record)
+    return list(newest.values())
+
+
+async def delete_named(collection: str, owner: Dict[str, str], field: str, value: Any) -> None:
+    for record in await db[collection].find(owner).to_list(None):
+        if name_key(record.get(field)) == name_key(value):
+            await db[collection].delete_one({"id": record["id"], **owner})
+
+
 @api_router.post("/break-even", response_model=BreakEvenScenario)
 async def create_break_even_scenario(input: BreakEvenScenarioCreate, request: Request):
+    """One scenario for each name: saving a name again replaces it."""
     scenario_obj = BreakEvenScenario(**input.model_dump())
-    await save_version("break_even_scenarios", scenario_obj, owner_query(await get_current_user(request)))
+    owner = owner_query(await get_current_user(request))
+    document = {**serialize_doc(scenario_obj.model_dump()), **owner}
+    await delete_named("break_even_scenarios", owner, "name", scenario_obj.name)
+    await db.break_even_scenarios.insert_one(document)
+    await db.break_even_scenarios.keep_newest(owner, KEPT_SCENARIOS)
     return scenario_obj
 
 @api_router.get("/break-even", response_model=List[BreakEvenScenario])
 async def get_break_even_scenarios(request: Request):
-    user = await get_current_user(request)
-    query = owner_query(user)
-    scenarios = await db.break_even_scenarios.find(query, {"_id": 0}).sort("created_at", -1).to_list(100)
-    return [deserialize_doc(s) for s in scenarios]
+    owner = owner_query(await get_current_user(request))
+    return [deserialize_doc(s) for s in await newest_per_name("break_even_scenarios", owner, "name")]
+
+@api_router.delete("/break-even/{scenario_id}")
+async def delete_break_even_scenario(scenario_id: str, request: Request):
+    owner = owner_query(await get_current_user(request))
+    scenario = await db.break_even_scenarios.find_one({"id": scenario_id, **owner})
+    if not scenario:
+        raise HTTPException(status_code=404, detail="Scenario not found")
+    await delete_named("break_even_scenarios", owner, "name", scenario["name"])
+    return {"deleted": True}
 
 @api_router.get("/break-even/latest", response_model=Optional[BreakEvenScenario])
 async def get_latest_break_even(request: Request):
@@ -1814,17 +1900,22 @@ async def get_permits(request: Request):
     permits = await db.permits.find(query, {"_id": 0}).sort("created_at", -1).to_list(100)
     return [deserialize_doc(p) for p in permits]
 
-@api_router.patch("/permits/{permit_id}")
-async def update_permit(permit_id: str, status: Literal["pending", "in_progress", "complete"], request: Request):
-    user = await get_current_user(request)
-    query = {"id": permit_id, **owner_query(user)}
-    result = await db.permits.update_one(
-        query,
-        {"$set": {"status": status, "updated_at": datetime.now(timezone.utc).isoformat()}}
-    )
-    if result.modified_count == 0:
+@api_router.patch("/permits/{permit_id}", response_model=Permit)
+async def update_permit(
+    permit_id: str, request: Request, input: Optional[PermitUpdate] = None,
+    # Pages loaded before fields could be edited send only the status, in the address.
+    status: Optional[Literal["pending", "in_progress", "complete"]] = None,
+):
+    query = {"id": permit_id, **owner_query(await get_current_user(request))}
+    sent = input.model_dump(exclude_unset=True) if input else {}
+    if status:
+        sent["status"] = status
+    # A null name, category, status or notes changes nothing. A null due date clears it.
+    changes = {key: value for key, value in sent.items() if value is not None or key == "due_date"}
+    result = await db.permits.update_one(query, {"$set": {**changes, "updated_at": now_iso()}})
+    if not result.matched_count:
         raise HTTPException(status_code=404, detail="Permit not found")
-    return {"message": "Permit updated"}
+    return deserialize_doc(await db.permits.find_one(query, {"_id": 0}))
 
 
 @api_router.delete("/permits/{permit_id}")
@@ -1898,6 +1989,14 @@ async def get_latest_scaled_batch(request: Request):
     return deserialize_doc(batch) if batch else None
 
 
+@api_router.delete("/scaled-batches/{batch_id}")
+async def delete_scaled_batch(batch_id: str, request: Request):
+    owner = owner_query(await get_current_user(request))
+    if not (await db.scaled_batches.delete_one({"id": batch_id, **owner})).deleted_count:
+        raise HTTPException(status_code=404, detail="Saved batch not found")
+    return {"deleted": True}
+
+
 # Payroll Plan endpoints
 @api_router.post("/payroll-plans", response_model=PayrollPlan)
 async def create_payroll_plan(input: PayrollPlanCreate, request: Request):
@@ -1908,7 +2007,14 @@ async def create_payroll_plan(input: PayrollPlanCreate, request: Request):
         weekly_minutes=sum(member.weekly_minutes() for member in input.crew_schedule),
         base_wages_cents=sum(member.base_wages_cents() for member in input.crew_schedule),
     )
-    await save_version("payroll_plans", plan, owner)
+    current = {**owner, "schema_version": PAYROLL_PLAN_VERSION}
+    saved = await newest_per_name("payroll_plans", current, "location")
+    is_new = not any(name_key(old["location"]) == name_key(plan.location) for old in saved)
+    if is_new and len(saved) >= MAX_SAVED_ITEMS:
+        raise HTTPException(status_code=409, detail=f"You can keep {MAX_SAVED_ITEMS} payroll plans. Delete one to add another.")
+    # One plan for each truck or location.
+    await delete_named("payroll_plans", current, "location", plan.location)
+    await db.payroll_plans.insert_one({**serialize_doc(plan.model_dump()), **owner})
     return plan
 
 
@@ -1920,8 +2026,7 @@ def payroll_plan_query(user: Optional[User]) -> Dict[str, Any]:
 @api_router.get("/payroll-plans", response_model=List[PayrollPlan])
 async def get_payroll_plans(request: Request):
     query = payroll_plan_query(await get_current_user(request))
-    plans = await db.payroll_plans.find(query, {"_id": 0}).to_list(100)
-    return [deserialize_doc(p) for p in plans]
+    return [deserialize_doc(p) for p in await newest_per_name("payroll_plans", query, "location")]
 
 
 @api_router.get("/payroll-plans/latest", response_model=Optional[PayrollPlan])
@@ -1929,6 +2034,16 @@ async def get_latest_payroll_plan(request: Request):
     query = payroll_plan_query(await get_current_user(request))
     plan = await db.payroll_plans.find_one(query, {"_id": 0}, sort=[("created_at", -1)])
     return deserialize_doc(plan) if plan else None
+
+
+@api_router.delete("/payroll-plans/{plan_id}")
+async def delete_payroll_plan(plan_id: str, request: Request):
+    query = payroll_plan_query(await get_current_user(request))
+    plan = await db.payroll_plans.find_one({"id": plan_id, **query})
+    if not plan:
+        raise HTTPException(status_code=404, detail="Payroll plan not found")
+    await delete_named("payroll_plans", query, "location", plan["location"])
+    return {"deleted": True}
 
 
 # Training Progress endpoints
@@ -1979,6 +2094,13 @@ async def get_simulation_progress(request: Request):
     return [deserialize_doc(p) for p in progress]
 
 
+@api_router.delete("/simulation-progress")
+async def clear_simulation_progress(request: Request):
+    """Start practice over."""
+    await db.simulation_progress.delete_many(owner_query(await get_current_user(request)))
+    return {"deleted": True}
+
+
 # Training Document endpoints
 # Every account shares one small server disk.
 MAX_TRAINING_DOCUMENTS = 25
@@ -2017,6 +2139,18 @@ async def open_training_document(doc_id: str, request: Request):
         raise HTTPException(status_code=404, detail="Document not found")
     return deserialize_doc(doc)
 
+@api_router.patch("/training-documents/{doc_id}", response_model=TrainingDocumentDetails)
+async def update_training_document(doc_id: str, input: TrainingDocumentUpdate, request: Request):
+    query = {"id": doc_id, **owner_query(await get_current_user(request))}
+    changes = {key: value for key, value in input.model_dump().items() if value is not None}
+    if changes:
+        await db.training_documents.update_one(query, {"$set": changes})
+    doc = await db.training_documents.find_one(query, {"_id": 0, "data_url": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+    return deserialize_doc(doc)
+
+
 @api_router.delete("/training-documents/{doc_id}")
 async def delete_training_document(doc_id: str, request: Request):
     user = await get_current_user(request)
@@ -2025,6 +2159,67 @@ async def delete_training_document(doc_id: str, request: Request):
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Document not found")
     return {"deleted": True}
+
+
+# ==================== SUMMARY ====================
+
+@api_router.get("/summary")
+async def read_summary(request: Request, truck_id: Optional[str] = None):
+    """One small answer for the home screen: where each tool stands. Missing parts are null."""
+    owner = owner_query(await get_current_user(request))
+    await check_truck(owner, truck_id)
+    truck = truck_query(owner, truck_id)
+
+    async def latest(collection: str, query: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        return await db[collection].find_one(query, {"_id": 0}, sort=[("created_at", -1)])
+
+    async def every(collection: str) -> List[Dict[str, Any]]:
+        return await db[collection].find(owner, {"_id": 0}).sort("created_at", -1).to_list(None)
+
+    design = await latest("truck_designs", truck)
+    kitchen = await latest("kitchen_layouts", truck)
+    equipment = await latest("scaled_batches", {**owner, "recipe_name": EQUIPMENT_BUILD})
+    customers = await latest("customer_profiles", owner)
+    dish = await latest("dishes", owner)
+    recipes = await every("recipes")
+    break_even = await latest("break_even_scenarios", owner)
+    payroll = await latest("payroll_plans", {**owner, "schema_version": PAYROLL_PLAN_VERSION})
+    permits = await every("permits")
+    checklist = await db.launch_checklists.find_one(owner, {"_id": 0})
+    training = await every("training_progress")
+    practice = await every("simulation_progress")
+    return {
+        "design": design and {
+            "vehicle": design.get("base_model"), "paint_id": design.get("paint_id"), "name": design.get("business_name"),
+        },
+        "kitchen": kitchen and {"pieces": len(kitchen.get("equipment") or []), "cost": kitchen.get("estimated_cost")},
+        "equipment": equipment and {
+            "items": len(equipment.get("ingredients") or []), "cost": equipment.get("total_batch_cost"),
+        },
+        "customers": customers and {"groups": customers.get("archetypes") or []},
+        "dish": dish and {"name": dish.get("name")},
+        "recipes": {
+            "count": len(recipes), "name": recipes[0]["name"], "cost_per_serving": recipes[0]["cost_per_serving"],
+        } if recipes else None,
+        "break_even": break_even and {
+            key: break_even.get(key) for key in ("break_even_units", "operating_days", "net_profit")
+        },
+        "payroll": payroll and {
+            "weekly_cents": payroll["base_wages_cents"], "people": len(payroll.get("crew_schedule") or []),
+        },
+        "permits": {
+            "total": len(permits),
+            "approved": sum(permit["status"] == "complete" for permit in permits),
+            "due_dates": sorted(p["due_date"] for p in permits if p["status"] != "complete" and p.get("due_date")),
+        } if permits else None,
+        "checklist": checklist and {
+            "done": len(set(checklist.get("done") or [])), "launch_date": checklist.get("launch_date"),
+        },
+        "training": {"done": sum(bool(item.get("completed")) for item in training)} if training else None,
+        "practice": {
+            "answered": len(practice), "right": sum(bool(item.get("is_correct")) for item in practice),
+        } if practice else None,
+    }
 
 
 # Include the router in the main app
@@ -2076,6 +2271,40 @@ UPLOAD_PATHS = {"/api/training-documents", "/api/truck-designs"}
 @app.exception_handler(InvalidDocument)
 async def refuse_impossible_numbers(request: Request, error: InvalidDocument):
     return JSONResponse({"detail": "One of the numbers cannot be saved. Check them and try again."}, status_code=422)
+
+
+FIELD_LABELS = {"new_password": "New password", "data_url": "File", "batch_yield": "Servings"}
+
+
+def plain_problem(problem: Dict[str, Any]) -> str:
+    """One validation problem as a sentence that names the field."""
+    names = [part for part in problem.get("loc", ())[1:] if isinstance(part, str)]
+    field = names[-1] if names else ""
+    label = FIELD_LABELS.get(field) or field.replace("_", " ").capitalize() or "What was sent"
+    kind, limits = problem.get("type", ""), problem.get("ctx") or {}
+    if kind == "missing":
+        return f"{label} is missing."
+    if field == "email":
+        return "Email: enter a full email address, like name@example.com."
+    if kind == "string_too_short":
+        return f"{label} is empty."
+    if kind == "string_too_long":
+        return f"{label} can be at most {limits.get('max_length')} characters."
+    if kind == "too_long":
+        return f"{label} can hold at most {limits.get('max_length')} entries."
+    if kind == "value_error" and field.endswith("password"):
+        message = str(problem.get("msg", "")).removeprefix("Value error, ")
+        return f"{message.replace('Password', label, 1)}."
+    for key, words in (("ge", "at least"), ("gt", "more than"), ("le", "at most"), ("lt", "less than")):
+        if key in limits:
+            return f"{label} must be {words} {limits[key]:,}."
+    return f"{label} is not filled in correctly."
+
+
+@app.exception_handler(RequestValidationError)
+async def explain_bad_request(request: Request, error: RequestValidationError):
+    problems = list(dict.fromkeys(plain_problem(problem) for problem in error.errors()))
+    return JSONResponse({"detail": " ".join(problems[:3])}, status_code=422)
 
 
 @app.middleware("http")
