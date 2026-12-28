@@ -55,7 +55,7 @@ export const buildBusinessPlan = ({
   const sections = [
     section("The business", "Describe the business in your own words (Real Budget page)", { text: [notes.concept] }),
     section("The owner", "Tell the lender about your background (Real Budget page)", { text: [notes.owner_background] }),
-    section("Customers", "Pick your customers (Customer Profiling)", {
+    section("Customers", "Pick your customers (Your Customers)", {
       rows: customers ? [
         ["Who we serve", customers.archetypes.map((id) => CUSTOMER_NAMES[id] ?? id).join(", ")],
         ["Ages", customers.age_range.join(" to ")],
@@ -75,13 +75,13 @@ export const buildBusinessPlan = ({
         kitchen?.estimated_cost && ["Equipment estimate (before quotes)", formatDollars(kitchen.estimated_cost)],
       ].filter((row) => row && row[1]),
     }),
-    section("Crew", "Save a crew schedule (Payroll Planning)", {
+    section("Crew", "Save a crew schedule (Payroll)", {
       rows: payroll ? [
         ["Crew members", String(payroll.crew_schedule.length)],
-        ["Planned wages a week, before payroll taxes", formatDollars(summarizeCrew(payroll.crew_schedule).wages / 100)],
+        ["Planned wages a week, with overtime, before payroll taxes", formatDollars(summarizeCrew(payroll.crew_schedule).wages / 100)],
       ] : [],
     }),
-    section("Permits", "List your permits (Permits Navigator)", {
+    section("Permits", "List your permits (Permits)", {
       rows: permits.map((permit) => [permit.name, { complete: "Approved", in_progress: "Applied or booked" }[permit.status] ?? "Not started"]),
     }),
     section("Money needed to open", "Fill in your one-time costs (Real Budget page)", {
@@ -98,7 +98,7 @@ export const buildBusinessPlan = ({
     }),
     section("Where the money comes from", "Fill in your own cash and any loan (Real Budget page)", {
       rows: totals?.funding ? [
-        ["Owner's cash", formatDollars(budget.own_cash)],
+        ["Owner's cash", isBlank(budget.own_cash) ? "Not entered yet" : formatDollars(budget.own_cash)],
         budget.loan_amount > 0 && ["Loan requested", formatDollars(budget.loan_amount)],
         totals.loanPayment > 0 && ["Loan payment a month", `${formatDollars(totals.loanPayment)} (${isBlank(budget.loan_rate_percent) ? "before interest, " : `${budget.loan_rate_percent}% `}for ${budget.loan_months} months)`],
         totals.gap > 0 && [totals.neededIncomplete ? "Still to find, before the missing costs" : "Still to find", formatDollars(totals.gap)],
@@ -111,10 +111,10 @@ export const buildBusinessPlan = ({
         [totals.monthlyIncomplete ? "Total a month so far, not the full cost" : "Total a month", formatDollars(totals.monthlyTotal)],
       ].filter(Boolean) : [],
     }),
-    section("Sales needed", "Save your prices and plate cost (Break-Even Analyzer)", {
+    section("Sales needed", "Save your prices and plate cost (Break-Even)", {
       rows: sales ? [
-        ["Average menu price", formatDollars(breakEven.avg_menu_price)],
-        ["Average cost of a plate", formatDollars(breakEven.avg_cost_per_plate)],
+        ["Plate price", formatDollars(breakEven.avg_menu_price)],
+        ["What a plate costs you", formatDollars(breakEven.avg_cost_per_plate)],
         cover && [`Plates a month to cover the bills ${totals.monthlyIncomplete ? "priced so far" : "above"}`, cover.plates.toLocaleString("en-US")],
         cover?.perDay && [`Plates a day, open ${breakEven.operating_days} days a month`, cover.perDay.toLocaleString("en-US")],
         ["Plates the owner expects to sell a month", sales.projectedSales.toLocaleString("en-US")],

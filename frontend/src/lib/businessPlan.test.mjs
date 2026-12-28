@@ -79,3 +79,8 @@ test("a loan without a length and plates sold at a loss are both called out", ()
   assert.ok(plan.missing.some((item) => item.includes("loan runs")));
   assert.ok(plan.missing.some((item) => item.includes("cost more than their price")));
 });
+
+test("cash the owner has not entered is not printed as zero", () => {
+  const plan = buildBusinessPlan({ ...empty, budget: { ...budget, own_cash: null } });
+  assert.equal(rowsOf(plan, "Where the money comes from")["Owner's cash"], "Not entered yet");
+});
