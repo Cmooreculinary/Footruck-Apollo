@@ -112,12 +112,12 @@ test("every local truck WebP has a complete image stream", () => {
 
 test("Kitchen Builder renders diagrams and supports click-to-place selection", () => {
   const builder = readSource("src", "pages", "KitchenBuilder.jsx");
+  const plan = readSource("src", "components", "kitchen", "KitchenPlan.jsx");
 
-  assert.match(builder, /EquipmentPlanDiagram/);
+  assert.match(plan, /EquipmentPlanDiagram/);
   assert.match(builder, /handleQuickAdd/);
   assert.match(builder, /findFirstAvailablePosition/);
   assert.match(builder, /placementCollides/);
-  assert.match(builder, /getEquipmentDimensions/);
 });
 
 test("Customer-facing name is Foodtruck Apollo and the old brand is gone", () => {

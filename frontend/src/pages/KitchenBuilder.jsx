@@ -1,808 +1,319 @@
-import React, { useState, useRef, useEffect } from "react";
-import { 
-  Save, Search, AlertTriangle, CheckCircle, 
-  Loader2, Trash2, RotateCw, ZoomIn, ZoomOut,
-  Flame, Snowflake, Wrench, Droplets, Wind, Coffee, UtensilsCrossed, Zap,
-  Download, ChevronUp, ChevronDown, ChevronLeft, ChevronRight
-} from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
 import SEO from "@/components/SEO";
 import AppHeader from "@/components/AppHeader";
 import { SiteFooter } from "@/components/PageShell";
-import EquipmentPlanDiagram from "@/components/EquipmentPlanDiagram";
-import { useAuth } from "@/contexts/AuthContext";
+import SaveStatus from "@/components/SaveStatus";
 import TruckPicker from "@/components/TruckPicker";
-import { useWallet } from "@/hooks/useWallet";
+import AddTab from "@/components/kitchen/AddTab";
+import ChecksTab from "@/components/kitchen/ChecksTab";
+import KitchenPlan from "@/components/kitchen/KitchenPlan";
+import PieceBar from "@/components/kitchen/PieceBar";
+import SizeTab from "@/components/kitchen/SizeTab";
+import TruckTab from "@/components/kitchen/TruckTab";
+import { equipmentById } from "@/config/equipment";
+import { vehicleById } from "@/config/vehicles";
+import { VEHICLE_SIZES } from "@/config/vehicleSizes";
+import useSavedWork from "@/hooks/useSavedWork";
 import { useTrucks } from "@/hooks/useTrucks";
+import { useWallet } from "@/hooks/useWallet";
 import { apiClient } from "@/lib/api";
+import { undoToast } from "@/lib/undoToast";
 import {
-  clampPlacement,
-  findFirstAvailablePosition,
-  findUncoveredHeat,
-  getEquipmentDimensions,
-  isOverhead,
-  placementCollides,
+  addPiece, bringIn, checkKitchen, dollars, emptyKitchen, feetText, findFirstAvailablePosition, fitToSize, floorUse,
+  fromLayout, isDrawn, listPieces, moveTo, nudge, placementCollides, rectFor, totalPrice, turn,
 } from "@/lib/kitchenGeometry.mjs";
 
-// ============================================================================
-// EQUIPMENT CATALOG
-// ============================================================================
-const equipmentCatalog = {
-  "Cooking": [
-    { id: "griddle_24", name: "24\" Flat Top Griddle", w: 24, d: 24, cost: 1200, needsHood: true, icon: "🔥" },
-    { id: "griddle_36", name: "36\" Flat Top Griddle", w: 36, d: 24, cost: 1600, needsHood: true, icon: "🔥" },
-    { id: "griddle_48", name: "48\" Flat Top Griddle", w: 48, d: 24, cost: 2200, needsHood: true, icon: "🔥" },
-    { id: "fryer_single", name: "Single Fryer", w: 14, d: 16, cost: 800, needsHood: true, icon: "🍟" },
-    { id: "fryer_double", name: "Double Fryer", w: 24, d: 16, cost: 1400, needsHood: true, icon: "🍟" },
-    { id: "charbroiler_24", name: "24\" Charbroiler", w: 24, d: 24, cost: 1100, needsHood: true, icon: "🥩" },
-    { id: "charbroiler_36", name: "36\" Charbroiler", w: 36, d: 24, cost: 1500, needsHood: true, icon: "🥩" },
-    { id: "range_2burner", name: "2-Burner Range", w: 12, d: 24, cost: 600, needsHood: true, icon: "🔥" },
-    { id: "range_4burner", name: "4-Burner Range", w: 24, d: 24, cost: 900, needsHood: true, icon: "🔥" },
-    { id: "range_6burner", name: "6-Burner Range", w: 36, d: 24, cost: 1300, needsHood: true, icon: "🔥" },
-    { id: "convection_half", name: "Convection Oven (Half)", w: 24, d: 24, cost: 2500, needsHood: true, icon: "🌡️" },
-    { id: "convection_full", name: "Convection Oven (Full)", w: 36, d: 36, cost: 4000, needsHood: true, icon: "🌡️" },
-    { id: "pizza_deck", name: "Pizza Deck Oven", w: 36, d: 36, cost: 3500, needsHood: true, icon: "🍕" },
-    { id: "microwave", name: "Commercial Microwave", w: 18, d: 18, cost: 500, icon: "📡" },
-  ],
-  "Refrigeration": [
-    { id: "undercounter_fridge_1", name: "Under-Counter Fridge (1-Door)", w: 27, d: 24, cost: 1800, icon: "❄️" },
-    { id: "undercounter_fridge_2", name: "Under-Counter Fridge (2-Door)", w: 48, d: 24, cost: 2800, icon: "❄️" },
-    { id: "undercounter_freezer", name: "Under-Counter Freezer", w: 27, d: 24, cost: 2200, icon: "🧊" },
-    { id: "sandwich_prep_48", name: "Sandwich Prep Table (48\")", w: 48, d: 30, cost: 2400, icon: "🥪" },
-    { id: "sandwich_prep_60", name: "Sandwich Prep Table (60\")", w: 60, d: 30, cost: 2900, icon: "🥪" },
-    { id: "pizza_prep", name: "Pizza Prep Table (67\")", w: 67, d: 30, cost: 3200, icon: "🍕" },
-    { id: "display_case", name: "Refrigerated Display Case", w: 36, d: 24, cost: 1600, icon: "🧁" },
-    { id: "ice_bin", name: "Ice Bin (Drop-In)", w: 18, d: 18, cost: 400, icon: "🧊" },
-    { id: "ice_machine", name: "Ice Machine (Under-Counter)", w: 24, d: 24, cost: 2000, icon: "🧊" },
-  ],
-  "Prep & Tables": [
-    { id: "table_24", name: "Work Table (24×24)", w: 24, d: 24, cost: 200, icon: "🔲" },
-    { id: "table_36", name: "Work Table (36×24)", w: 36, d: 24, cost: 280, icon: "🔲" },
-    { id: "table_48", name: "Work Table (48×24)", w: 48, d: 24, cost: 350, icon: "🔲" },
-    { id: "table_72", name: "Work Table (72×24)", w: 72, d: 24, cost: 450, icon: "🔲" },
-    { id: "shelf_wall", name: "Wall-Mount Shelf (36\")", w: 36, d: 12, cost: 150, overhead: true, icon: "📦" },
-    { id: "sheet_rack", name: "Sheet Pan Rack", w: 20, d: 26, cost: 300, icon: "🍳" },
-    { id: "wire_shelf", name: "Wire Shelving Unit", w: 36, d: 18, cost: 200, icon: "📚" },
-  ],
-  "Sinks & Plumbing": [
-    { id: "sink_3comp", name: "3-Compartment Sink", w: 60, d: 24, cost: 1200, required: true, icon: "🚰" },
-    { id: "sink_hand", name: "Hand Wash Sink", w: 14, d: 10, cost: 300, required: true, icon: "🧼" },
-    { id: "water_heater", name: "Hot Water Heater (6-Gal)", w: 12, d: 12, cost: 400, icon: "🔥" },
-    { id: "water_tank_fresh", name: "Fresh Water Tank (50-Gal)", w: 24, d: 24, cost: 500, icon: "💧" },
-    { id: "water_tank_gray", name: "Gray Water Tank (50-Gal)", w: 24, d: 24, cost: 500, icon: "💧" },
-  ],
-  "Ventilation": [
-    { id: "hood_4ft", name: "Exhaust Hood (4')", w: 48, d: 30, cost: 2500, overhead: true, icon: "💨" },
-    { id: "hood_6ft", name: "Exhaust Hood (6')", w: 72, d: 30, cost: 3200, overhead: true, icon: "💨" },
-    { id: "hood_8ft", name: "Exhaust Hood (8')", w: 96, d: 30, cost: 4000, overhead: true, icon: "💨" },
-    { id: "fire_ext", name: "Fire Extinguisher (K-Class)", w: 8, d: 8, cost: 150, required: true, icon: "🧯" },
-  ],
-  "Beverage": [
-    { id: "espresso", name: "Espresso Machine (2-Group)", w: 24, d: 24, cost: 6000, icon: "☕" },
-    { id: "coffee_brewer", name: "Pour-Over Coffee Brewer", w: 18, d: 18, cost: 800, icon: "☕" },
-    { id: "tea_dispenser", name: "Iced Tea Dispenser", w: 12, d: 12, cost: 200, icon: "🧊" },
-    { id: "fountain", name: "Fountain Drink (6-Valve)", w: 24, d: 24, cost: 3500, icon: "🥤" },
-    { id: "smoothie", name: "Smoothie Machine (Dual)", w: 18, d: 18, cost: 1800, icon: "🍹" },
-    { id: "soft_serve", name: "Soft-Serve Machine", w: 24, d: 30, cost: 4500, icon: "🍦" },
-  ],
-  "Serving": [
-    { id: "heat_lamp", name: "Heat Lamp Station", w: 36, d: 18, cost: 400, icon: "💡" },
-    { id: "warming_drawer", name: "Warming Drawer", w: 24, d: 24, cost: 600, icon: "🔥" },
-    { id: "hot_cabinet", name: "Hot Holding Cabinet", w: 24, d: 24, cost: 1200, icon: "🔥" },
-    { id: "steam_table", name: "Steam Table (4-Well)", w: 48, d: 24, cost: 1500, icon: "🍲" },
-    { id: "pos_terminal", name: "POS Terminal Stand", w: 16, d: 16, cost: 300, icon: "💳" },
-    { id: "ticket_rail", name: "Order Ticket Rail", w: 36, d: 4, cost: 50, icon: "📋" },
-  ],
+const EQUIPMENT_BUILD = "Equipment Build"; // the name the Equipment Showroom saves its list under
+const TABS = [["add", "Add"], ["truck", "On the truck"], ["checks", "Checks"], ["size", "Size & cost"]];
+
+const windowSize = () => ({ width: window.innerWidth, height: window.innerHeight });
+const useWindowSize = () => {
+  const [size, setSize] = useState(windowSize);
+  useEffect(() => {
+    const read = () => setSize(windowSize());
+    window.addEventListener("resize", read);
+    return () => window.removeEventListener("resize", read);
+  }, []);
+  return size;
 };
 
-const allEquipment = Object.values(equipmentCatalog).flat();
-const equipmentById = Object.fromEntries(allEquipment.map((equipment) => [equipment.id, equipment]));
-
-// Floor plan dimensions based on truck model (in inches)
-const truckInteriors = {
-  step_van_classic: { width: 168, depth: 84, name: "Step Van Classic" },
-  step_van_modern: { width: 192, depth: 84, name: "Step Van Modern" },
-  cargo_van: { width: 120, depth: 66, name: "Cargo Van" },
-  trailer: { width: 192, depth: 84, name: "Food Trailer" },
-  flatbed: { width: 168, depth: 90, name: "Flatbed Build-Out" },
-  vintage: { width: 120, depth: 72, name: "Vintage / Retro" },
+/** Wide screens and sideways phones put the plan on the left and the tabs on the right. */
+const layoutFor = ({ width, height }) => {
+  const desktop = width >= 1024;
+  const sideways = !desktop && width > height && height <= 500;
+  if (desktop) return { wide: true, barFirst: false, planHeight: Math.max(220, height - 64 - 52 - 160) };
+  // Sideways, the bar sits above the plan so that messages at the bottom never cover it.
+  if (sideways) return { wide: true, barFirst: true, planHeight: Math.max(140, height - 64 - 64 - 52 - 4) };
+  return { wide: false, barFirst: false, planHeight: Math.max(150, Math.min(320, Math.round(height * 0.3))) };
 };
 
-const MOVES = [
-  { key: "ArrowLeft", label: "Move left", icon: ChevronLeft, by: [-1, 0] },
-  { key: "ArrowUp", label: "Move up", icon: ChevronUp, by: [0, -1] },
-  { key: "ArrowDown", label: "Move down", icon: ChevronDown, by: [0, 1] },
-  { key: "ArrowRight", label: "Move right", icon: ChevronRight, by: [1, 0] },
-];
+const piecesFromList = (saved, items) => {
+  const build = saved.find((batch) => batch.recipe_name === EQUIPMENT_BUILD);
+  const wanted = new Map();
+  for (const line of build?.ingredients || []) {
+    const equipment = equipmentById(line.id);
+    if (equipment?.level) wanted.set(equipment, (wanted.get(equipment) || 0) + (Number(line.quantity) || 1));
+  }
+  return [...wanted].map(([equipment, count]) => ({
+    equipment, wanted: count - items.filter((item) => equipmentById(item.equipmentId) === equipment).length,
+  })).filter((entry) => entry.wanted > 0);
+};
 
-// ============================================================================
-// MAIN COMPONENT
-// ============================================================================
 const KitchenBuilder = () => {
-  const { user } = useAuth();
-  const { wallet } = useWallet();
   const truckChoice = useTrucks();
   const { truckId, ready: trucksReady } = truckChoice;
-  const [unsaved, setUnsaved] = useState(false);
-  const [truckModel, setTruckModel] = useState("step_van_classic");
-  const [placedEquipment, setPlacedEquipment] = useState([]);
-  const [selectedItem, setSelectedItem] = useState(null);
-  const [draggedItem, setDraggedItem] = useState(null);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [activeCategory, setActiveCategory] = useState("Cooking");
-  const [isSaving, setIsSaving] = useState(false);
-  const [isExporting, setIsExporting] = useState(false);
-  const [zoom, setZoom] = useState(() => (
-    // Start small enough to see the whole truck on a phone.
-    window.innerWidth < 1024 ? Math.max(0.5, Math.round((window.innerWidth / 520) * 10) / 10) : 1
-  ));
-  const [showValidation, setShowValidation] = useState(false);
-  
-  const floorPlanRef = useRef(null);
-  const placementCounterRef = useRef(0);
-  const placedEquipmentRef = useRef([]);
-  const suppressClickRef = useRef(false);
-  const loadedTruckRef = useRef(undefined);
-  const [loadError, setLoadError] = useState("");
-  const [loadAttempt, setLoadAttempt] = useState(0);
-  const interior = truckInteriors[truckModel];
-  const GRID_SIZE = 6; // 6-inch grid
+  const { wallet } = useWallet();
+  const design = useRef(null);
+  const work = useSavedWork({
+    key: trucksReady ? `kitchen:${truckId || "first"}` : "kitchen:wait",
+    load: async () => {
+      if (!trucksReady) return new Promise(() => {});
+      const [layout, summary] = await Promise.all([
+        apiClient.getLatestKitchenLayout(truckId),
+        apiClient.getSummary(truckId).catch(() => null),
+      ]);
+      design.current = summary?.design || null;
+      return layout;
+    },
+    fromSaved: fromLayout,
+    initial: () => emptyKitchen(design.current?.vehicle),
+    save: (value) => apiClient.saveKitchenLayout({
+      truck_model: value.vehicle,
+      interior: { width: value.width, depth: value.depth },
+      equipment: value.equipment,
+      estimated_cost: totalPrice(value.equipment),
+    }, truckId),
+  });
+  const { setValue } = work;
+  const kitchen = work.status === "ready" ? work.value : null;
+  const inside = kitchen ? VEHICLE_SIZES[kitchen.vehicle].inside : true;
+  const items = kitchen?.equipment || [];
 
-  const createPlacementId = (equipmentId) => {
-    placementCounterRef.current += 1;
-    return `${equipmentId}_${Date.now()}_${placementCounterRef.current}`;
-  };
+  const [tab, setTab] = useState("add");
+  const [picked, setPicked] = useState(null);
+  const [note, setNote] = useState("");
+  const [lookAt, setLookAt] = useState(null);
+  const [query, setQuery] = useState("");
+  const [kind, setKind] = useState("");
+  const [savedLists, setSavedLists] = useState([]);
+  const [exporting, setExporting] = useState(false);
+  const top = useRef(null);
+  const panel = useRef(null);
+  const screen = layoutFor(useWindowSize());
 
-  const commitPlacedEquipment = (nextValue) => {
-    const next = typeof nextValue === "function"
-      ? nextValue(placedEquipmentRef.current)
-      : nextValue;
-    placedEquipmentRef.current = next;
-    setPlacedEquipment(next);
-    setUnsaved(true);
-  };
+  const selected = items.find((item) => item.id === picked && equipmentById(item.equipmentId)) || null;
+  const select = useCallback((id) => { setPicked(id); setNote(""); }, []);
 
-  // Restore the last saved layout for signed-in owners
   useEffect(() => {
-    if (!user || !trucksReady) return undefined;
     let current = true;
-    if (loadedTruckRef.current !== undefined && loadedTruckRef.current !== truckId) {
-      // Another truck was chosen: clear the floor before loading its own kitchen.
-      commitPlacedEquipment([]);
-      setSelectedItem(null);
-      setUnsaved(false);
-    }
-    loadedTruckRef.current = truckId;
-    setLoadError("");
-    apiClient.getLatestKitchenLayout(truckId)
-      .then((layout) => {
-        // Never replace equipment the owner has already started placing.
-        if (!current || !layout || !truckInteriors[layout.truck_model] || placedEquipmentRef.current.length) return;
-        setTruckModel(layout.truck_model);
-        commitPlacedEquipment(layout.equipment.filter((item) => equipmentById[item.equipmentId]));
-        setUnsaved(false);
-        toast.success("Layout loaded", { description: "Your saved kitchen has been restored." });
-      })
-      // Saving stays off until the saved kitchen loads, so an empty floor cannot replace it.
-      .catch((error) => { if (current) setLoadError(error.message); });
+    // The list is a shortcut: without it everything can still be added from the full list.
+    apiClient.getScaledBatches().then((saved) => { if (current) setSavedLists(saved); }).catch(() => {});
     return () => { current = false; };
-  }, [user, truckId, trucksReady, loadAttempt]);
+  }, [work.signedIn]);
+  useEffect(() => { select(null); }, [truckId, select]);
 
-  // Calculate total cost
-  const totalCost = placedEquipment.reduce((sum, item) => {
-    const catalogItem = equipmentById[item.equipmentId];
-    return sum + (catalogItem?.cost || 0);
-  }, 0);
+  const fromList = useMemo(() => piecesFromList(savedLists, items), [savedLists, items]);
+  const checks = kitchen ? checkKitchen(items, kitchen, inside) : [];
+  const problems = checks.filter((check) => check.level === "fix").length;
+  const { numbers } = listPieces(items);
 
-  // Calculate space utilization
-  const totalArea = interior.width * interior.depth;
-  const usedArea = placedEquipment.reduce((sum, item) => {
-    const catalogItem = equipmentById[item.equipmentId];
-    return catalogItem && !catalogItem.overhead ? sum + catalogItem.w * catalogItem.d : sum;
-  }, 0);
-  // Hoods and wall shelves are drawn first so the equipment below stays clickable.
-  const drawOrder = [...placedEquipment].sort((a, b) => (
-    Number(isOverhead(equipmentById[b.equipmentId])) - Number(isOverhead(equipmentById[a.equipmentId]))
-  ));
-  const utilization = Math.round((usedArea / totalArea) * 100);
-
-  // Validate layout
-  const validateLayout = () => {
-    const issues = [];
-    // Check required items
-    const requiredItems = allEquipment.filter(e => e.required);
-    requiredItems.forEach(req => {
-      const hasItem = placedEquipment.some(p => p.equipmentId === req.id);
-      if (!hasItem) {
-        issues.push({ type: "error", message: `Missing required: ${req.name}` });
-      }
-    });
-    
-    findUncoveredHeat({ placedEquipment, equipmentById }).forEach((equipment) => {
-      issues.push({ type: "warning", message: `${equipment.name} is not fully under one exhaust hood` });
-    });
-    
-    return issues;
+  // Undoing a size change puts the whole plan back, so the offer ends at the next change.
+  const sizeUndo = useRef(null);
+  const endSizeUndo = () => { if (sizeUndo.current !== null) toast.dismiss(sizeUndo.current); sizeUndo.current = null; };
+  const setEquipment = (equipment) => { endSizeUndo(); setValue((now) => ({ ...now, equipment })); };
+  /** Applies a move or turn, or says in one line why not. */
+  const apply = (id, result) => {
+    setPicked(id);
+    setNote(result.reason || "");
+    if (result.items) setEquipment(result.items);
   };
-
-  const validationIssues = validateLayout();
-
-  // Handle drag start from catalog
-  // placement and grab are set when the equipment is already on the floor and being moved.
-  const handleDragStart = (equipment, placement = null, grab = { x: 0, y: 0 }) => {
-    suppressClickRef.current = true;
-    setDraggedItem({ equipment, placement, grab });
-  };
-
-  const handleDragEnd = () => {
-    setDraggedItem(null);
-    window.setTimeout(() => {
-      suppressClickRef.current = false;
-    }, 0);
-  };
-
-  const addPlacement = (equipment, position) => {
-    const newItem = {
-      id: createPlacementId(equipment.id),
-      equipmentId: equipment.id,
-      x: position.x,
-      y: position.y,
-      rotation: position.rotation || 0,
-    };
-    commitPlacedEquipment((current) => [...current, newItem]);
-    setSelectedItem(newItem.id);
-    toast.success(`${equipment.name} placed!`);
-  };
+  const onArrow = (id, by) => apply(id, nudge(items, id, by, kitchen));
+  const onDrop = (id, x, y) => apply(id, moveTo(items, id, x, y, kitchen));
+  const onTurn = (id) => apply(id, turn(items, id, kitchen));
+  const onBringIn = (id) => apply(id, bringIn(items, id, kitchen, inside));
+  const onUnder = (id) => apply(id, { items: items.map((item) => (item.id === id ? { ...item, place: "outside" } : item)) });
 
   const handleQuickAdd = (equipment) => {
-    const position = findFirstAvailablePosition({
-      equipment,
-      placedEquipment: placedEquipmentRef.current,
-      equipmentById,
-      interior,
-      gridSize: GRID_SIZE,
+    const result = addPiece(items, equipment.id, kitchen, inside);
+    if (result.reason) {
+      setPicked(null);
+      setNote(result.reason);
+      return;
+    }
+    setEquipment(result.items);
+    const noFloor = equipment.level === "off";
+    setPicked(noFloor ? null : result.item.id);
+    setNote(result.note);
+    if (!noFloor && !result.item.place) setLookAt({ id: result.item.id });
+  };
+
+  const onRemove = (id) => {
+    const index = items.findIndex((item) => item.id === id);
+    const gone = items[index];
+    setEquipment(items.filter((item) => item.id !== id));
+    select(null);
+    undoToast(`Removed ${equipmentById(gone.equipmentId).name}`, () => setValue((now) => {
+      let back = gone;
+      // Something else may have taken the spot since.
+      if (isDrawn(back) && placementCollides(back, rectFor(back), now.equipment, now)) {
+        const spot = findFirstAvailablePosition(back, now.equipment, now, inside);
+        back = spot ? { ...back, ...spot } : { ...back, place: "aside" };
+      }
+      const equipment = [...now.equipment];
+      equipment.splice(index, 0, back);
+      return { ...now, equipment };
+    }));
+  };
+
+  const onSize = (vehicle, width, depth) => {
+    const before = kitchen;
+    const equipment = fitToSize(items, { width, depth }, VEHICLE_SIZES[vehicle].inside);
+    const newlyAside = equipment.filter((item, i) => item.place === "aside" && items[i].place !== "aside").length;
+    endSizeUndo();
+    setValue({ vehicle, width, depth, equipment });
+    select(null);
+    if (newlyAside) {
+      const words = `${newlyAside} ${newlyAside === 1 ? "piece does" : "pieces do"} not fit and ${newlyAside === 1 ? "is" : "are"} set aside`;
+      setNote(`${words}.`);
+      sizeUndo.current = undoToast(words, () => { setValue(before); setNote(""); });
+    }
+  };
+
+  const openTab = (next) => {
+    setTab(next);
+    // Start the new tab at its top, without losing sight of the plan.
+    requestAnimationFrame(() => {
+      if (screen.wide) panel.current?.scrollTo({ top: 0 });
+      else if (panel.current && top.current) {
+        const start = panel.current.getBoundingClientRect().top + window.scrollY - top.current.offsetHeight - 64;
+        if (window.scrollY > start) window.scrollTo({ top: Math.max(0, start) });
+      }
     });
-
-    if (!position) {
-      toast.error("No open space", {
-        description: `${equipment.name} does not fit in the remaining floor plan.`,
-      });
-      return;
-    }
-
-    addPlacement(equipment, position);
   };
 
-  // Moves or turns equipment that is already on the floor. Returns false when it would not fit there.
-  const updatePlacement = (placement, change) => {
-    const equipment = equipmentById[placement.equipmentId];
-    const target = { ...placement, ...change };
-    const position = clampPlacement({ x: target.x, y: target.y, equipment, rotation: target.rotation, interior, gridSize: GRID_SIZE });
-    if (!position || placementCollides({
-      candidate: position,
-      candidateEquipment: equipment,
-      placedEquipment: placedEquipmentRef.current,
-      equipmentById,
-      ignorePlacementId: placement.id,
-    })) return false;
-    commitPlacedEquipment((items) => items.map((item) => (
-      item.id === placement.id ? { ...item, x: position.x, y: position.y, rotation: target.rotation } : item
-    )));
-    return true;
-  };
-
-  // Handle drop on floor plan
-  const handleDrop = (e) => {
-    if (!draggedItem || !floorPlanRef.current) return;
-    const { equipment, placement, grab } = draggedItem;
-    setDraggedItem(null);
-
-    const rect = floorPlanRef.current.getBoundingClientRect();
-    const x = (e.clientX - rect.left) * (interior.width / rect.width) - grab.x;
-    const y = (e.clientY - rect.top) * (interior.depth / rect.height) - grab.y;
-
-    if (placement) {
-      if (updatePlacement(placement, { x, y })) setSelectedItem(placement.id);
-      else toast.error("No room there", { description: "Equipment cannot overlap." });
-      return;
-    }
-
-    const position = clampPlacement({ x, y, equipment, interior, gridSize: GRID_SIZE });
-    if (!position) {
-      toast.error("Equipment does not fit", { description: `${equipment.name} is larger than this truck interior.` });
-      return;
-    }
-    if (placementCollides({
-      candidate: position, candidateEquipment: equipment, placedEquipment: placedEquipmentRef.current, equipmentById,
-    })) {
-      toast.error("No room there", { description: "Equipment cannot overlap." });
-      return;
-    }
-    addPlacement(equipment, position);
-  };
-
-  // One grid square at a time, for phones and keyboards where dragging does not work.
-  const nudge = (placementId, [dx, dy]) => {
-    const placement = placedEquipmentRef.current.find((item) => item.id === placementId);
-    if (!placement) return;
-    if (!updatePlacement(placement, { x: placement.x + dx * GRID_SIZE, y: placement.y + dy * GRID_SIZE })) {
-      toast.error("Something is in the way", { id: "nudge-blocked", description: "Move the other piece first." });
+  const onShow = (check) => {
+    if (check.pieceId) {
+      const item = items.find((entry) => entry.id === check.pieceId);
+      select(check.pieceId);
+      setLookAt({ id: check.pieceId });
+      setNote(item && !item.place ? check.text : "");
+      if (!screen.wide) window.scrollTo({ top: 0 });
+    } else {
+      select(null);
+      setKind("");
+      setQuery(check.add === "waste" ? "waste water tank" : equipmentById(check.add).name);
+      openTab("add");
     }
   };
 
-  // Delete selected item
-  const handleDelete = () => {
-    if (!selectedItem) return;
-    commitPlacedEquipment((items) => items.filter(item => item.id !== selectedItem));
-    setSelectedItem(null);
-    toast.info("Equipment removed");
-  };
-
-  // Export to PDF
-  const handleExportPDF = async () => {
-    setIsExporting(true);
+  const onExport = async () => {
+    setExporting(true);
     try {
-      const { exportKitchenLayoutToPDF } = await import("@/lib/pdfExport");
-      const equipmentList = placedEquipment.map(item => {
-        const catalogItem = equipmentById[item.equipmentId];
-        return {
-          name: catalogItem?.name || 'Unknown',
-          price: catalogItem?.cost || 0
-        };
-      });
-      
-      await exportKitchenLayoutToPDF(
-        { equipment: equipmentList, truckModel, totalCost, utilization },
-        floorPlanRef.current
-      );
-      toast.success("PDF exported!", { description: "Kitchen layout PDF downloaded." });
+      const { exportKitchenPdf } = await import("@/lib/pdf/kitchenPdf");
+      await exportKitchenPdf({ kitchen, inside, vehicleName: vehicleById[kitchen.vehicle].name, truckName: design.current?.name || "" });
     } catch (error) {
-      toast.error("Export failed", { description: error.message });
+      toast.error("No PDF", { description: error.message });
     } finally {
-      setIsExporting(false);
+      setExporting(false);
     }
   };
 
-  // Rotate selected item
-  const handleRotate = () => {
-    const current = placedEquipmentRef.current.find((item) => item.id === selectedItem);
-    if (current && !updatePlacement(current, { rotation: (current.rotation + 90) % 360 })) {
-      toast.error("Cannot rotate here", { description: "Move or remove nearby equipment, then try again." });
-    }
-  };
+  const bar = kitchen && (
+    <PieceBar
+      item={selected} note={note} oneRow={screen.wide}
+      hint={{
+        text: items.length ? "Tap a piece to pick it, or drag it with your finger." : "Add a piece below. It shows up on this floor.",
+        totals: `${feetText(kitchen.width)} × ${feetText(kitchen.depth)} · ${floorUse(items, kitchen)}% used · ${dollars(totalPrice(items))}`,
+      }}
+      onArrow={onArrow} onTurn={onTurn} onRemove={onRemove} onUnder={onUnder} onBringIn={onBringIn}
+    />
+  );
 
-  // Save layout
-  const handleSave = async () => {
-    setIsSaving(true);
-    try {
-      await apiClient.saveKitchenLayout(
-        { truck_model: truckModel, equipment: placedEquipment, estimated_cost: totalCost }, truckId,
-      );
-      setUnsaved(false);
-      toast.success("Layout saved!", { description: "Your kitchen configuration has been saved." });
-    } catch (error) {
-      toast.error("Failed to save", { description: error.message });
-    } finally {
-      setIsSaving(false);
-    }
-  };
+  const plan = kitchen ? (
+    <div className={`flex ${screen.barFirst ? "flex-col-reverse" : "flex-col"} px-1`}>
+      <KitchenPlan
+        kitchen={kitchen} inside={inside} numbers={numbers} selectedId={selected?.id ?? null} maxHeight={screen.planHeight} lookAt={lookAt}
+        onSelect={select} onDrop={onDrop} onArrow={onArrow} onRemove={onRemove}
+      />
+      {bar}
+    </div>
+  ) : (
+    <div className="flex flex-col items-center justify-center gap-3 px-4 text-center" style={{ height: screen.planHeight + (screen.wide ? 52 : 104) }}>
+      {work.status === "failed" ? (
+        <div role="alert" data-testid="layout-load-error">
+          <p className="font-semibold text-white">Your saved kitchen did not load.</p>
+          <p className="mt-1 text-sm text-zinc-300">Nothing can be changed until it does, so it cannot be replaced by mistake. {work.error}</p>
+          <button type="button" onClick={work.retry} className="mt-3 rounded-lg bg-[#EC5B13] px-5 text-sm font-bold text-[#0D0D0D]">Try again</button>
+        </div>
+      ) : (
+        <p role="status" className="flex items-center gap-2 text-sm text-zinc-300"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Getting your kitchen…</p>
+      )}
+    </div>
+  );
 
-  // Filter equipment by search
-  const filteredEquipment = Object.entries(equipmentCatalog).reduce((acc, [category, items]) => {
-    const filtered = items.filter(item => 
-      item.name.toLowerCase().includes(searchTerm.toLowerCase())
-    );
-    if (filtered.length > 0) {
-      acc[category] = filtered;
-    }
-    return acc;
-  }, {});
+  const tabs = (
+    <div role="tablist" aria-label="Kitchen tools" className="flex border-y border-white/10">
+      {TABS.map(([id, label]) => (
+        <button
+          key={id} type="button" role="tab" id={`tab-${id}`} aria-selected={tab === id} aria-controls="kitchen-panel"
+          onClick={() => openTab(id)}
+          className={`flex h-12 min-w-0 flex-auto items-center justify-center gap-1 border-b-2 px-1 text-xs font-bold min-[360px]:text-sm ${tab === id ? "border-[#EC5B13] text-white" : "border-transparent text-zinc-400"}`}
+        >
+          <span>{label}</span>
+          {id === "checks" && problems > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-300 px-1 font-mono text-xs text-[#0D0D0D]" aria-label={`${problems} to fix`}>{problems}</span>}
+        </button>
+      ))}
+    </div>
+  );
 
-  // Category icons
-  const categoryIcons = {
-    "Cooking": Flame,
-    "Refrigeration": Snowflake,
-    "Prep & Tables": Wrench,
-    "Sinks & Plumbing": Droplets,
-    "Ventilation": Wind,
-    "Beverage": Coffee,
-    "Serving": UtensilsCrossed,
-  };
+  const body = kitchen && (
+    <div id="kitchen-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="space-y-3 px-3 py-3 sm:px-4">
+      <SaveStatus work={work} />
+      {tab === "add" && <AddTab items={items} fromList={fromList} query={query} setQuery={setQuery} kind={kind} setKind={setKind} onAdd={handleQuickAdd} />}
+      {tab === "truck" && <TruckTab items={items} selectedId={selected?.id} onPick={(id) => { select(id); if (id) setLookAt({ id }); }} onAddSome={() => openTab("add")} />}
+      {tab === "checks" && <ChecksTab checks={checks} onShow={onShow} />}
+      {tab === "size" && (
+        <SizeTab
+          kitchen={kitchen} onSize={onSize} onExport={onExport} exporting={exporting}
+          picker={(wallet?.pro || truckChoice.trucks.length > 1) && <TruckPicker {...truckChoice} />}
+        />
+      )}
+    </div>
+  );
 
   return (
-    <div className="min-h-screen bg-transparent text-white font-sans">
-      <SEO 
-        title="Kitchen Builder - Foodtruck Apollo"
-        description="Design your food truck kitchen layout. Click or drag commercial equipment, verify fit, and run practical planning checks."
-        url="/kitchen-builder"
-      />
-      
+    <div className="min-h-screen bg-transparent text-zinc-100">
+      <SEO title="Kitchen Builder - Foodtruck Apollo" description="Lay out your food truck kitchen to scale, see what does not fit, and print the plan with prices." url="/kitchen-builder" />
       <AppHeader
         title="Kitchen Builder"
-        actions={
-          <>
-            <button
-              type="button"
-              onClick={() => setShowValidation(!showValidation)}
-              aria-expanded={showValidation}
-              aria-label={`${validationIssues.length} ${validationIssues.length === 1 ? "issue" : "issues"}`}
-              className={`flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-sm font-medium sm:px-4 ${
-                validationIssues.length > 0
-                  ? "bg-amber-500/20 text-amber-400 border border-amber-500/30"
-                  : "bg-green-500/20 text-green-400 border border-green-500/30"
-              }`}
-            >
-              {validationIssues.length > 0 ? <AlertTriangle className="w-4 h-4" aria-hidden="true" /> : <CheckCircle className="w-4 h-4" aria-hidden="true" />}
-              {validationIssues.length}<span className="hidden sm:inline">{validationIssues.length === 1 ? "Issue" : "Issues"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={isSaving || Boolean(loadError)}
-              aria-label={isSaving ? "Saving" : "Save layout"}
-              className="flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#EC5B13] px-3 text-sm font-bold text-[#0D0D0D] hover:bg-[#F2742F] disabled:opacity-50 sm:px-5"
-              data-testid="save-layout-btn"
-            >
-              {isSaving ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Save className="w-4 h-4" aria-hidden="true" />}
-              <span className="max-[359px]:hidden">{isSaving ? "Saving..." : "Save"}<span className="hidden sm:inline">{!isSaving && " Layout"}</span></span>
-            </button>
-          </>
-        }
+        actions={(
+          <button type="button" onClick={() => work.save()} disabled={!kitchen || work.saving} className="flex h-11 items-center justify-center gap-1.5 rounded-lg bg-[#EC5B13] px-3 text-sm font-bold text-[#0D0D0D] hover:bg-[#F2742F] disabled:opacity-50 sm:px-5" data-testid="save-layout-btn">
+            {work.saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
+            {work.saving ? "Saving" : "Save"}
+          </button>
+        )}
       />
-      <main>
-      {(wallet?.pro || truckChoice.trucks.length > 1) && (
-        <div className="border-b border-white/5 px-4 lg:px-6 py-2"><TruckPicker {...truckChoice} hasUnsavedWork={unsaved && placedEquipment.length > 0} /></div>
+      {screen.wide ? (
+        <main className="mx-auto grid max-w-[1600px] grid-cols-[minmax(0,1fr)_300px] overflow-hidden lg:grid-cols-[minmax(0,1fr)_420px]" style={{ height: `calc(100dvh - ${screen.barFirst ? 128 : 64}px)` }}>
+          <div className="min-h-0 self-start pt-1">{plan}</div>
+          <div className="flex min-h-0 flex-col border-l border-white/10">
+            {tabs}
+            <div ref={panel} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{body}</div>
+          </div>
+        </main>
+      ) : (
+        <main>
+          <div ref={top} className="sticky top-16 z-30 bg-[#0f151c] pt-1 shadow-[0_8px_12px_-8px_rgba(0,0,0,0.8)]">
+            {plan}
+            {tabs}
+          </div>
+          {/* Tall enough that switching to a short tab does not make the page jump. */}
+          <div ref={panel} className="min-h-[60vh]">{body}</div>
+        </main>
       )}
-
-      {loadError && (
-        <div className="border-b border-amber-500/30 bg-amber-500/10 px-4 lg:px-6 py-3 text-sm" role="alert" data-testid="layout-load-error">
-          <p className="font-semibold">Your saved kitchen did not load. Saving is off so it cannot be replaced by mistake.</p>
-          <p className="mt-1 text-zinc-300">{loadError}</p>
-          <button type="button" className="mt-2 min-h-[44px] rounded-lg bg-[#EC5B13] px-4 font-bold text-[#0D0D0D]" onClick={() => setLoadAttempt((count) => count + 1)}>Try again</button>
-        </div>
-      )}
-
-      <div className="flex flex-col lg:flex-row max-w-[1800px] mx-auto">
-        {/* Left Panel - Equipment Catalog */}
-        <aside className="order-2 lg:order-none w-full lg:w-[320px] shrink-0 border-r border-white/10 h-[60vh] lg:h-[calc(100vh-64px)] overflow-y-auto custom-scrollbar smoke-bar">
-          {/* Search */}
-          <div className="p-4 border-b border-white/10">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/60" />
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search equipment..."
-                className="w-full bg-white/5 border border-white/20 rounded-lg pl-10 pr-4 py-2.5 text-sm focus:outline-none focus:border-[#EC5B13]"
-              />
-            </div>
-          </div>
-          
-          {/* Category tabs */}
-          <div className="p-4 border-b border-white/10">
-            <div className="flex flex-wrap gap-1">
-              {Object.keys(equipmentCatalog).map(cat => {
-                const Icon = categoryIcons[cat] || Zap;
-                return (
-                  <button
-                    key={cat}
-                    onClick={() => setActiveCategory(cat)}
-                    className={`px-2 py-1.5 text-[10px] font-bold uppercase rounded flex items-center gap-1 transition-all ${
-                      activeCategory === cat ? "bg-[#EC5B13] text-[#0D0D0D]" : "bg-white/10 text-white/60 hover:bg-white/20"
-                    }`}
-                  >
-                    <Icon className="w-3 h-3" />
-                    {cat.split(" ")[0]}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          
-          {/* Equipment list */}
-          <div className="p-4 space-y-2">
-            {(searchTerm ? Object.values(filteredEquipment).flat() : equipmentCatalog[activeCategory] || []).map(item => (
-              <div
-                key={item.id}
-                draggable
-                onDragStart={() => handleDragStart(item)}
-                onDragEnd={handleDragEnd}
-                onClick={() => {
-                  if (!suppressClickRef.current) handleQuickAdd(item);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    handleQuickAdd(item);
-                  }
-                }}
-                role="button"
-                tabIndex={0}
-                className="p-3 bg-white/5 border border-white/10 rounded-lg cursor-grab hover:border-[#EC5B13]/50 hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-[#EC5B13] transition-all group"
-                data-testid={`equipment-${item.id}`}
-              >
-                <div className="flex items-start gap-3">
-                  <EquipmentPlanDiagram equipment={item} className="w-12 h-12 shrink-0 rounded-md" />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-bold text-white truncate">{item.name}</p>
-                    <p className="text-[10px] text-white/60">{item.w}" × {item.d}"</p>
-                    <p className="text-[9px] uppercase tracking-wide text-[#EC5B13] mt-1">Click to place · drag to position</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-sm font-bold text-[#EC5B13]">${item.cost.toLocaleString()}</p>
-                    {item.required && (
-                      <span className="text-[8px] bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded uppercase font-bold">Required</span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </aside>
-
-        {/* Main Floor Plan Area */}
-        <div className="order-1 lg:order-none w-full lg:w-auto lg:flex-1 min-w-0 h-[460px] sm:h-[420px] lg:h-[calc(100vh-64px)] bg-black/30 relative overflow-hidden">
-          {/* Toolbar */}
-          <div className="absolute top-4 left-4 right-4 flex flex-wrap items-center justify-between gap-2 z-20">
-            <div className="flex items-center gap-2">
-              {/* Truck model selector */}
-              <select
-                aria-label="Truck size"
-                value={truckModel}
-                onChange={(e) => {
-                  if (placedEquipment.length && !window.confirm("Changing the truck size clears the equipment on the floor plan. Continue?")) return;
-                  setTruckModel(e.target.value);
-                  commitPlacedEquipment([]);
-                  setSelectedItem(null);
-                  setDraggedItem(null);
-                }}
-                className="bg-white/10 border border-white/20 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#EC5B13]"
-              >
-                {Object.entries(truckInteriors).map(([id, info]) => (
-                  <option key={id} value={id}>{info.name} ({info.width/12}' × {info.depth/12}')</option>
-                ))}
-              </select>
-            </div>
-            
-            <div className="flex flex-wrap items-center gap-2">
-              {selectedItem && (
-                <>
-                  {MOVES.map(({ key, label, icon: Icon, by }) => (
-                    <button key={key} type="button" onClick={() => nudge(selectedItem, by)} aria-label={label} title={label}
-                      className="p-2 bg-white/10 rounded-lg hover:bg-white/20 transition-all" data-testid={`move-${key}`}>
-                      <Icon className="w-5 h-5" />
-                    </button>
-                  ))}
-                  <button
-                    onClick={handleRotate}
-                    className="p-2 bg-white/10 rounded-lg hover:bg-white/20 transition-all"
-                    title="Rotate 90°"
-                  >
-                    <RotateCw className="w-5 h-5" />
-                  </button>
-                  <button
-                    onClick={handleDelete}
-                    className="p-2 bg-red-500/20 text-red-400 rounded-lg hover:bg-red-500/30 transition-all"
-                    title="Delete"
-                  >
-                    <Trash2 className="w-5 h-5" />
-                  </button>
-                </>
-              )}
-              <div className="flex items-center gap-1 bg-white/10 rounded-lg p-1">
-                <button aria-label="Zoom out" onClick={() => setZoom(Math.max(0.5, zoom - 0.1))} className="p-1.5 hover:bg-white/10 rounded">
-                  <ZoomOut className="w-4 h-4" />
-                </button>
-                <span className="text-xs w-12 text-center">{Math.round(zoom * 100)}%</span>
-                <button aria-label="Zoom in" onClick={() => setZoom(Math.min(2, zoom + 0.1))} className="p-1.5 hover:bg-white/10 rounded">
-                  <ZoomIn className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Floor Plan */}
-          <div 
-            className="absolute inset-0 flex items-center justify-center pt-44 sm:pt-24 lg:p-20"
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={handleDrop}
-          >
-            <div
-              ref={floorPlanRef}
-              className="relative shrink-0 bg-[#1c252e] border-4 border-white/20 rounded-lg shadow-2xl"
-              style={{
-                width: `${interior.width * 2.5 * zoom}px`,
-                height: `${interior.depth * 2.5 * zoom}px`,
-                backgroundImage: `
-                  linear-gradient(rgba(255,255,255,0.05) 1px, transparent 1px),
-                  linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px)
-                `,
-                backgroundSize: `${GRID_SIZE * 2.5 * zoom}px ${GRID_SIZE * 2.5 * zoom}px`,
-              }}
-              data-testid="floor-plan"
-            >
-              {/* Serving Window indicator */}
-              <div 
-                className="absolute top-0 left-1/2 -translate-x-1/2 bg-sky-500/30 border-2 border-sky-500 rounded-b-lg flex items-center justify-center text-sky-400 text-xs font-bold"
-                style={{
-                  width: `${60 * 2.5 * zoom}px`,
-                  height: `${12 * 2.5 * zoom}px`,
-                }}
-              >
-                SERVING WINDOW
-              </div>
-              
-              {/* Rear door indicator */}
-              <div 
-                className="absolute bottom-0 right-4 bg-amber-500/30 border-2 border-amber-500 rounded-t-lg flex items-center justify-center text-amber-400 text-xs font-bold"
-                style={{
-                  width: `${30 * 2.5 * zoom}px`,
-                  height: `${8 * 2.5 * zoom}px`,
-                }}
-              >
-                DOOR
-              </div>
-
-              {/* Placed Equipment */}
-              {drawOrder.map(item => {
-                const equipData = equipmentById[item.equipmentId];
-                if (!equipData) return null;
-                
-                const isSelected = selectedItem === item.id;
-                const { width: displayW, depth: displayD } = getEquipmentDimensions(equipData, item.rotation);
-                
-                return (
-                  <div
-                    key={item.id}
-                    role="button"
-                    data-drawn
-                    tabIndex={0}
-                    aria-pressed={isSelected}
-                    draggable
-                    onDragStart={(event) => {
-                      const box = event.currentTarget.getBoundingClientRect();
-                      handleDragStart(equipData, item, {
-                        x: (event.clientX - box.left) * (displayW / box.width),
-                        y: (event.clientY - box.top) * (displayD / box.height),
-                      });
-                    }}
-                    onDragEnd={handleDragEnd}
-                    onClick={() => { if (!suppressClickRef.current) setSelectedItem(isSelected ? null : item.id); }}
-                    onKeyDown={(event) => {
-                      const move = MOVES.find(({ key }) => key === event.key);
-                      if (move) {
-                        event.preventDefault();
-                        setSelectedItem(item.id);
-                        nudge(item.id, move.by);
-                      } else if (event.key === "Enter" || event.key === " ") {
-                        event.preventDefault();
-                        setSelectedItem(isSelected ? null : item.id);
-                      }
-                    }}
-                    className={`absolute cursor-pointer transition-all ${equipData.overhead ? "opacity-40" : ""} ${
-                      isSelected ? "ring-2 ring-[#EC5B13] z-10" : "hover:ring-2 hover:ring-white/50"
-                    }`}
-                    style={{
-                      left: `${item.x * 2.5 * zoom}px`,
-                      top: `${item.y * 2.5 * zoom}px`,
-                      width: `${displayW * 2.5 * zoom}px`,
-                      height: `${displayD * 2.5 * zoom}px`,
-                    }}
-                    title={`${equipData.name} · ${displayW}" × ${displayD}" · ${item.rotation}°`}
-                    data-testid={`placed-equipment-${item.id}`}
-                  >
-                    <div className="relative w-full h-full bg-[#1E1E1E] border border-white/30 rounded overflow-hidden">
-                      <EquipmentPlanDiagram equipment={equipData} className="w-full h-full" />
-                      <span className="absolute left-0.5 right-0.5 bottom-0.5 bg-black/75 px-1 py-0.5 text-[7px] font-bold text-white text-center leading-none truncate">
-                        {equipData.name}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Validation Panel */}
-          {showValidation && (
-            <div className="absolute bottom-4 left-4 right-4 bg-black/80 backdrop-blur-sm border border-white/20 rounded-lg p-4">
-              <h2 className="text-sm font-bold mb-2 flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-400" />
-                Planning Checks
-              </h2>
-              <p className="text-[10px] text-white/60 mb-2">
-                Fit guidance only. This does not check gas, fire suppression, power, water or vehicle weight. Confirm final equipment, ventilation, fire, and health requirements with local authorities and licensed installers.
-              </p>
-              {validationIssues.length === 0 && <p className="text-xs">Nothing is missing from the basic layout checks.</p>}
-              <div className="space-y-1">
-                {validationIssues.map((issue, i) => (
-                  <div key={i} className={`text-xs flex items-center gap-2 ${
-                    issue.type === "error" ? "text-red-400" : "text-amber-400"
-                  }`}>
-                    {issue.type === "error" ? "❌" : "⚠️"} {issue.message}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Right Panel - Summary */}
-        <aside className="order-3 lg:order-none w-full lg:w-[280px] shrink-0 border-l border-white/10 lg:h-[calc(100vh-64px)] overflow-y-auto custom-scrollbar smoke-bar p-5">
-          {/* Space Stats */}
-          <div className="mb-6">
-            <h2 className="text-xs text-white/60 uppercase tracking-widest font-bold mb-3">Space Utilization</h2>
-            <div className="bg-white/5 rounded-lg p-4">
-              <div className="flex justify-between items-end mb-2">
-                <span className="text-4xl font-black text-[#EC5B13]">{utilization}%</span>
-                <span className="text-xs text-white/60">of {Math.round(totalArea / 144)} sq ft</span>
-              </div>
-              <div className="w-full h-2 bg-white/10 rounded-full overflow-hidden">
-                <div 
-                  className="h-full bg-[#EC5B13] transition-all"
-                  style={{ width: `${Math.min(utilization, 100)}%` }}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Equipment List */}
-          <div className="mb-6">
-            <h2 className="text-xs text-white/60 uppercase tracking-widest font-bold mb-3">
-              Equipment ({placedEquipment.length})
-            </h2>
-            <div className="space-y-2 max-h-60 overflow-y-auto">
-              {placedEquipment.map(item => {
-                const equipData = equipmentById[item.equipmentId];
-                if (!equipData) return null;
-                return (
-                  <div 
-                    key={item.id}
-                    onClick={() => setSelectedItem(item.id)}
-                    className={`p-2 rounded-lg cursor-pointer transition-all ${
-                      selectedItem === item.id ? "bg-[#EC5B13]/20 border border-[#EC5B13]/50" : "bg-white/5 hover:bg-white/10"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm">{equipData.name}</span>
-                      <span className="text-xs text-[#EC5B13]">${equipData.cost}</span>
-                    </div>
-                  </div>
-                );
-              })}
-              {placedEquipment.length === 0 && (
-                <p className="text-xs text-white/60 text-center py-4">
-                  Tap equipment in the catalog to place it. Then drag it, or use the arrows, to move it.
-                </p>
-              )}
-            </div>
-          </div>
-
-          {/* Total Cost */}
-          <div className="mb-6">
-            <h2 className="text-xs text-white/60 uppercase tracking-widest font-bold mb-3">Estimated Cost</h2>
-            <div className="bg-[#EC5B13]/10 border border-[#EC5B13]/30 rounded-lg p-4">
-              <p className="text-3xl font-black text-[#EC5B13]">${totalCost.toLocaleString()}</p>
-              <p className="text-xs text-white/60 mt-1">Planning estimate for equipment only. Not a quote.</p>
-            </div>
-          </div>
-
-          {/* Actions */}
-          <div className="space-y-2">
-            <button
-              onClick={handleExportPDF}
-              disabled={isExporting}
-              className="w-full py-3 border border-white/20 rounded-lg text-sm font-medium flex items-center justify-center gap-2 hover:bg-white/5 transition-all disabled:opacity-50"
-            >
-              {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-              {isExporting ? "Exporting..." : "Export PDF"}
-            </button>
-          </div>
-        </aside>
-      </div>
-      </main>
-      <SiteFooter />
+      {!screen.wide && <SiteFooter />}
     </div>
   );
 };

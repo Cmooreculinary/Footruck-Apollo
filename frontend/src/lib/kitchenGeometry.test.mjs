@@ -1,135 +1,129 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
+import { equipmentById } from "../config/equipment.js";
 import {
-  clampPlacement,
-  findFirstAvailablePosition,
-  getEquipmentDimensions,
-  placementCollides,
-  rectanglesOverlap,
+  addPiece, checkKitchen, feetText, findUncoveredHeat, fitToSize, floorUse, fromLayout, getEquipmentDimensions,
+  listPieces, moveTo, nudge, rectFor, rectanglesOverlap, snapDrop, totalPrice, turn, unreachable, whyNot,
 } from "./kitchenGeometry.mjs";
 
-const griddle = { id: "griddle", w: 36, d: 24 };
-const fryer = { id: "fryer", w: 12, d: 18 };
-const equipmentById = { griddle, fryer };
-const interior = { width: 84, depth: 48 };
+const van = { width: 168, depth: 84 };
+const piece = (equipmentId, x = 0, y = 0, more = {}) => ({ id: `${equipmentId}@${x},${y}`, equipmentId, x, y, rotation: 0, place: null, ...more });
+const ids = (checks) => checks.map((check) => check.id);
+const build = (names, interior = van) => names.reduce((items, id) => addPiece(items, id, interior).items, []);
 
-test("quarter-turn rotations swap equipment dimensions", () => {
-  assert.deepEqual(getEquipmentDimensions(griddle, 0), { width: 36, depth: 24 });
-  assert.deepEqual(getEquipmentDimensions(griddle, 90), { width: 24, depth: 36 });
-  assert.deepEqual(getEquipmentDimensions(griddle, 270), { width: 24, depth: 36 });
+test("turning swaps width and depth; touching pieces do not overlap", () => {
+  assert.deepEqual(getEquipmentDimensions(equipmentById("griddle_36"), 90), { width: 32, depth: 36 });
+  assert.equal(rectanglesOverlap({ x: 0, y: 0, width: 36, depth: 24 }, { x: 36, y: 0, width: 12, depth: 18 }), false);
 });
 
-test("edge-touching rectangles do not overlap", () => {
-  assert.equal(
-    rectanglesOverlap(
-      { x: 0, y: 0, width: 36, depth: 24 },
-      { x: 36, y: 0, width: 12, depth: 18 },
-    ),
-    false,
-  );
+test("what may share a spot follows the levels", () => {
+  const at = (item, others) => whyNot(item, rectFor(item), others, van);
+  assert.equal(at(piece("griddle_36"), [piece("stand_36")]), null, "counter on a stand");
+  assert.match(at(piece("griddle_36"), [piece("undercounter_fridge_1")]), /cannot sit on a fridge/);
+  assert.equal(at(piece("microwave"), [piece("undercounter_fridge_1")]), null, "cool pieces may sit on a fridge");
+  assert.match(at(piece("microwave"), [piece("fryer_single")]), /Nothing can sit on/);
+  assert.equal(at(piece("water_tank_fresh"), [piece("sink_3comp")]), null, "a tank slides under an open sink");
+  assert.match(at(piece("water_tank_fresh"), [piece("sandwich_prep_60")]), /no room under/);
+  assert.equal(at(piece("hood_4ft"), [piece("fryer_single")]), null);
+  assert.match(at(piece("hood_4ft"), [piece("shelf_wall")]), /already there/);
 });
 
-test("true intersections are detected", () => {
-  assert.equal(
-    rectanglesOverlap(
-      { x: 0, y: 0, width: 36, depth: 24 },
-      { x: 30, y: 6, width: 12, depth: 18 },
-    ),
-    true,
-  );
+test("pieces never cross a wall", () => {
+  assert.match(whyNot(piece("fire_ext", 162, 0), rectFor(piece("fire_ext", 162, 0)), [], van), /wall/);
+  assert.deepEqual(snapDrop(piece("fire_ext"), 500, -20, [], van), { x: 159, y: 0 });
 });
 
-test("placements snap to grid and remain inside the truck", () => {
-  assert.deepEqual(
-    clampPlacement({
-      x: 83,
-      y: 47,
-      equipment: griddle,
-      interior,
-      gridSize: 6,
-    }),
-    { x: 48, y: 24, width: 36, depth: 24 },
-  );
+test("arrows stop flush against walls and neighbors", () => {
+  const items = [piece("table_24", 0, 0), piece("table_36", 28, 0)];
+  const moved = nudge(items, items[0].id, [1, 0], van);
+  assert.equal(moved.items[0].x, 4);
+  assert.match(nudge(moved.items, items[0].id, [1, 0], van).reason, /already there/);
+  assert.match(nudge(items, items[0].id, [-1, 0], van).reason, /wall/);
 });
 
-test("collision checks honor existing item rotation", () => {
-  const placedEquipment = [{
-    id: "placed-griddle",
-    equipmentId: "griddle",
-    x: 0,
-    y: 0,
-    rotation: 90,
-  }];
-  assert.equal(
-    placementCollides({
-      candidate: { x: 20, y: 30, width: 12, depth: 18 },
-      placedEquipment,
-      equipmentById,
-    }),
-    true,
-  );
+test("a stand carries what sits on it", () => {
+  const items = [piece("stand_36", 0, 0), piece("griddle_36", 0, 0)];
+  const { items: next } = moveTo(items, items[0].id, 40, 0, van);
+  assert.deepEqual(next.map((item) => item.x), [40, 40]);
 });
 
-test("quick placement finds the first open grid position", () => {
-  const placedEquipment = [{
-    id: "placed-griddle",
-    equipmentId: "griddle",
-    x: 0,
-    y: 0,
-    rotation: 0,
-  }];
-  assert.deepEqual(
-    findFirstAvailablePosition({
-      equipment: fryer,
-      placedEquipment,
-      equipmentById,
-      interior,
-      gridSize: 6,
-    }),
-    { x: 36, y: 0, rotation: 0 },
-  );
+test("turning a piece longer than the truck is deep says why", () => {
+  const items = [piece("table_72")];
+  assert.match(turn(items, items[0].id, { width: 120, depth: 66 }).reason, /Too long to turn: 72 in/);
+  assert.equal(turn(items, items[0].id, van).items[0].rotation, 90);
 });
 
-test("oversized equipment cannot be clamped or auto-placed", () => {
-  const oversized = { id: "oversized", w: 120, d: 60 };
-  assert.equal(clampPlacement({ x: 0, y: 0, equipment: oversized, interior }), null);
-  assert.equal(
-    findFirstAvailablePosition({
-      equipment: oversized,
-      placedEquipment: [],
-      equipmentById,
-      interior,
-    }),
-    null,
-  );
+test("new pieces stay off the door, sit on stands, slide under sinks and hoods go over heat", () => {
+  const items = build(["sink_3comp", "stand_36", "griddle_36", "hood_4ft_deep", "water_tank_fresh", "fire_ext", "sink_hand"]);
+  assert.deepEqual(ids(checkKitchen(items, van).filter((check) => check.level === "fix")), []);
+  assert.equal(findUncoveredHeat(items).length, 0);
+  const [stand, griddle] = [items[1], items[2]];
+  assert.ok(rectanglesOverlap(rectFor(stand), rectFor(griddle)));
 });
 
-test("a hood can hang over the griddle and is checked for coverage", async () => {
-  const { findUncoveredHeat } = await import("./kitchenGeometry.mjs");
-  const byId = {
-    griddle_36: { id: "griddle_36", w: 36, d: 24, needsHood: true },
-    hood_4ft: { id: "hood_4ft", w: 48, d: 30, overhead: true },
-    hood_6ft: { id: "hood_6ft", w: 72, d: 30, overhead: true },
-  };
-  const griddle = { id: "g", equipmentId: "griddle_36", x: 0, y: 0, rotation: 0 };
-  const interior = { width: 168, depth: 84 };
+test("low pieces with no room inside are hung under the truck; off pieces take no floor", () => {
+  const tiny = { width: 30, depth: 30 };
+  const added = addPiece([], "water_tank_fresh", tiny);
+  assert.equal(added.item.place, "outside");
+  const pump = addPiece(added.items, "pl-8", tiny);
+  const listed = listPieces(pump.items);
+  assert.deepEqual([listed.under.length, listed.noSpace.length, listed.inside.length], [1, 1, 0]);
+  assert.equal(totalPrice(pump.items), 410 + 160);
+  assert.equal(floorUse(pump.items, tiny), 0);
+  assert.match(addPiece([], "table_72", tiny).reason, /bigger than this truck/);
+});
 
-  assert.deepEqual(
-    findFirstAvailablePosition({ equipment: byId.hood_4ft, placedEquipment: [griddle], equipmentById: byId, interior }),
-    { x: 0, y: 0, rotation: 0 },
-  );
-  assert.equal(placementCollides({
-    candidate: { x: 0, y: 0, width: 72, depth: 30 },
-    candidateEquipment: byId.hood_6ft,
-    placedEquipment: [{ id: "h", equipmentId: "hood_4ft", x: 0, y: 0 }],
-    equipmentById: byId,
-  }), true);
+test("a smaller truck sets pieces aside without losing them, and a bigger one brings them back", () => {
+  const items = [piece("table_72", 90, 0), piece("fire_ext", 100, 70)];
+  const small = fitToSize(items, { width: 60, depth: 40 });
+  assert.equal(small.length, 2);
+  assert.equal(small[0].place, "aside");
+  assert.deepEqual([small[1].place, small[1].x, small[1].y], [null, 51, 32]);
+  assert.equal(totalPrice(small), 245);
+  assert.equal(fitToSize(small, van)[0].place, null);
+  assert.equal(fitToSize(small, van)[0].x, 90);
+});
 
-  const check = (hoodX) => findUncoveredHeat({
-    placedEquipment: [griddle, { id: "h", equipmentId: "hood_4ft", x: hoodX, y: 0, rotation: 0 }],
-    equipmentById: byId,
-  }).length;
-  assert.equal(check(0), 0);
-  assert.equal(check(96), 1, "a hood at the other end of the truck does not count");
+test("saved kitchens keep their old size, old ids still open, and nothing pokes through a wall", () => {
+  const kitchen = fromLayout({ truck_model: "cargo_van", equipment: [{ id: "a", equipmentId: "pl-2", x: 0, y: 0, rotation: 0 }, { id: "b", equipmentId: "griddle_36", x: 84, y: 42, rotation: 0 }] });
+  assert.deepEqual([kitchen.vehicle, kitchen.width, kitchen.depth], ["truck_04", 120, 66]);
+  assert.equal(kitchen.equipment[0].equipmentId, "pl-2");
+  assert.equal(kitchen.equipment[1].y, 34, "the griddle is now deeper, so it is slid in");
+  assert.equal(fromLayout({ truck_model: "food_cart", interior: { width: 90, depth: 36 }, equipment: [] }).width, 90);
+});
+
+test("the three must-haves and the things to think about are listed", () => {
+  const checks = checkKitchen([], van);
+  assert.deepEqual(ids(checks), ["must-sink_hand", "must-sink_3comp", "must-fire_ext", "fresh", "waste-missing", "heater", "cold", "power"]);
+});
+
+test("blocked door, tall piece at the window and no walkway are found", () => {
+  assert.ok(ids(checkKitchen([piece("table_36", 132, 60)], van)).includes("door"));
+  assert.ok(ids(checkKitchen([piece("wire_shelf", 66, 0)], van)).includes("window-wire_shelf@66,0"));
+  // A wall of tables across the truck between the door and the sink.
+  const wall = [piece("sink_hand", 0, 0), piece("table_72", 60, 0, { rotation: 90 }), piece("table_24", 60, 60)];
+  assert.equal(unreachable(wall, van).length, 1);
+  assert.equal(unreachable([piece("sink_hand", 0, 0)], van).length, 0);
+  assert.ok(ids(checkKitchen(wall, van)).includes("walkway"));
+  assert.ok(!ids(checkKitchen(wall, van, false)).includes("walkway"), "carts have no walkway");
+});
+
+test("a piece sticking out of a hood says by how much and which hood would cover it", () => {
+  const checks = checkKitchen([piece("griddle_36"), piece("hood_4ft")], van);
+  const hood = checks.find((check) => check.id.startsWith("hood-"));
+  assert.match(hood.text, /sticks out 2 in past the hood\. The Hood, 4 ft × 40 in, with fan would cover it/);
+  assert.ok(ids(checks).includes("fire"));
+});
+
+test("waste tanks are compared with fresh tanks", () => {
+  const waste = (...tanks) => checkKitchen(tanks.map((id, i) => piece(id, 0, 0, { id: `${i}`, place: "outside" })), van).find((check) => check.id === "waste")?.text || "";
+  assert.match(waste("water_tank_fresh", "waste_tank_42"), /too small/);
+  assert.match(waste("water_tank_fresh", "waste_tank_65"), /California/);
+  assert.equal(waste("water_tank_fresh", "waste_tank_75"), "");
+});
+
+test("sizes read in feet and inches", () => {
+  assert.equal(feetText(168), "14 ft");
+  assert.equal(feetText(70), "5 ft 10 in");
 });
