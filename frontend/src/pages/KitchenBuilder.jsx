@@ -132,8 +132,9 @@ const KitchenBuilder = () => {
   const planUndo = useRef(null);
   const endPlanUndo = () => { if (planUndo.current !== null) toast.dismiss(planUndo.current); planUndo.current = null; };
   const setEquipment = (equipment) => { endPlanUndo(); setValue((now) => ({ ...now, equipment })); };
-  const latest = useRef(null);
+  const latest = useRef(null); // what is on screen now, for work that takes a moment; null once the screen is left
   latest.current = kitchen;
+  useEffect(() => () => { latest.current = null; }, []);
   /** Applies a move or turn, or says in one line why not. */
   const apply = (id, result) => {
     setPicked(id);
@@ -203,7 +204,7 @@ const KitchenBuilder = () => {
     await new Promise((resolve) => { setTimeout(resolve, 50); }); // let "Arranging" show first
     const equipment = await arrangeKitchen(pieces, before, inside);
     setArranging(false);
-    if (latest.current !== before) return; // something was changed meanwhile: that wins
+    if (latest.current !== before) return; // something was changed meanwhile, or the screen was left: that wins
     const added = extra && equipment.find((item) => item.id === extra.id);
     if (equipment === pieces || added?.place) {
       const tried = extra ? `We tried many ways, and the ${equipmentById(extra.equipmentId).name} does not fit with the rest.` : "We tried many ways and found none better.";
