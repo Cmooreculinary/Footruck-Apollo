@@ -13,9 +13,13 @@ import {
   DAYS, MAX_CREW_MEMBERS, OVERTIME_URL, PAYROLL_PLAN_VERSION, formatDuration, formatWages, minutesHint, monthlyPay, readCrew, restorePayrollDraft,
 } from "@/lib/payrollPlan.mjs";
 import { crewPayCounted, formatDollars } from "@/lib/breakEven.mjs";
+import { notKept } from "@/lib/savedToast";
 import { undoToast } from "@/lib/undoToast";
 
 const NEW = "";
+// Where a plan's unsaved changes are kept. Names are in small letters here, so a plan that someone
+// calls "New" never shares a place with the plan that has no name yet.
+const draftKeyOf = (key) => `payroll:${key === NEW ? "new" : key === "new" ? "New" : key}`;
 const OPEN_KEY = "apollo.payroll.open";
 const nameKey = (name) => String(name ?? "").trim().toLowerCase();
 const rememberedOpen = () => { try { return localStorage.getItem(OPEN_KEY); } catch { return null; } };
@@ -104,6 +108,7 @@ function Editor({ plans, setPlans, open, setOpen }) {
   const { draftOwner } = useAuth();
   const [dialog, setDialog] = useState(null);
   const [tried, setTried] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const last = useRef(null);
   const addedId = useRef(null);
   const form = useRef(null);
@@ -113,11 +118,18 @@ function Editor({ plans, setPlans, open, setOpen }) {
     setPlans(next);
     return next;
   }, [setPlans]);
+  // The same change here, for when the server did it but the list cannot be fetched again just now.
+  const withPlan = (saved) => setPlans((now) => [saved, ...now.filter((item) => nameKey(item.location) !== nameKey(saved.location))]);
 
   const current = plans.find((item) => nameKey(item.location) === open && open !== NEW);
+  const fetched = useRef(null); // { key, record }: what the server just answered, so opening it need not wait for it again
   const work = useSavedWork({
-    key: `payroll:${open || "new"}`,
-    load: async () => (await refresh()).find((plan) => nameKey(plan.location) === open && open !== NEW) ?? null,
+    key: draftKeyOf(open),
+    load: async () => {
+      const got = fetched.current;
+      fetched.current = null;
+      return got?.key === open ? got.record : (await refresh()).find((plan) => nameKey(plan.location) === open && open !== NEW) ?? null;
+    },
     save: async (value, _options, { base }) => {
       const key = nameKey(value.location);
       const saved = await apiClient.savePayrollPlan(
@@ -131,7 +143,12 @@ function Editor({ plans, setPlans, open, setOpen }) {
     initial: () => blankPlan(plans.length ? "" : "Main truck"),
     afterSave: async (saved) => {
       const key = nameKey(saved.location);
-      await refresh().catch(() => {});
+      await refresh().catch(() => withPlan(saved));
+      // After the last wait: typing may have gone on until now.
+      if (key !== open) {
+        fetched.current = { key, record: saved };
+        drafts.follow(draftOwner, draftKeyOf(open), draftKeyOf(key), saved.created_at, notKept);
+      }
       if (key !== open && current) toast(`${current.location} is still saved too`, { description: "Delete it if you only meant to rename it." });
       setOpen(key);
     },
@@ -186,13 +203,11 @@ function Editor({ plans, setPlans, open, setOpen }) {
 
   const saveNow = () => {
     setDialog(null);
-    const key = nameKey(work.value.location);
-    if (key !== open) drafts.remove(draftOwner, `payroll:${key}`);
     work.save();
   };
   const submit = (event) => {
     event.preventDefault();
-    if (!ready || work.saving) return;
+    if (!ready || busy) return;
     setTried(true);
     if (!plan.location.trim() || Object.keys(read.problems).length) {
       toast.error("Not saved yet", { description: "Fix the boxes marked in red." });
@@ -209,14 +224,14 @@ function Editor({ plans, setPlans, open, setOpen }) {
 
   // Put something in the "new plan" slot and go there. What was in it can be brought back.
   const startNew = (value) => {
-    const before = drafts.read(draftOwner, "payroll:new");
-    if (value) drafts.write(draftOwner, "payroll:new", value);
+    const before = drafts.read(draftOwner, draftKeyOf(NEW));
+    if (value) drafts.write(draftOwner, draftKeyOf(NEW), value);
     drafts.flush();
     if (open === NEW) work.setValue(value ?? blankPlan());
     else setOpen(NEW);
     if (value && before && open !== NEW) {
       undoToast("Your unsaved new plan was set aside", () => {
-        drafts.write(draftOwner, "payroll:new", before);
+        drafts.write(draftOwner, draftKeyOf(NEW), before);
         drafts.flush();
         setOpen(NEW);
         work.setValue(before);
@@ -224,16 +239,25 @@ function Editor({ plans, setPlans, open, setOpen }) {
     }
   };
   const copy = () => startNew({ location: `${plan.location.trim()} copy`.slice(0, 120), crew: plan.crew.map((member) => ({ ...member, id: newId() })) });
+  const busy = work.saving || removing; // the plan on screen stays there meanwhile
   const remove = async () => {
+    setRemoving(true);
     try {
       await apiClient.deletePayrollPlan(current.id);
-      const next = await refresh();
-      setOpen(nameKey(next[0]?.location));
       const { location, crew_schedule } = current;
+      // Its unsaved changes go with it, and come back with it.
+      const draftKey = draftKeyOf(nameKey(location));
+      const unsaved = drafts.read(draftOwner, draftKey);
+      drafts.remove(draftOwner, draftKey);
+      const rest = plans.filter((item) => item.id !== current.id);
+      const next = await refresh().catch(() => { setPlans(rest); return rest; });
+      fetched.current = { key: nameKey(next[0]?.location), record: next[0] ?? null };
+      setOpen(nameKey(next[0]?.location));
       undoToast(`Deleted ${location}`, async () => {
         try {
-          await apiClient.savePayrollPlan({ location, crew_schedule });
-          await refresh();
+          const back = await apiClient.savePayrollPlan({ location, crew_schedule });
+          if (unsaved) drafts.write(draftOwner, draftKey, unsaved, undefined, back.created_at);
+          await refresh().catch(() => withPlan(back));
           setOpen(nameKey(location));
         } catch (error) {
           toast.error("Not brought back", { description: error.message });
@@ -241,6 +265,8 @@ function Editor({ plans, setPlans, open, setOpen }) {
       });
     } catch (error) {
       toast.error("Not deleted", { description: error.message });
+    } finally {
+      setRemoving(false);
     }
   };
 
@@ -250,14 +276,14 @@ function Editor({ plans, setPlans, open, setOpen }) {
         {plans.length > 0 && (
           <section className={cardClass}>
             <label htmlFor="plan-picker" className="mb-1 block text-sm font-medium text-zinc-200">Plan for which truck or location?</label>
-            <select id="plan-picker" className={`${fieldClass} max-w-sm`} value={open} onChange={(event) => setOpen(event.target.value)} data-testid="plan-picker">
+            <select id="plan-picker" className={`${fieldClass} max-w-sm`} value={open} disabled={busy} onChange={(event) => setOpen(event.target.value)} data-testid="plan-picker">
               {plans.map((item) => <option key={item.id} value={nameKey(item.location)}>{item.location}</option>)}
               {open === NEW && <option value={NEW}>New plan (not saved)</option>}
             </select>
             <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" className={secondaryButton} disabled={open === NEW} onClick={() => startNew()}><FilePlus2 className="h-4 w-4" aria-hidden="true" /> New</button>
-              <button type="button" className={secondaryButton} disabled={!ready} onClick={copy}><Copy className="h-4 w-4" aria-hidden="true" /> Copy</button>
-              {current && <button type="button" className={secondaryButton} onClick={remove}><Trash2 className="h-4 w-4" aria-hidden="true" /> Delete</button>}
+              <button type="button" className={secondaryButton} disabled={open === NEW || busy} onClick={() => startNew()}><FilePlus2 className="h-4 w-4" aria-hidden="true" /> New</button>
+              <button type="button" className={secondaryButton} disabled={!ready || busy} onClick={copy}><Copy className="h-4 w-4" aria-hidden="true" /> Copy</button>
+              {current && <button type="button" className={secondaryButton} disabled={busy} onClick={remove}><Trash2 className="h-4 w-4" aria-hidden="true" /> Delete</button>}
             </div>
           </section>
         )}
@@ -350,7 +376,7 @@ function Editor({ plans, setPlans, open, setOpen }) {
         </section>
 
         <div className="flex flex-wrap gap-3">
-          <button type="submit" className={primaryButton} disabled={!ready || work.saving} data-testid="save-payroll-btn">
+          <button type="submit" className={primaryButton} disabled={!ready || busy} data-testid="save-payroll-btn">
             <Save className="h-4 w-4" aria-hidden="true" /> {work.saving ? "Saving…" : "Save plan"}
           </button>
           <button type="button" className={secondaryButton} disabled={!plan.crew.length} onClick={() => window.print()} data-testid="export-report-btn">

@@ -2,16 +2,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { drafts, same } from "@/lib/drafts.mjs";
 
+const shownBy = ({ draft, start }) => (draft === undefined ? start : draft);
+
 /**
  * A half-filled form that survives a reload, a trip to another screen and signing in. For tools
  * with lists, where each entry is saved on its own.
  *
  *   const draft = useDraft(key, initial);
  *
- * initial: an empty form, or the record being edited (put its id in the key). Call clear() once
- * the entry is saved. Wait for ready before showing the form.
+ * initial: an empty form, or the record being edited (put its id in the key). Wait for ready before
+ * showing the form. clear() throws the changes away.
  * version: when that record was saved (its created_at). draft.base is then the save that the changes
- * were started from, for apiClient. After saving while someone kept typing, call rebase(created_at).
+ * were started from, for apiClient.
+ * Saving: call saving() when a save begins, and what it returns once that save worked, with its
+ * created_at. What was typed meanwhile stays unsaved, on top of it, and is returned.
  */
 export default function useDraft(key, initial, version) {
   const { loading, draftOwner } = useAuth();
@@ -22,6 +26,11 @@ export default function useDraft(key, initial, version) {
   const [state, setState] = useState({ ready: false, draft: undefined, restored: false, error: "" });
   const current = useRef({ ...state, start });
   Object.assign(current.current, { start, version });
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   const update = useCallback((next) => {
     current.current = { ...current.current, ...next };
@@ -60,11 +69,16 @@ export default function useDraft(key, initial, version) {
     update({ draft: undefined, restored: false, error: "" });
   }, [update]);
 
-  const rebase = useCallback((base) => {
-    const now = current.current;
-    if (!now.ready || now.draft === undefined) return;
-    drafts.write(now.owner, now.key, now.draft, (message) => update({ error: message }), base);
-    update({ base });
+  const saving = useCallback(() => {
+    const { owner, key: sentKey } = current.current;
+    const sent = shownBy(current.current);
+    return (base) => {
+      const now = current.current;
+      const here = mounted.current && now.owner === owner && now.key === sentKey;
+      const left = drafts.settle(owner, sentKey, sent, base, here ? shownBy(now) : undefined);
+      if (here) update({ draft: left, base, restored: false, error: "" });
+      return left;
+    };
   }, [update]);
 
   const ready = state.ready && state.owner === draftOwner && state.key === key;
@@ -76,7 +90,7 @@ export default function useDraft(key, initial, version) {
     restored: ready && state.restored,
     error: state.error,
     base: (ready && state.draft !== undefined ? state.base : undefined) ?? version,
-    rebase,
+    saving,
     clear,
     discard: clear,
   };

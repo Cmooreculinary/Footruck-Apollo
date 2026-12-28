@@ -43,7 +43,11 @@
                     if (failed || !name || name.indexOf(location.origin + "/") !== 0) return;
                     failed = true;
                     var count = 3;
-                    try { count = Number(sessionStorage.getItem(key)) || 0; sessionStorage.setItem(key, count + 1); } catch (e) { /* no storage: only say it */ }
+                    try {
+                        var before = Number(sessionStorage.getItem(key)) || 0;
+                        sessionStorage.setItem(key, before + 1);
+                        count = before; // only once it is really kept: without a count this would go on forever
+                    } catch (e) { /* not allowed, or full: only say it */ }
                     if (count < 3) return setTimeout(function () { location.reload(); }, [1000, 4000, 10000][count]);
                     try { sessionStorage.removeItem(key); } catch (e) { /* as above */ }
                     var boot = document.getElementById("boot");

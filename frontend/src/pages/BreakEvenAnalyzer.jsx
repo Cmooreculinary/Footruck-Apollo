@@ -20,6 +20,7 @@ import { monthlyPay, summarizeCrew } from "@/lib/payrollPlan.mjs";
 import { roundMoney } from "@/lib/numbers.mjs";
 import { pdfFailed } from "@/lib/loadProblem";
 import { saveFile } from "@/lib/saveFile";
+import { notKept } from "@/lib/savedToast";
 import { undoToast } from "@/lib/undoToast";
 
 const OPEN_KEY = "apollo.breakEven.open";
@@ -72,19 +73,32 @@ function Editor({ list, setList, open, setOpen }) {
     setList(next);
     return next;
   }, [setList]);
+  // The same change here, for when the server did it but the list cannot be fetched again just now.
+  const withRecord = (record) => setList((now) => [record, ...now.filter((item) => nameKey(item.name) !== nameKey(record.name))]);
 
+  const fetched = useRef(null); // { key, record }: what the server just answered, so opening it need not wait for it again
   const work = useSavedWork({
     key: `break-even:${open}`,
-    load: async () => (await refresh()).find((item) => nameKey(item.name) === open) ?? null,
+    load: async () => {
+      const got = fetched.current;
+      fetched.current = null;
+      return got?.key === open ? got.record : (await refresh()).find((item) => nameKey(item.name) === open) ?? null;
+    },
     save: (value, name, { base }) => {
       const key = nameKey(name);
       return apiClient.saveBreakEvenScenario(toScenario(value, name), {
         base: baseFor({ base, same: key === open, replacing: list.some((item) => nameKey(item.name) === key) }),
       });
     },
-    afterSave: async (_record, name) => {
-      await refresh().catch(() => {});
-      setOpen(nameKey(name));
+    afterSave: async (record, name) => {
+      const key = nameKey(name);
+      await refresh().catch(() => withRecord(record));
+      // After the last wait: typing may have gone on until now.
+      if (key !== open) {
+        fetched.current = { key, record };
+        drafts.follow(draftOwner, `break-even:${open}`, `break-even:${key}`, record.created_at, notKept);
+      }
+      setOpen(key);
     },
     onOther: (_value, name) => setOpen(nameKey(name)),
     fromSaved: fromScenario,
@@ -203,8 +217,6 @@ function Editor({ list, setList, open, setOpen }) {
   // ---- versions ----
   const saveAs = (name) => {
     setDialog(null);
-    const key = nameKey(name);
-    if (key !== open) drafts.remove(draftOwner, `break-even:${key}`);
     work.save(name);
   };
   const missingPrice = () => {
@@ -224,17 +236,29 @@ function Editor({ list, setList, open, setOpen }) {
   };
   const askName = () => { if (!missingPrice()) setDialog({ type: "name", name: "" }); };
 
+  const [removing, setRemoving] = useState(false);
+  const busy = work.saving || removing; // the version on screen stays there meanwhile
   const remove = async (record) => {
+    setRemoving(true);
     try {
       await apiClient.deleteBreakEvenScenario(record.id);
-      const next = await refresh();
+      // Its unsaved changes go with it, and come back with it.
+      const draftKey = `break-even:${nameKey(record.name)}`;
+      const unsaved = drafts.read(draftOwner, draftKey);
+      drafts.remove(draftOwner, draftKey);
+      const rest = list.filter((item) => item.id !== record.id);
+      const next = await refresh().catch(() => { setList(rest); return rest; });
       const wasOpen = nameKey(record.name) === open;
-      if (wasOpen) setOpen(nameKey(next[0]?.name));
+      if (wasOpen) {
+        fetched.current = { key: nameKey(next[0]?.name), record: next[0] ?? null };
+        setOpen(nameKey(next[0]?.name));
+      }
       const { id, created_at, ...fields } = record;
       undoToast(`Deleted ${record.name}`, async () => {
         try {
-          await apiClient.saveBreakEvenScenario(fields);
-          await refresh();
+          const back = await apiClient.saveBreakEvenScenario(fields);
+          if (unsaved) drafts.write(draftOwner, draftKey, unsaved, undefined, back.created_at);
+          await refresh().catch(() => withRecord(back));
           if (wasOpen) setOpen(nameKey(record.name));
         } catch (error) {
           toast.error("Not brought back", { description: error.message });
@@ -242,6 +266,8 @@ function Editor({ list, setList, open, setOpen }) {
       });
     } catch (error) {
       toast.error("Not deleted", { description: error.message });
+    } finally {
+      setRemoving(false);
     }
   };
 
@@ -317,10 +343,10 @@ function Editor({ list, setList, open, setOpen }) {
               const isOpen = nameKey(item.name) === open;
               return (
                 <li key={item.id} className={`flex max-w-full items-center rounded-xl border ${isOpen ? "border-[#EC5B13]" : "border-white/15"}`}>
-                  <button type="button" aria-pressed={isOpen} onClick={() => setOpen(nameKey(item.name))} className="min-h-[44px] min-w-0 break-words px-4 text-left text-sm font-semibold">
+                  <button type="button" aria-pressed={isOpen} disabled={busy} onClick={() => setOpen(nameKey(item.name))} className="min-h-[44px] min-w-0 break-words px-4 text-left text-sm font-semibold disabled:opacity-60">
                     {item.name}{isOpen && <span className="ml-2 text-xs font-normal text-zinc-400">open</span>}
                   </button>
-                  <button type="button" aria-label={`Delete ${item.name}`} onClick={() => remove(item)} className="flex h-11 w-11 shrink-0 items-center justify-center text-zinc-400 hover:text-white">
+                  <button type="button" aria-label={`Delete ${item.name}`} disabled={busy} onClick={() => remove(item)} className="flex h-11 w-11 shrink-0 items-center justify-center text-zinc-400 hover:text-white disabled:opacity-60">
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </li>
@@ -421,10 +447,10 @@ function Editor({ list, setList, open, setOpen }) {
               {notCounted(value).map((item) => <li key={item}>{item}</li>)}
             </ul>
             <div className="mt-5 flex flex-wrap gap-3">
-              <button type="button" className={primaryButton} disabled={!ready || work.saving} onClick={() => save(currentName ?? FIRST_NAME)} data-testid="save-plan-btn">
+              <button type="button" className={primaryButton} disabled={!ready || busy} onClick={() => save(currentName ?? FIRST_NAME)} data-testid="save-plan-btn">
                 <Save className="h-4 w-4" aria-hidden="true" /> {currentName ? `Save ${currentName.length > 18 ? "this version" : currentName}` : "Save"}
               </button>
-              <button type="button" className={secondaryButton} disabled={!ready || work.saving} onClick={askName}>Save as new</button>
+              <button type="button" className={secondaryButton} disabled={!ready || busy} onClick={askName}>Save as new</button>
               <button type="button" className={secondaryButton} disabled={exporting || !ready} onClick={exportPdf} data-testid="export-pdf-btn">
                 <FileDown className="h-4 w-4" aria-hidden="true" /> {exporting ? "Making PDF…" : "Download PDF"}
               </button>

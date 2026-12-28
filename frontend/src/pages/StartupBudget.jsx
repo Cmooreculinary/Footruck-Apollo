@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Plus, Printer, X } from "lucide-react";
 import { toast } from "sonner";
@@ -136,10 +136,14 @@ const Budget = () => {
   const [scenarios, setScenarios] = useState([]);
   const [dialog, setDialog] = useState(null);
 
+  const onScreen = useRef(truckId);
+  onScreen.current = truckId;
   const fetchPlan = async () => {
     const [work, versions] = await Promise.all([apiClient.getBusinessPlan(truckId), apiClient.getBreakEvenScenarios()]);
-    setSaved(work);
-    setScenarios(versions);
+    if (onScreen.current === truckId) { // an answer for the truck before this one can come late
+      setSaved(work);
+      setScenarios(versions);
+    }
     return work;
   };
   const work = useSavedWork({
@@ -147,7 +151,8 @@ const Budget = () => {
     load: async () => (ready ? (await fetchPlan()).budget : null),
     save: async (value, _options, { base }) => {
       const record = await apiClient.saveStartupBudget(toServer(value), truckId, { base });
-      await fetchPlan();
+      // The plan below shows it too, also when the rest of it cannot be fetched again just now.
+      await fetchPlan().catch(() => onScreen.current === truckId && setSaved((now) => now && { ...now, budget: record }));
       return record;
     },
     fromSaved: fromServer,
@@ -165,7 +170,7 @@ const Budget = () => {
     );
   }
   const budget = work.value;
-  if (!ready || !budget || !saved) return <p role="status">Loading…</p>;
+  if (!ready || !budget || !saved) return <>{ready && picker}<p role="status">Loading…</p></>;
 
   const change = (update) => work.setValue((current) => ({ ...current, ...update }));
   const changeLines = (key) => (update) => work.setValue((current) => ({ ...current, [key]: update(current[key]) }));
@@ -197,12 +202,14 @@ const Budget = () => {
     change({ monthly: lines.map((line) => ({ key: newKey(), label: line.label, amount: line.amount === "" ? null : line.amount })) });
     undoToast(`Bills copied from ${scenario.name}`, () => change({ monthly: before }));
   };
+  // The same change here, for when the server did it but the list cannot be fetched again just now.
+  const withVersion = (version) => setScenarios((now) => now.map((item) => (item.name === version.name ? version : item)));
   const sendTo = async (scenario) => {
     setDialog(null);
     const { id, created_at, ...before } = scenario;
     const { scenario: next, total } = breakEvenWithBills(scenario, linesToSave(budget.monthly), totals.loanPayment);
     try {
-      await apiClient.saveBreakEvenScenario(next);
+      const sent = await apiClient.saveBreakEvenScenario(next);
       // Unsaved changes on the Break-Even screen keep, with these bills in them.
       const draftKey = `break-even:${scenario.name.trim().toLowerCase()}`;
       const draft = drafts.read(draftOwner, draftKey);
@@ -211,12 +218,12 @@ const Budget = () => {
         drafts.write(draftOwner, draftKey, { ...draft, mode, bills, total: null });
         drafts.flush();
       }
-      await fetchPlan();
+      await fetchPlan().catch(() => withVersion(sent));
       undoToast(`${scenario.name} now has ${formatDollars(total)} of bills a month`, async () => {
         try {
-          await apiClient.saveBreakEvenScenario(before);
+          const back = await apiClient.saveBreakEvenScenario(before);
           if (draft) drafts.write(draftOwner, draftKey, draft);
-          await fetchPlan();
+          await fetchPlan().catch(() => withVersion(back));
         } catch (error) {
           toast.error("Not undone", { description: error.message });
         }
