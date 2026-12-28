@@ -1,13 +1,19 @@
 // Moving work saved on this device into the account, at sign-up, sign-in or later from Account.
 // Each thing moves on its own and leaves the device only once the account has it (or the person
 // chose the account's version), so one refusal or a lost connection loses nothing.
+import { getPaintById } from "../config/paintCatalog.js";
 import { TRUCK_UPGRADES } from "../config/upgrades.js";
+import { vehicleById } from "../config/vehicles.js";
 import { same } from "./drafts.mjs";
+import { formatMoney } from "./numbers.mjs";
 import { summarizeCrew } from "./payrollPlan.mjs";
+import { STATUSES, formatDate } from "./permits.mjs";
+import { GROUPS } from "./planSteps.mjs";
 
 const EQUIPMENT_BUILD = "Equipment Build";
 const nameKey = (value) => String(value ?? "").trim().toLowerCase();
-const money = (value) => `$${Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+// "$4,500" for round sums, "$2.60" otherwise.
+const money = (value) => formatMoney(Number(value || 0)).replace(/\.00$/, "");
 const count = (number, one, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
 const oldestFirst = (items) => [...items].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
 const last = (items) => oldestFirst(items).at(-1);
@@ -28,18 +34,27 @@ const PERMIT_FIELDS = ["name", "category", "status", "due_date", "notes"];
 const PRACTICE_FIELDS = ["scenario_id", "selected_answer", "is_correct", "progress_percent", "revenue", "satisfaction"];
 
 const DESCRIBE = {
-  design: (design) => [design.business_name ? `"${design.business_name}"` : "No name yet", design.base_model?.replaceAll("_", " ")]
-    .filter(Boolean).join(", "),
+  design: (design) => [
+    design.business_name ? `"${design.business_name}"` : "No name yet",
+    vehicleById[design.base_model]?.name, design.paint_id && getPaintById(design.paint_id)?.name,
+  ].filter(Boolean).join(", "),
   kitchen: (layout) => `${count(layout.equipment.length, "piece")}${layout.estimated_cost ? `, ${money(layout.estimated_cost)}` : ""}`,
   equipment: (batch) => `${count(batch.ingredients.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0), "piece")}, ${money(batch.total_batch_cost)}`,
   recipe: (recipe) => `${count(recipe.ingredients.length, "ingredient")}, ${money(recipe.cost_per_serving)} a serving`,
-  customers: (profile) => profile.archetypes.join(", ") || "No groups picked",
+  customers: (profile) => profile.archetypes.map((group) => GROUPS[group] || group).join(", ") || "No groups picked",
   dish: (dish) => dish.name || "No name yet",
   breakEven: (plan) => `Fixed costs ${money(plan.fixed_expenses)}, price ${money(plan.avg_menu_price)}`,
   payroll: (plan) => `${count(plan.crew_schedule.length, "person", "people")}, ${money(summarizeCrew(plan.crew_schedule).wages / 100)} a week`,
-  permit: (permit) => [permit.status.replace("_", " "), permit.due_date].filter(Boolean).join(", due "),
-  checklist: (list) => `${count(list.done.length, "step")} checked${list.launch_date ? `, opening ${list.launch_date}` : ""}`,
+  permit: (permit) => [Object.fromEntries(STATUSES)[permit.status], permit.due_date && formatDate(permit.due_date)].filter(Boolean).join(", due "),
+  checklist: (list) => `${count(list.done.length, "step")} checked${list.launch_date ? `, opening ${formatDate(list.launch_date)}` : ""}`,
   practice: (answers) => `${answers.length} answered, ${answers.filter((item) => item.is_correct).length} right`,
+};
+
+/** ", saved Dec 27 at 10:42 PM", to tell two versions apart. Empty when we do not know. */
+export const savedWhen = (record) => {
+  const date = new Date(record?.updated_at || record?.created_at || NaN);
+  if (Number.isNaN(date.getTime())) return "";
+  return `, saved ${date.toLocaleDateString("en-US", { month: "short", day: "numeric" })} at ${date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
 };
 
 /** Everything saved on a device, one entry per thing a person would recognize. */
@@ -113,7 +128,7 @@ export const planMove = async (api, data) => {
   const single = (item, theirs) => {
     if (!theirs) return { ...item, action: "add" };
     if (alike(item.record, theirs)) return { ...item, action: "same" };
-    return { ...item, action: "choose", theirs, theirDetail: DESCRIBE[item.kind](theirs) };
+    return { ...item, action: "choose", theirs, theirDetail: DESCRIBE[item.kind](theirs), when: savedWhen(item.record), theirWhen: savedWhen(theirs) };
   };
   const room = {};
   const planned = items.map((item) => {

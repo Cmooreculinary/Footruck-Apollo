@@ -78,5 +78,6 @@ test("shared pieces keep their promises", () => {
   assert.match(source("src/components/Dialog.jsx"), /useBackToClose\(open, onClose\)/);
   assert.match(source("src/components/Dialog.jsx"), /showModal\(\)/);
   assert.match(source("src/lib/undoToast.js"), /duration: 8000/);
-  assert.match(source("src/lib/undoToast.js"), /height: 44/);
+  assert.match(source("src/App.jsx"), /actionButtonStyle: \{[^}]*height: 44/);
+  assert.match(source("src/components/Dialog.jsx"), /!m-auto/); // a page's spacing rules must not push it to the top
 });

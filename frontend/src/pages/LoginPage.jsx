@@ -3,11 +3,14 @@ import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { Truck, Eye, EyeOff, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
+import Dialog from "@/components/Dialog";
+import LegalText from "@/components/LegalText";
 import MoveWork from "@/components/MoveWork";
 import { fieldClass, primaryButton, secondaryButton } from "@/components/PageShell";
 import SEO from "@/components/SEO";
 import RecoveryCode from "@/components/RecoveryCode";
 import SupportLink from "@/components/SupportLink";
+import { LEGAL, LEGAL_DRAFT } from "@/config/legal";
 import { apiClient } from "@/lib/api";
 import { deviceStore } from "@/lib/deviceStore.mjs";
 import { HOME_AFTER_SIGN_IN, safeNext } from "@/lib/nextPath.mjs";
@@ -65,6 +68,7 @@ const LoginPage = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(null); // [field, sentence]
+  const [reading, setReading] = useState(null); // "terms" or "privacy", over the form so nothing typed is lost
   const [pending, setPending] = useState(() => pendingRecovery.get());
   // Set once this screen has signed someone in: what it is still doing before sending them on.
   const [after, setAfter] = useState(null); // { next, newAccount, step: "leave" | "move" }
@@ -73,9 +77,14 @@ const LoginPage = () => {
   const { user, loading, service, authError, completeSignIn, checkAuth } = useAuth();
 
   const switchMode = (nextMode) => {
+    // The password that did not work is not the new one.
+    if (nextMode === "reset" || mode === "reset") setValues((now) => ({ ...now, password: "" }));
     setMode(nextMode);
     setProblem(null);
   };
+  const readLink = (document, words) => (
+    <button type="button" onClick={() => setReading(document)} className="inline-flex min-h-[44px] items-center underline" data-testid={`read-${document}`}>{words}</button>
+  );
 
   const field = (key, id) => ({
     id,
@@ -111,7 +120,7 @@ const LoginPage = () => {
       const newAccount = mode === "register";
       const waiting = deviceHasWork();
       if (code) {
-        const entry = { code, userId: account.user_id, next, newAccount };
+        const entry = { code, userId: account.user_id, next, newAccount, wasReset: mode === "reset" };
         pendingRecovery.set(entry);
         setPending(entry);
       }
@@ -144,7 +153,7 @@ const LoginPage = () => {
   const goOn = useCallback(() => navigate(after?.next || next, { replace: true }), [navigate, after, next]);
 
   if (pending && (!user || user.user_id === pending.userId)) {
-    return <Frame title="Save your recovery code"><RecoveryCode code={pending.code} onDone={codeSaved} /></Frame>;
+    return <Frame title="Save your recovery code"><RecoveryCode code={pending.code} replaced={pending.wasReset && "Your password is changed."} onDone={codeSaved} /></Frame>;
   }
   if (after?.step === "move") {
     return <Frame title="Your saved work"><MoveWork newAccount={after.newAccount} onDone={goOn} /></Frame>;
@@ -190,6 +199,10 @@ const LoginPage = () => {
           Use the recovery code you saved when you made your account. Without that code nobody can open the account, us included.{" "}
           <SupportLink className="underline" />
         </p>
+      )}
+
+      {mode === "register" && deviceHasWork() && (
+        <p className="mb-4 text-sm text-zinc-300" data-testid="work-comes-along">The work saved on this device comes with you into your account.</p>
       )}
 
       <form onSubmit={handleSubmit} noValidate className="space-y-4" aria-busy={busy}>
@@ -247,8 +260,8 @@ const LoginPage = () => {
         {mode === "reset" ? "Back to sign in" : "Forgot your password?"}
       </button>
       {mode === "register" && (
-        <p className="mt-2 text-center text-xs text-zinc-400">
-          By creating an account you agree to the <Link to="/terms" className="underline">terms</Link> and <Link to="/privacy" className="underline">privacy policy</Link>.
+        <p className="mt-2 text-center text-sm text-zinc-400" data-testid="legal-line">
+          {LEGAL_DRAFT ? "Still drafts, read them first:" : "By creating an account you agree to the"} {readLink("terms", "terms")} and {readLink("privacy", "privacy policy")}.
         </p>
       )}
       <p className="mt-2 text-center">
@@ -256,6 +269,9 @@ const LoginPage = () => {
           {params.get("next") ? "← Go back without signing in" : "← Back to home"}
         </Link>
       </p>
+      <Dialog open={Boolean(reading)} onClose={() => setReading(null)} title={reading ? LEGAL[reading].title : ""}>
+        {reading && <LegalText document={reading} heading="h3" />}
+      </Dialog>
     </Frame>
   );
 };

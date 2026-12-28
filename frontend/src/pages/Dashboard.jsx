@@ -7,6 +7,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { getPaintById, paintLayerFor } from "@/config/paintCatalog";
 import { SECTIONS } from "@/config/tools";
 import { vehicleById } from "@/config/vehicles";
+import { signInPath } from "@/lib/nextPath.mjs";
 import { localDate } from "@/lib/permits.mjs";
 import { planSteps } from "@/lib/planSteps.mjs";
 
@@ -27,51 +28,75 @@ const YourTruck = ({ design }) => {
 // Opened from an iPhone's home screen, the app keeps its own storage, apart from Safari's.
 const onHomeScreen = navigator.standalone === true;
 
+const textLink = "inline-flex items-center font-semibold text-[#F4793B] underline";
+
 const SavedWhere = ({ empty }) => {
-  const { user, loading, service, authError, logout } = useAuth();
+  const { user, loading, service, authError, sessionEnded, logout } = useAuth();
   if (loading || authError) return null;
   if (user) {
     return (
-      <p className="flex flex-wrap items-center justify-between gap-2 text-sm text-zinc-400" data-testid="saved-where">
-        <span className="min-w-0 break-words">Signed in as {user.name || user.email}. Your work is saved in your account.</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-zinc-400" data-testid="saved-where">
+        <p className="min-w-0 break-words">
+          Signed in as {user.name || user.email}. Your work is saved in your account. <Link to="/account" className={textLink}>Open Account</Link>
+        </p>
         <button type="button" onClick={logout} className={secondaryButton} data-testid="logout-btn">Sign out</button>
-      </p>
+      </div>
     );
   }
+  // The bar at the top already says that they were signed out, and offers the way back.
+  if (sessionEnded && empty) return null;
   return (
     <div className="text-sm text-zinc-400" data-testid="saved-where">
-      <p>
-        <strong className="font-semibold text-zinc-200">Your work is saved on this device.</strong>{" "}
-        {onHomeScreen ? "Deleting this app from your home screen erases it." : "Clearing your browser erases it, and an iPhone may erase it after about a week without a visit."}
-      </p>
+      {empty ? (
+        <p>
+          <strong className="font-semibold text-zinc-200">No account needed.</strong> Your work is saved on this device as you go.
+          {service?.accounts && <> Have an account? <Link to={signInPath("/dashboard")} className={textLink}>Sign in to see your plan</Link></>}
+        </p>
+      ) : (
+        <p>
+          <strong className="font-semibold text-zinc-200">Your work is saved on this device.</strong>{" "}
+          {onHomeScreen ? "Deleting this app from your home screen erases it." : "Clearing your browser erases it, and an iPhone may erase it after about a week without a visit."}
+        </p>
+      )}
       {onHomeScreen && empty && (
         <p>
           Did you start in Safari? That work is still there. Open Account in Safari, tap Download a copy, then restore it on the{" "}
-          <Link to="/account" className="inline-flex items-center font-semibold text-[#F4793B] underline">Account screen</Link> here.
+          <Link to="/account" className={textLink}>Account screen</Link> here.
         </p>
       )}
-      {service?.accounts && (
-        <p>
-          <Link to="/login?next=%2Fdashboard" className="inline-flex items-center font-semibold text-[#F4793B] underline">Make a free account to keep it everywhere</Link>
-        </p>
+      {service?.accounts && !empty && (
+        <p><Link to={signInPath("/dashboard", true)} className={textLink}>Make a free account to keep it everywhere</Link></p>
       )}
     </div>
   );
 };
 
 const Dashboard = () => {
-  const summary = useSummary();
+  const { summary, status, retry } = useSummary();
+  const { sessionEnded } = useAuth();
   const steps = planSteps(summary, localDate());
   const done = steps.filter((step) => step.done).length;
   const next = steps.find((step) => !step.done);
-  const loading = summary === undefined;
+  const empty = !Object.values(summary || {}).some(Boolean);
+  // Never say "0 of 8" about a plan that could not be looked at.
+  const unknown = !summary || (sessionEnded && empty);
+  const intro = status === "loading" ? "Looking for your saved work…"
+    : unknown ? "Eight steps to opening day." : `${done} of ${steps.length} steps done.`;
 
   return (
-    <PageShell title="Home" heading="Your food truck plan" path="/dashboard" intro={loading ? "Looking for your saved work…" : `${done} of ${steps.length} steps done.`}>
+    <PageShell title="Home" heading="Your food truck plan" path="/dashboard" intro={intro}>
       <div className="space-y-5" data-testid="dashboard">
-        {loading ? (
+        {status === "failed" && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/40 bg-amber-400/10 p-4 text-sm" data-testid="plan-not-loaded">
+            <p className="min-w-0 flex-1 basis-56">
+              <strong className="font-semibold">{summary ? "This may be out of date." : "We could not load your plan."}</strong> Your saved work is safe. Check your connection, then try again.
+            </p>
+            <button type="button" onClick={retry} className={secondaryButton}>Try again</button>
+          </div>
+        )}
+        {status === "loading" ? (
           <div className="h-[76px] animate-pulse rounded-2xl bg-white/[0.06]" role="status" aria-label="Loading your plan" />
-        ) : (
+        ) : !unknown && (
           <Link to={next ? next.path : "/launch-checklist"} className="flex min-h-[76px] items-center justify-between gap-3 rounded-2xl bg-[#EC5B13] px-5 py-3 text-[#0D0D0D] hover:bg-[#F2742F]" data-testid="next-step">
             <span>
               <span className="block text-sm font-semibold">{next ? (done ? "Next step" : "Start here") : "All 8 steps done"}</span>
@@ -81,7 +106,7 @@ const Dashboard = () => {
           </Link>
         )}
 
-        <SavedWhere empty={!loading && !Object.values(summary || {}).some(Boolean)} />
+        {status === "ready" && <SavedWhere empty={empty} />}
 
         {vehicleById[summary?.design?.vehicle] && <YourTruck design={summary.design} />}
 

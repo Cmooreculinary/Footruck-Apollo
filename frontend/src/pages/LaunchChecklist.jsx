@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Check } from "lucide-react";
-import { toast } from "sonner";
 import PageShell, { cardClass, fieldClass, secondaryButton } from "@/components/PageShell";
 import { useAuth } from "@/contexts/AuthContext";
+import useOnReturn from "@/hooks/useOnReturn";
 import { toolByPath } from "@/config/tools";
 import { apiClient } from "@/lib/api";
 import { LAUNCH_PHASES, createChecklistSaver, daysUntil, launchProgress, toolProgress } from "@/lib/launchChecklist.mjs";
+import { notSavedToast } from "@/lib/savedToast";
 import { dateProblem, localDate } from "@/lib/permits.mjs";
 
 const countdown = (days) => {
@@ -17,14 +18,13 @@ const countdown = (days) => {
 };
 
 // One saver for the whole app, so a save still on its way is finished before the list is read again.
-// keepalive lets a tick made just before the page closes still arrive.
-const saver = createChecklistSaver((plan) => apiClient.request("/api/launch-checklist", { method: "PUT", body: JSON.stringify(plan), keepalive: true }));
+const saver = createChecklistSaver((change) => apiClient.changeLaunchChecklist(change));
 
 // An opening date may be up to a year back.
 const earliestOpening = (today) => `${Number(today.slice(0, 4)) - 1}${today.slice(4)}`;
 
 /** Saves once the date is whole and sensible, not on every key. */
-const OpeningDate = ({ value, onSave }) => {
+const OpeningDate = ({ value, onSave, saved }) => {
   const [text, setText] = useState(value);
   const [error, setError] = useState("");
   const pending = useRef(null);
@@ -74,19 +74,22 @@ const OpeningDate = ({ value, onSave }) => {
         />
       </label>
       {error && <p role="alert" className="mt-1 max-w-xs text-sm text-red-300">{error} Not saved.</p>}
+      {saved && !error && <SavedMark className="mt-1 block" />}
     </div>
   );
 };
 
+const SavedMark = ({ className = "" }) => <span role="status" className={`text-sm font-semibold text-emerald-300 ${className}`} data-testid="saved-mark">Saved</span>;
+
 const LaunchChecklist = () => {
   const { user, loading } = useAuth();
+  const navigate = useNavigate();
   const userId = user?.user_id;
   const [plan, setPlan] = useState(null);
   const [summary, setSummary] = useState(null);
   const [loadError, setLoadError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const latest = useRef(null);
-  latest.current = plan;
+  const [savedId, setSavedId] = useState(null); // the step just saved, or "date"
 
   useEffect(() => {
     if (loading) return undefined;
@@ -97,7 +100,7 @@ const LaunchChecklist = () => {
       .then((saved) => {
         if (!current) return;
         saver.loaded(saved);
-        setPlan(saved);
+        setPlan(saver.shown());
       })
       .catch((error) => { if (current) setLoadError(error.message); });
     // The lines beside the steps are extra: the list works without them.
@@ -105,26 +108,33 @@ const LaunchChecklist = () => {
     return () => { current = false; };
   }, [loading, userId, attempt]);
 
-  const save = async (changes) => {
-    const next = { ...latest.current, ...changes };
-    latest.current = next;
-    setPlan(next);
-    const failed = await saver.change(next);
-    if (!failed) return;
-    setPlan(failed.plan);
-    toast.error("Not saved, so it was put back", { description: failed.error.message });
+  // Back from another phone, tab or app: show what was checked off there.
+  useOnReturn(() => {
+    if (!plan) return;
+    saver.settled().then(() => apiClient.getLaunchChecklist()).then((saved) => {
+      saver.loaded(saved);
+      setPlan(saver.shown());
+    }).catch(() => {});
+    apiClient.getSummary().then(setSummary).catch(() => {});
+  });
+
+  const save = async (id, change) => {
+    setSavedId(null);
+    const saving = saver.change(change);
+    setPlan(saver.shown());
+    const error = await saving;
+    setPlan(saver.shown());
+    if (!error) setSavedId(id);
+    else notSavedToast(error, { title: "Not saved, so it was put back", path: "/launch-checklist", navigate, id: "checklist" });
   };
-  const toggle = (id) => {
-    const { done } = latest.current;
-    save({ done: done.includes(id) ? done.filter((item) => item !== id) : [...done, id] });
-  };
+  const toggle = (id) => save(id, plan.done.includes(id) ? { uncheck: [id] } : { check: [id] });
 
   const today = localDate();
   const progress = plan && launchProgress(plan.done);
   const shows = toolProgress(summary, today);
 
   return (
-    <PageShell path="/launch-checklist" intro="Work through these before you open. You check them off yourself, and nothing here is an approval." wide>
+    <PageShell path="/launch-checklist" intro="Work through these before you open. Each tick saves by itself. Nothing here is an approval." wide>
       {loadError && (
         <div className={cardClass}>
           <p role="alert" className="mb-3 text-red-300">Your checklist could not be loaded. {loadError}</p>
@@ -142,7 +152,7 @@ const LaunchChecklist = () => {
                 <div className="h-full rounded-full bg-[#EC5B13] transition-all" style={{ width: `${(progress.done / progress.total) * 100}%` }} />
               </div>
             </div>
-            <OpeningDate value={plan.launch_date || ""} onSave={(date) => save({ launch_date: date || null })} />
+            <OpeningDate value={plan.launch_date || ""} onSave={(date) => save("date", { launch_date: date || null })} saved={savedId === "date"} />
           </section>
           <div className="grid gap-5 lg:grid-cols-3">
             {LAUNCH_PHASES.map((phase) => {
@@ -162,6 +172,7 @@ const LaunchChecklist = () => {
                         <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm">
                           <input type="checkbox" className="h-6 w-6 shrink-0 accent-[#EC5B13]" checked={plan.done.includes(item.id)} onChange={() => toggle(item.id)} data-testid={`step-${item.id}`} />
                           <span className={plan.done.includes(item.id) ? "text-zinc-400 line-through" : "text-zinc-100"}>{item.label}</span>
+                          {savedId === item.id && <SavedMark className="ml-auto" />}
                         </label>
                         {item.to && (
                           <div className="ml-9">

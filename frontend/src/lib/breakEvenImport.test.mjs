@@ -35,8 +35,12 @@ test("what cannot be read is listed with the reason, never guessed", () => {
 });
 
 test("files that hold nothing say so in plain words", () => {
-  for (const [name, text] of [["a.csv", "color,size\nred,4"], ["a.csv", ""], ["a.json", "[]"], ["a.json", "null"]]) {
+  for (const [name, text] of [["a.csv", ""], ["a.json", "[]"], ["a.json", "null"], ["a.csv", "Item,Amount\nPlate price,abc"]]) {
     assert.throws(() => readBreakEvenFile(name, text), /Nothing in that file could be read/, text);
+  }
+  // A wrong file is named as one, without repeating what is in it.
+  for (const text of ["color,size\nred,4", `<html>${"secret ".repeat(500)}</html>`]) {
+    assert.throws(() => readBreakEvenFile("a.csv", text), (error) => /does not look like our template/.test(error.message) && error.message.length < 200, text.slice(0, 20));
   }
   assert.throws(() => readBreakEvenFile("a.json", "{bad"), (error) => /could not be read/.test(error.message) && !/position|JSON/.test(error.message));
   assert.throws(() => readBreakEvenFile("a.xlsx", "PK\u0003\u0004"), /Excel/);

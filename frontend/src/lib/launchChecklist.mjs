@@ -1,4 +1,5 @@
 import { DAY_ORDER } from "./dayOne.mjs";
+import { crewPayDiffers } from "./payrollPlan.mjs";
 import { formatDate } from "./permits.mjs";
 
 // Steps to work through before opening day. Each id is saved, so do not rename one.
@@ -63,11 +64,14 @@ const permitLine = (permits, today) => {
   return next ? `${approved}. Next date: ${formatDate(next)}` : approved;
 };
 
-const breakEvenLine = (result) => {
+const breakEvenLine = (summary) => {
+  const result = summary.break_even;
   if (!result) return "Not worked out yet";
   const { break_even_units: units, operating_days: days } = result;
   if (units === null || units === undefined) return "Your price does not cover the plate cost yet";
-  return days > 0 ? `${Math.ceil(units / days)} plates a day cover your costs` : `${units} plates a month cover your costs`;
+  const answer = days > 0 ? `${Math.ceil(units / days)} plates a day cover your costs` : `${units} plates a month cover your costs`;
+  const which = result.versions > 1 && result.name ? ` (${result.name})` : "";
+  return crewPayDiffers(summary) ? `${answer}. Payroll has other crew pay, so check it` : answer + which;
 };
 
 /** What each tool already shows, by the page a step links to. `summary` is apiClient.getSummary(). */
@@ -76,7 +80,7 @@ export const toolProgress = (summary, today) => {
   const { practice } = summary;
   return {
     "/paper-trail": permitLine(summary.permits, today),
-    "/break-even": breakEvenLine(summary.break_even),
+    "/break-even": breakEvenLine(summary),
     "/crew-quarters": `${Math.min(summary.training?.done || 0, TRAINING_TOPICS.length)} of ${TRAINING_TOPICS.length} topics done`,
     "/day-one": practice?.answered
       ? `${practice.answered} of ${DAY_ORDER.length} questions answered, ${practice.right} best moves`
@@ -84,40 +88,43 @@ export const toolProgress = (summary, today) => {
   };
 };
 
+/** What one tap changes: { check: [ids], uncheck: [ids], launch_date }. */
+export const applyChange = (plan, { check = [], uncheck = [], ...rest }) => ({
+  ...plan, ...rest, done: [...new Set([...plan.done, ...check])].filter((id) => !uncheck.includes(id)),
+});
+
 /**
- * Keeps the checklist saved, one save after another, always sending the newest state.
- * `put(plan)` stores it. A failed save hands back the last stored plan, so the screen can show it.
+ * Saves each tap on its own, one after another, so two phones never undo each other's ticks.
+ * `send(change)` stores it and resolves to the whole list. `shown()` is what the screen should show:
+ * what is stored, plus the taps still on their way. A tap that could not be saved drops out of it.
  */
-export const createChecklistSaver = (put) => {
+export const createChecklistSaver = (send) => {
   let stored;
-  let wanted;
+  let waiting = [];
   let queue = Promise.resolve();
+  const shown = () => waiting.reduce(applyChange, stored);
   return {
     settled: () => queue,
-    loaded(plan) {
-      stored = plan;
-      wanted = plan;
-    },
-    /** Resolves to null, or to { error, plan } when the change could not be saved. */
-    change(next) {
-      wanted = next;
+    shown,
+    loaded(plan) { stored = plan; },
+    /** Resolves to null, or to the error when the tap could not be saved. */
+    change(tap) {
+      waiting = [...waiting, tap];
       queue = queue.then(async () => {
-        if (wanted === stored) return null;
-        const sending = wanted;
         try {
-          await put(sending);
-          stored = sending;
+          stored = await send(tap);
           return null;
         } catch (error) {
-          wanted = stored;
-          return { error, plan: stored };
+          return error;
+        } finally {
+          waiting = waiting.filter((item) => item !== tap);
         }
       });
       return queue;
     },
     /** The page is closing: send what is still waiting without queuing behind anything. */
     leave() {
-      if (wanted !== stored) Promise.resolve(put(wanted)).catch(() => {});
+      for (const tap of waiting) Promise.resolve(send(tap)).catch(() => {});
     },
   };
 };

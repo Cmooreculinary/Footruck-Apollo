@@ -6,7 +6,7 @@ import PageShell, { cardClass, primaryButton, secondaryButton, fieldClass } from
 import NumberField from "@/components/NumberField";
 import Dialog from "@/components/Dialog";
 import SaveStatus from "@/components/SaveStatus";
-import useSavedWork from "@/hooks/useSavedWork";
+import useSavedWork, { baseFor } from "@/hooks/useSavedWork";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api";
 import { drafts } from "@/lib/drafts.mjs";
@@ -16,8 +16,10 @@ import {
 } from "@/lib/breakEven.mjs";
 import { applyImport, readBreakEvenFile, templateCsv } from "@/lib/breakEvenImport.mjs";
 import { newestRecipes } from "@/lib/recipeMath.mjs";
-import { summarizeCrew } from "@/lib/payrollPlan.mjs";
+import { monthlyPay, summarizeCrew } from "@/lib/payrollPlan.mjs";
 import { roundMoney } from "@/lib/numbers.mjs";
+import { pdfFailed } from "@/lib/loadProblem";
+import { saveFile } from "@/lib/saveFile";
 import { undoToast } from "@/lib/undoToast";
 
 const OPEN_KEY = "apollo.breakEven.open";
@@ -55,13 +57,7 @@ const Row = ({ label, value, strong }) => (
   </div>
 );
 
-const download = (name, text) => {
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-};
+const weeklyCents = (plans) => plans.reduce((sum, plan) => sum + summarizeCrew(plan.crew_schedule).wages, 0);
 
 function Editor({ list, setList, open, setOpen }) {
   const { draftOwner } = useAuth();
@@ -80,7 +76,17 @@ function Editor({ list, setList, open, setOpen }) {
   const work = useSavedWork({
     key: `break-even:${open}`,
     load: async () => (await refresh()).find((item) => nameKey(item.name) === open) ?? null,
-    save: (value, name) => apiClient.saveBreakEvenScenario(toScenario(value, name)),
+    save: (value, name, { base }) => {
+      const key = nameKey(name);
+      return apiClient.saveBreakEvenScenario(toScenario(value, name), {
+        base: baseFor({ base, same: key === open, replacing: list.some((item) => nameKey(item.name) === key) }),
+      });
+    },
+    afterSave: async (_record, name) => {
+      await refresh().catch(() => {});
+      setOpen(nameKey(name));
+    },
+    onOther: (_value, name) => setOpen(nameKey(name)),
     fromSaved: fromScenario,
     initial: exampleValue,
   });
@@ -94,8 +100,21 @@ function Editor({ list, setList, open, setOpen }) {
     touched.forEach((key) => delete examples[key]);
     return { ...current, ...(typeof patch === "function" ? patch(current) : patch), examples };
   });
-  const setNumber = (key) => (number) => change({ [key]: number }, key);
-  const setBill = (id, amount) => change((current) => ({ bills: current.bills.map((bill) => (bill.id === id ? { ...bill, amount } : bill)) }), `bill:${id}`);
+  // Boxes with something in them that cannot be read. No answer is given while there is one.
+  const [wrong, setWrong] = useState({});
+  useEffect(() => setWrong({}), [open]);
+  const markWrong = (id, info) => setWrong((now) => (Boolean(now[id]) === Boolean(info?.error) ? now : { ...now, [id]: Boolean(info?.error) }));
+  const setNumber = (key) => (number, info) => { markWrong(key, info); change({ [key]: number }, key); };
+  const setBill = (id, amount, info) => {
+    markWrong(`bill-${id}`, info);
+    change((current) => ({ bills: current.bills.map((bill) => (bill.id === id ? { ...bill, amount } : bill)) }), `bill:${id}`);
+  };
+  const badBox = Object.keys(wrong).find((id) => wrong[id] && document.getElementById(id));
+  const showBadBox = () => {
+    const box = document.getElementById(badBox);
+    box?.focus({ preventScroll: true });
+    box?.scrollIntoView({ block: "center" });
+  };
 
   // ---- saved recipe ----
   const fillFromRecipe = (recipe) => {
@@ -136,14 +155,19 @@ function Editor({ list, setList, open, setOpen }) {
 
   // ---- crew pay ----
   const fillCrew = (plans) => {
-    const weekly = plans.reduce((sum, plan) => sum + summarizeCrew(plan.crew_schedule).wages, 0) / 100;
+    const weekly = weeklyCents(plans);
     setDialog(null);
-    setBill("crew", roundMoney((weekly * 52) / 12));
-    toast.success("Crew pay filled from Payroll", { description: `${formatDollars(weekly)} a week × 52 ÷ 12, before payroll taxes.` });
+    if (work.value.mode === "total") {
+      toast("Your bills are one total", { description: `This crew comes to ${formatDollars(monthlyPay(weekly))} a month. Change the total, or tap List each bill instead.`, duration: 12000 });
+      return;
+    }
+    setBill("crew", monthlyPay(weekly));
+    toast.success("Crew pay filled from Payroll", { description: `${formatDollars(weekly / 100)} a week × 52 ÷ 12, before payroll taxes. Save to keep it.` });
   };
   const pickCrew = async () => {
     try {
       const plans = await apiClient.getPayrollPlans();
+      setCrewPlans(plans);
       if (plans.length === 1) fillCrew(plans);
       else setDialog({ type: "crew", plans });
     } catch (error) {
@@ -151,14 +175,37 @@ function Editor({ list, setList, open, setOpen }) {
     }
   };
 
+  // What Payroll says, to point out when the crew pay typed here is something else.
+  const [crewPlans, setCrewPlans] = useState([]);
+  useEffect(() => {
+    let active = true;
+    apiClient.getPayrollPlans().then((plans) => { if (active) setCrewPlans(plans); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+  const crewPay = work.value?.bills?.find((bill) => bill.id === "crew")?.amount ?? 0;
+  const payrollMonth = monthlyPay(weeklyCents(crewPlans));
+  const payrollFits = [payrollMonth, ...crewPlans.map((plan) => monthlyPay(weeklyCents([plan])))].some((month) => Math.abs(month - crewPay) < 1);
+
+  // Payroll can send someone here with ?crew=<location>.
+  const wantedCrew = params.get("crew");
+  useEffect(() => {
+    if (!ready || !wantedCrew || handled.current === `crew:${wantedCrew}`) return;
+    handled.current = `crew:${wantedCrew}`;
+    apiClient.getPayrollPlans().then((plans) => {
+      setCrewPlans(plans);
+      const plan = plans.find((item) => nameKey(item.location) === nameKey(wantedCrew));
+      if (plan) fillCrew([plan]);
+      (document.getElementById("bill-crew") || document.getElementById("total"))?.scrollIntoView({ block: "center" });
+    }).catch((error) => toast.error("Payroll not loaded", { description: error.message }));
+    setParams((current) => { current.delete("crew"); return current; }, { replace: true });
+  }, [ready, wantedCrew]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // ---- versions ----
-  const saveAs = async (name) => {
+  const saveAs = (name) => {
     setDialog(null);
     const key = nameKey(name);
     if (key !== open) drafts.remove(draftOwner, `break-even:${key}`);
-    if (!(await work.save(name))) return;
-    await refresh().catch(() => {});
-    setOpen(key);
+    work.save(name);
   };
   const missingPrice = () => {
     if (work.value.price !== null && work.value.food !== null) return false;
@@ -166,6 +213,11 @@ function Editor({ list, setList, open, setOpen }) {
     return true;
   };
   const save = (name) => {
+    if (badBox) {
+      toast.error("Not saved", { description: "Fix the box marked in red first." });
+      showBadBox();
+      return;
+    }
     if (missingPrice()) return;
     if (stillExample(work.value).length) setDialog({ type: "examples", name });
     else saveAs(name);
@@ -211,13 +263,18 @@ function Editor({ list, setList, open, setOpen }) {
     undoToast("Numbers from the file are in", () => work.setValue(before));
   };
   const exportPdf = async () => {
+    if (badBox) {
+      toast.error("PDF not made", { description: "Fix the box marked in red first." });
+      showBadBox();
+      return;
+    }
     setExporting(true);
     try {
       const { breakEvenPdf } = await import("@/lib/pdf/breakEvenPdf");
       const name = currentName ?? FIRST_NAME;
       (await breakEvenPdf(work.value, name)).save(`break-even-${name}`);
     } catch (error) {
-      toast.error("PDF not made", { description: error.message });
+      pdfFailed(error);
     } finally {
       setExporting(false);
     }
@@ -235,7 +292,7 @@ function Editor({ list, setList, open, setOpen }) {
 
   const example = value.examples ?? {};
   const examples = stillExample(value);
-  const answer = answerFor(value);
+  const answer = badBox ? { ok: false, headline: "Fix the red box to see your answer.", detail: [] } : answerFor(value);
   const result = analyzeValue(value);
   const cost = plateCost(value);
   const extraBills = value.bills.filter((bill) => !BILLS.some((item) => item.id === bill.id));
@@ -316,15 +373,20 @@ function Editor({ list, setList, open, setOpen }) {
                   const info = BILLS.find((item) => item.id === bill.id);
                   return (
                     <div key={bill.id} className="space-y-2">
-                      <Box id={`bill-${bill.id}`} label={info.yearly ? `${info.label}, for a year` : info.label} prefix="$" value={bill.amount} onChange={(amount) => setBill(bill.id, amount)} min={0} max={1000000} example={example[`bill:${bill.id}`]}
+                      <Box id={`bill-${bill.id}`} label={info.yearly ? `${info.label}, for a year` : info.label} prefix="$" value={bill.amount} onChange={(amount, info) => setBill(bill.id, amount, info)} min={0} max={1000000} example={example[`bill:${bill.id}`]}
                         hint={info.yearly && bill.amount ? `${formatDollars(bill.amount / 12)} a month` : info.hint} />
+                      {bill.id === "crew" && crewPlans.length > 0 && !payrollFits && (
+                        <p className="text-sm text-amber-200" data-testid="payroll-differs">
+                          Your Payroll comes to {formatDollars(payrollMonth)} a month{crewPlans.length > 1 && ", all plans together"}.
+                        </p>
+                      )}
                       {bill.id === "crew" && <button type="button" className={secondaryButton} onClick={pickCrew}>Use my payroll</button>}
                     </div>
                   );
                 })}
                 {extraBills.map((bill) => (
                   <div key={bill.id} className="flex items-start gap-2">
-                    <Box id={`bill-${bill.id}`} className="min-w-0 flex-1" label={bill.label || "Another bill"} prefix="$" value={bill.amount} onChange={(amount) => setBill(bill.id, amount)} min={0} max={1000000} />
+                    <Box id={`bill-${bill.id}`} className="min-w-0 flex-1" label={bill.label || "Another bill"} prefix="$" value={bill.amount} onChange={(amount, info) => setBill(bill.id, amount, info)} min={0} max={1000000} />
                     <button type="button" aria-label={`Remove ${bill.label || "this bill"}`} onClick={() => removeExtra(bill)} className="mt-7 flex h-11 w-11 shrink-0 items-center justify-center text-zinc-400 hover:text-white"><X className="h-4 w-4" /></button>
                   </div>
                 ))}
@@ -345,9 +407,10 @@ function Editor({ list, setList, open, setOpen }) {
             {examples.length > 0 && <p className="mb-2 text-sm font-semibold text-amber-200">Using example numbers: not your answer yet.</p>}
             <p role="status" className={`font-heading leading-tight text-white ${answer.ok ? "text-4xl" : "text-2xl"}`}>{answer.headline}</p>
             {answer.detail.map((line) => <p key={line} className="mt-2 text-zinc-300">{line}</p>)}
+            {badBox && <button type="button" className={`${secondaryButton} mt-3`} onClick={showBadBox}>Show me</button>}
             {answer.ok && value.days && value.customers ? (
               <dl className="mt-4 text-sm">
-                <Row label={`Money from ${result.projectedSales.toLocaleString("en-US")} plates`} value={formatDollars(result.totalRevenue)} />
+                <Row label={`Money from ${result.projectedSales.toLocaleString("en-US")} ${result.projectedSales === 1 ? "plate" : "plates"}`} value={formatDollars(result.totalRevenue)} />
                 <Row label="What those plates cost you" value={`-${formatDollars(result.foodCost)}`} />
                 <Row label="Monthly bills" value={`-${formatDollars(billsTotal(value))}`} />
                 <Row label="Left after these bills" value={formatDollars(result.netProfit)} strong />
@@ -374,7 +437,7 @@ function Editor({ list, setList, open, setOpen }) {
             <input ref={fileInput} type="file" className="hidden" aria-label="Spreadsheet file" accept=".csv,.json,.txt,text/csv,application/json" onChange={onFile} data-testid="import-file-input" />
             <div className="mt-3 flex flex-wrap gap-3">
               <button type="button" className={secondaryButton} onClick={() => fileInput.current?.click()} data-testid="import-data-btn"><Upload className="h-4 w-4" aria-hidden="true" /> Bring in a file</button>
-              <button type="button" className={secondaryButton} onClick={() => download("break-even-template.csv", templateCsv())}><Download className="h-4 w-4" aria-hidden="true" /> Get the template</button>
+              <button type="button" className={secondaryButton} onClick={() => saveFile("break-even-template.csv", templateCsv(), "text/csv")}><Download className="h-4 w-4" aria-hidden="true" /> Get the template</button>
             </div>
           </section>
         </div>

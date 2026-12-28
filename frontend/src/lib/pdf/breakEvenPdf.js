@@ -42,7 +42,7 @@ export const breakEvenPdf = async (value, name, options = {}) => {
   doc.section("Your month");
   doc.text(`Open ${value.days ?? "—"} days${mark("days")}  ·  ${value.customers ?? "—"} customers a day, one plate each${mark("customers")}`, { after: 2 });
   if (value.customers && value.days && plateCost(value) !== null) {
-    doc.keyValue(`Money from ${result.projectedSales.toLocaleString("en-US")} plates`, formatMoney(result.totalRevenue));
+    doc.keyValue(`Money from ${result.projectedSales.toLocaleString("en-US")} ${result.projectedSales === 1 ? "plate" : "plates"}`, formatMoney(result.totalRevenue));
     doc.keyValue("What those plates cost you", formatMoney(result.foodCost));
     doc.keyValue("Left after these bills", formatMoney(result.netProfit), { bold: true });
   }

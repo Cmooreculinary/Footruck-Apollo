@@ -42,6 +42,24 @@ export const addItem = (list, id) => {
   return [...list.filter((entry) => !out.includes(entry)), { id, quantity: 1 }];
 };
 
+/** Pieces on the kitchen's floor plan that this list does not have yet: { list, added }. */
+export const withKitchen = (list, placed = []) => {
+  const wanted = new Map();
+  for (const { equipmentId } of placed) {
+    const id = equipmentById(equipmentId)?.id;
+    if (id) wanted.set(id, (wanted.get(id) || 0) + 1);
+  }
+  let next = list;
+  let added = 0;
+  for (const [id, count] of wanted) {
+    const have = list.find((entry) => entry.id === id)?.quantity || 0;
+    if (have >= count) continue;
+    added += count - have;
+    next = have ? setQuantity(next, id, count) : [...next, { id, quantity: clamp(id, count) }];
+  }
+  return { list: next, added };
+};
+
 export const removeItem = (list, id) => list.filter((entry) => entry.id !== id);
 export const setQuantity = (list, id, quantity) => list.map((entry) => (entry.id === id ? { id, quantity: clamp(id, quantity) } : entry));
 

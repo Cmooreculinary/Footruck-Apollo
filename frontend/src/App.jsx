@@ -101,6 +101,7 @@ function App() {
         closeButton
         theme="dark"
         toastOptions={{
+          actionButtonStyle: { background: '#EC5B13', color: '#0D0D0D', height: 44, minWidth: 72, justifyContent: 'center', fontSize: 14, fontWeight: 700 },
           style: {
             background: '#1c252e',
             border: '1px solid rgba(255,255,255,0.14)',

@@ -2,6 +2,7 @@ import { Link, NavLink, useLocation } from "react-router-dom";
 import { LogIn, Smartphone, Truck, User } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { SECTIONS, sectionByPath } from "@/config/tools";
+import { signInPath } from "@/lib/nextPath.mjs";
 
 const pill = "flex h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-white/15 px-3 text-sm font-medium text-zinc-200 hover:border-white/35 hover:text-white";
 
@@ -24,7 +25,7 @@ const AccountButton = ({ compact }) => {
   }
   if (service?.accounts) {
     return (
-      <Link to={`/login?next=${encodeURIComponent(pathname + search)}`} className={pill} data-testid="login-btn" title="Sign in">
+      <Link to={signInPath(pathname + search)} className={pill} data-testid="login-btn" title="Sign in">
         <LogIn className="h-4 w-4" aria-hidden="true" />
         <span className={words}>Sign in</span>
       </Link>
@@ -38,6 +39,19 @@ const AccountButton = ({ compact }) => {
   );
 };
 
+/** Signed in here before, and the sign-in ran out. Every screen would look empty without this. */
+const SignedOutBar = () => {
+  const { sessionEnded } = useAuth();
+  const { pathname, search } = useLocation();
+  if (!sessionEnded || pathname === "/account") return null;
+  return (
+    <p role="status" className="border-b border-amber-400/30 bg-[#2b2110] px-4 py-1 text-center text-sm text-amber-100 print:hidden" data-testid="signed-out-bar">
+      You were signed out.{" "}
+      <Link to={signInPath(pathname + search)} className="inline-flex min-h-[44px] items-center font-semibold underline">Sign in to see your saved work</Link>
+    </p>
+  );
+};
+
 /** The one header every screen has. A workbench screen passes its name as `title` and its buttons as `actions`. */
 const AppHeader = ({ title, actions }) => {
   const { pathname } = useLocation();
@@ -45,30 +59,33 @@ const AppHeader = ({ title, actions }) => {
   const links = [{ path: "/dashboard", label: "Home" }, ...SECTIONS];
 
   return (
-    <header className="smoke-bar sticky top-0 z-50 h-16 border-b border-white/10 print:hidden" data-testid="app-header">
-      <div className="mx-auto flex h-full max-w-7xl items-center gap-2 px-2 sm:gap-3 sm:px-6">
-        <Link to="/dashboard" aria-label="Foodtruck Apollo home" className="flex h-11 shrink-0 items-center gap-2.5">
-          <span className="flex h-11 w-11 items-center justify-center">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EC5B13]"><Truck className="h-5 w-5 text-[#0D0D0D]" aria-hidden="true" /></span>
-          </span>
-          {!title && <span className="font-heading whitespace-nowrap text-xl">Foodtruck Apollo</span>}
-        </Link>
-        {title ? <h1 className="font-heading min-w-0 flex-1 text-lg leading-none text-white sm:text-2xl">{title}</h1> : <span className="flex-1" />}
-        <nav aria-label="Sections" className="hidden items-center gap-1 lg:flex">
-          {links.map((link) => (
-            <NavLink
-              key={link.path} to={link.path}
-              aria-current={link.path === pathname || link.path === here ? "page" : undefined}
-              className={`rounded-lg px-3 text-sm font-medium ${link.path === pathname || link.path === here ? "text-[#F4793B]" : "text-zinc-300 hover:text-white"}`}
-            >
-              {link.label}
-            </NavLink>
-          ))}
-        </nav>
-        {actions && <div className="flex shrink-0 items-center gap-1 sm:gap-2">{actions}</div>}
-        <AccountButton compact={Boolean(title)} />
-      </div>
-    </header>
+    <>
+      <header className="smoke-bar sticky top-0 z-50 h-16 border-b border-white/10 print:hidden" data-testid="app-header">
+        <div className="mx-auto flex h-full max-w-7xl items-center gap-2 px-2 sm:gap-3 sm:px-6">
+          <Link to="/dashboard" aria-label="Foodtruck Apollo home" className="flex h-11 shrink-0 items-center gap-2.5">
+            <span className="flex h-11 w-11 items-center justify-center">
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EC5B13]"><Truck className="h-5 w-5 text-[#0D0D0D]" aria-hidden="true" /></span>
+            </span>
+            {!title && <span className="font-heading whitespace-nowrap text-xl">Foodtruck Apollo</span>}
+          </Link>
+          {title ? <h1 className="font-heading min-w-0 flex-1 text-lg leading-none text-white sm:text-2xl">{title}</h1> : <span className="flex-1" />}
+          <nav aria-label="Sections" className="hidden items-center gap-1 lg:flex">
+            {links.map((link) => (
+              <NavLink
+                key={link.path} to={link.path}
+                aria-current={link.path === pathname || link.path === here ? "page" : undefined}
+                className={`rounded-lg px-3 text-sm font-medium ${link.path === pathname || link.path === here ? "text-[#F4793B]" : "text-zinc-300 hover:text-white"}`}
+              >
+                {link.label}
+              </NavLink>
+            ))}
+          </nav>
+          {actions && <div className="flex shrink-0 items-center gap-1 sm:gap-2">{actions}</div>}
+          <AccountButton compact={Boolean(title)} />
+        </div>
+      </header>
+      <SignedOutBar />
+    </>
   );
 };
 

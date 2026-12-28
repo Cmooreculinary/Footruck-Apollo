@@ -27,9 +27,12 @@ const Row = ({ equipment, count, wanted, onAdd }) => (
 const AddTab = ({ items, fromList, query, setQuery, kind, setKind, onAdd }) => {
   const count = (equipment) => items.filter((item) => item.equipmentId === equipment.id || equipment.was?.includes(item.equipmentId)).length;
   const found = searchEquipment(query, PLACEABLE).filter((equipment) => !kind || equipment.cat === kind);
+  // While searching, the category with the closest match comes first.
+  const closest = (category) => (query.trim() ? found.indexOf(category.pieces[0]) : 0);
   const groups = EQUIPMENT_CATEGORIES
     .map((category) => ({ ...category, pieces: found.filter((equipment) => equipment.cat === category.id) }))
-    .filter((category) => category.pieces.length);
+    .filter((category) => category.pieces.length)
+    .sort((a, b) => closest(a) - closest(b));
   const row = (equipment, wanted) => <Row key={equipment.id} equipment={equipment} count={count(equipment)} wanted={wanted} onAdd={onAdd} />;
 
   return (

@@ -6,8 +6,9 @@ const page = () => document.documentElement;
 /** Watches the bars that stick below the header and keeps --pinned-top at their end. Returns how to stop. */
 const watch = (bars) => {
   const measure = () => {
-    // Bars that share the row with the controls, as on large screens, cover nothing.
-    const pinned = bars.filter((bar) => getComputedStyle(bar).position === "sticky" && bar.offsetWidth > window.innerWidth * 0.6);
+    // Bars that share the row with the controls, as on large screens, cover nothing, unless they say
+    // that they lie on top of the controls (data-pins).
+    const pinned = bars.filter((bar) => getComputedStyle(bar).position === "sticky" && (bar.offsetWidth > window.innerWidth * 0.6 || "pins" in bar.dataset));
     page().style.setProperty("--pinned-top", `${pinned.reduce((sum, bar) => sum + bar.offsetHeight, HEADER)}px`);
   };
   const watcher = new ResizeObserver(measure);

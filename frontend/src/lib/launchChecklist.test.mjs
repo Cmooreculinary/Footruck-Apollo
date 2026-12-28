@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { LAUNCH_PHASES, createChecklistSaver, daysUntil, launchProgress, toolProgress } from "./launchChecklist.mjs";
+import { LAUNCH_PHASES, applyChange, createChecklistSaver, daysUntil, launchProgress, toolProgress } from "./launchChecklist.mjs";
 
 test("launch progress counts only steps on the list, once each", () => {
   const { total } = launchProgress([]);
@@ -33,31 +33,41 @@ test("each step shows what its tool already holds", () => {
   assert.deepEqual(toolProgress(null, "2026-06-01"), {});
 });
 
-test("a tick that cannot be saved goes back to what is stored", async () => {
+test("a tick that cannot be saved drops out, and the others stay", async () => {
   let online = true;
-  const sent = [];
-  const saver = createChecklistSaver(async (plan) => {
+  let server = { done: [], launch_date: null };
+  const saver = createChecklistSaver(async (tap) => {
     if (!online) throw new Error("offline");
-    sent.push(plan);
+    server = applyChange(server, tap);
+    return server;
   });
-  const start = { done: [] };
-  saver.loaded(start);
-  const one = { done: ["spot"] };
-  assert.equal(await saver.change(one), null);
+  saver.loaded(server);
+  const first = saver.change({ check: ["spot"] });
+  assert.deepEqual(saver.shown().done, ["spot"]); // shown at once
+  assert.equal(await first, null);
   online = false;
-  const failures = await Promise.all([saver.change({ done: ["spot", "maps"] }), saver.change({ done: ["spot", "maps", "social"] })]);
-  assert.equal(failures.filter(Boolean).length, 1);
-  assert.equal(failures.find(Boolean).plan, one);
-  assert.deepEqual(sent, [one]);
+  const lost = saver.change({ check: ["maps"] });
+  assert.deepEqual(saver.shown().done, ["spot", "maps"]);
+  assert.equal((await lost).message, "offline");
+  assert.deepEqual(saver.shown().done, ["spot"]);
 });
 
-test("leaving the page sends a tick that is still waiting", () => {
+test("a tick keeps what another phone changed meanwhile", async () => {
+  let server = { done: ["spot"], launch_date: "2027-04-10" };
+  const saver = createChecklistSaver(async (tap) => { server = applyChange(server, tap); return server; });
+  saver.loaded(server);
+  server = { done: [], launch_date: "2027-05-01" }; // the other phone
+  await saver.change({ check: ["maps"] });
+  assert.deepEqual(saver.shown(), { done: ["maps"], launch_date: "2027-05-01" });
+});
+
+test("leaving the page sends every tick that is still waiting", () => {
   const sent = [];
-  const saver = createChecklistSaver((plan) => { sent.push(plan); return new Promise(() => {}); });
-  saver.loaded({ done: [] });
-  saver.change({ done: ["spot"] });
-  const newest = { done: ["spot", "maps"] };
-  saver.change(newest);
+  const saver = createChecklistSaver((tap) => { sent.push(tap); return new Promise(() => {}); });
+  saver.loaded({ done: [], launch_date: null });
+  saver.change({ check: ["spot"] });
+  saver.change({ launch_date: "2027-04-10" });
+  sent.length = 0;
   saver.leave();
-  assert.equal(sent.at(-1), newest);
+  assert.deepEqual(sent, [{ check: ["spot"] }, { launch_date: "2027-04-10" }]);
 });

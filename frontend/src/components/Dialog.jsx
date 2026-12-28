@@ -44,7 +44,7 @@ const DialogBox = ({ onClose, title, actions, children, className = "" }) => {
       onClick={(event) => {
         if (event.target === box.current && pressedOutside.current) onClose();
       }}
-      className={`m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#1a232d] p-0 text-left text-zinc-100 shadow-2xl backdrop:bg-black/70 open:flex print:hidden ${className}`}
+      className={`!m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#1a232d] p-0 text-left text-zinc-100 shadow-2xl backdrop:bg-black/70 open:flex print:hidden ${className}`}
     >
       <div className="flex shrink-0 items-start justify-between gap-3 border-b border-white/10 py-2 pl-5 pr-2">
         <h2 id={titleId} className="min-w-0 break-words py-2 font-heading text-2xl leading-tight">{title}</h2>

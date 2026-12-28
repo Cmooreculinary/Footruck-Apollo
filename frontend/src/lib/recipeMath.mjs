@@ -33,7 +33,10 @@ export const convertAmount = (value, from, to) => {
 export const pricePerUnit = ({ paid, size, packUnit, unit }) => {
   if (!(typeof paid === "number" && paid >= 0) || !(typeof size === "number" && size > 0)) return null;
   const units = convertAmount(size, packUnit, unit);
-  return units ? Number((paid / units).toPrecision(8)) : null;
+  if (!units) return null;
+  // Short enough to read in the price box: 0.04583, not 0.045833333.
+  const price = paid / units;
+  return Number(price < 1 ? price.toPrecision(4) : price.toFixed(4));
 };
 
 /** The share of what you buy that ends up in the food, or null when the waste number cannot be used. */
@@ -103,17 +106,26 @@ export const nextId = (rows) => rows.reduce((max, row) => Math.max(max, Number(r
 // A small part of a big unit reads better in the small one: 0.004 kg is 4 g.
 const SMALLER = { kg: "g", lb: "oz", l: "ml", gal: "fl oz", qt: "fl oz", cup: "fl oz" };
 
-/** An amount with its unit, never shown as 0 when there is some. */
-export const formatQty = (value, unit = "") => {
-  const smaller = value > 0 && value < 0.1 && SMALLER[unitKey(unit)];
-  const shown = smaller ? convertAmount(value, unit, smaller) : value;
-  return `${formatNumber(shown)} ${smaller || (unitKey(unit) === "each" ? "" : unit)}`.trim();
+// And a big amount in the big one, on a shopping list: 366 oz is 22.9 lb. [unit, from this much].
+const LARGER = {
+  g: [["kg", 2000]], oz: [["lb", 48]], ml: [["L", 2000]],
+  "fl oz": [["gal", 512], ["qt", 64]], cup: [["gal", 64], ["qt", 8]], qt: [["gal", 16]],
+};
+const MANY = { bunch: "bunches", bag: "bags", case: "cases", cup: "cups" };
+
+/** An amount with its unit, never shown as 0 when there is some. `shopping` turns 366 oz into 22.88 lb. */
+export const formatQty = (value, unit = "", { shopping = false } = {}) => {
+  const better = (value > 0 && value < 0.1 && SMALLER[unitKey(unit)])
+    || (shopping && LARGER[unitKey(unit)]?.find(([, from]) => value >= from)?.[0]);
+  const shown = better ? convertAmount(value, unit, better) : value;
+  const counted = shown <= 1 ? unit : MANY[unitKey(unit)] || unit;
+  return `${formatNumber(shown)} ${better || (unitKey(unit) === "each" ? "" : counted)}`.trim();
 };
 
 const SOLD_WHOLE = new Set(["each", "bunch", "bag", "case"]);
 /** Nobody can buy 11.43 rolls: 12. */
 export const isRoundedUp = (value, unit) => SOLD_WHOLE.has(unitKey(unit)) && Math.ceil(value - 1e-9) !== value;
-export const formatBuy = (value, unit) => formatQty(SOLD_WHOLE.has(unitKey(unit)) ? Math.ceil(value - 1e-9) : value, unit);
+export const formatBuy = (value, unit, options) => formatQty(SOLD_WHOLE.has(unitKey(unit)) ? Math.ceil(value - 1e-9) : value, unit, options);
 
 /** "per lb", or "each" for things that are counted. */
 export const perUnit = (unit) => (unitKey(unit) === "each" ? "each" : `per ${unit || "unit"}`);

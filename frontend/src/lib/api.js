@@ -4,7 +4,7 @@ import { DEVICE_PATHS, SIGN_IN_NEEDED, deviceStore } from './deviceStore.mjs';
 
 const API_BASE = (import.meta.env || {}).VITE_BACKEND_URL || '';
 
-export const SESSION_ENDED = 'You were signed out, so this was not saved to your account. It is kept on this device. Sign in again and save it.';
+export const SESSION_ENDED = 'You were signed out, so this was not saved. Sign in and try again.';
 export const SIGNED_OUT = 'You were signed out. Sign in again.';
 
 // These work without knowing whether anyone is signed in.
@@ -13,8 +13,16 @@ const OPEN_PATHS = new Set([
   '/api/auth/reset-password', '/api/auth/logout',
 ]);
 
-// The first truck has no id, so plain addresses keep pointing at it.
-const forTruck = (path, truckId) => (truckId ? `${path}?truck_id=${encodeURIComponent(truckId)}` : path);
+// Leaves out what is not given. The first truck has no id, so plain addresses keep pointing at it.
+const address = (path, query) => {
+  const given = Object.entries(query).filter(([key, value]) => value !== undefined && value !== null && (value !== '' || key === 'base'));
+  return given.length ? `${path}?${new URLSearchParams(given)}` : path;
+};
+const forTruck = (path, truckId) => address(path, { truck_id: truckId });
+
+// Saves that replace what was there take { base }: when the save this screen started from was made
+// (its created_at), or "" when nothing was saved yet. If there is a newer one by now, the save is
+// refused with status 412 instead of wiping it. Leave base out to save over whatever is there.
 
 export class ApiClient {
   constructor({ device = deviceStore } = {}) {
@@ -67,13 +75,16 @@ export class ApiClient {
 
       if (!response.ok) {
         let message = response.status === 401 ? SIGN_IN_NEEDED : 'The server could not do that just now. Please try again.';
+        let savedAt;
         try {
-          const errData = await response.json();
-          if (typeof errData.detail === 'string') message = errData.detail;
-          else if (Array.isArray(errData.detail)) message = errData.detail.map((item) => item.msg).join('. ');
+          const { detail } = await response.json();
+          if (typeof detail === 'string') message = detail;
+          else if (Array.isArray(detail)) message = detail.map((item) => item.msg).join('. ');
+          else if (typeof detail?.message === 'string') ({ message, saved_at: savedAt } = detail);
         } catch {}
         const requestError = new Error(message);
         requestError.status = response.status;
+        if (savedAt) requestError.savedAt = savedAt;
         if (response.status === 401 && asAccount && !open) {
           requestError.message = method === 'GET' ? SIGNED_OUT : SESSION_ENDED;
           requestError.sessionEnded = true;
@@ -109,8 +120,8 @@ export class ApiClient {
   }
 
   // Truck Design endpoints
-  async saveTruckDesign(design, truckId) {
-    return this.request(forTruck('/api/truck-designs', truckId), {
+  async saveTruckDesign(design, truckId, { base } = {}) {
+    return this.request(address('/api/truck-designs', { truck_id: truckId, base }), {
       method: 'POST',
       body: JSON.stringify(design),
     });
@@ -123,12 +134,11 @@ export class ApiClient {
   // Recipe endpoints
   // A recipe with an id is updated, renaming included. A name used by another recipe is refused
   // with status 409 unless { replace: true }.
-  async saveRecipe(recipe, { replace = false } = {}) {
-    const query = replace ? '?replace=true' : '';
-    const send = (path, method) => this.request(`${path}${query}`, { method, body: JSON.stringify(recipe) });
+  async saveRecipe(recipe, { replace = false, base } = {}) {
+    const send = (path, method, query) => this.request(address(path, { replace: replace || undefined, ...query }), { method, body: JSON.stringify(recipe) });
     if (!recipe.id) return send('/api/recipes', 'POST');
     try {
-      return await send(`/api/recipes/${encodeURIComponent(recipe.id)}`, 'PUT');
+      return await send(`/api/recipes/${encodeURIComponent(recipe.id)}`, 'PUT', { base });
     } catch (error) {
       // It was deleted, or its id is from before it moved into the account: keep it as a new one.
       if (error.status !== 404) throw error;
@@ -145,8 +155,8 @@ export class ApiClient {
   }
 
   // Customer Profile endpoints
-  async saveCustomerProfile(profile) {
-    return this.request('/api/customer-profiles', {
+  async saveCustomerProfile(profile, { base } = {}) {
+    return this.request(address('/api/customer-profiles', { base }), {
       method: 'POST',
       body: JSON.stringify(profile),
     });
@@ -157,8 +167,8 @@ export class ApiClient {
   }
 
   // Dish endpoints
-  async saveDish(dish) {
-    return this.request('/api/dishes', {
+  async saveDish(dish, { base } = {}) {
+    return this.request(address('/api/dishes', { base }), {
       method: 'POST',
       body: JSON.stringify(dish),
     });
@@ -169,8 +179,8 @@ export class ApiClient {
   }
 
   // Break-even endpoints
-  async saveBreakEvenScenario(scenario) {
-    return this.request('/api/break-even', {
+  async saveBreakEvenScenario(scenario, { base } = {}) {
+    return this.request(address('/api/break-even', { base }), {
       method: 'POST',
       body: JSON.stringify(scenario),
     });
@@ -216,8 +226,8 @@ export class ApiClient {
   }
 
   // Kitchen Layout endpoints
-  async saveKitchenLayout(layout, truckId) {
-    return this.request(forTruck('/api/kitchen-layouts', truckId), {
+  async saveKitchenLayout(layout, truckId, { base } = {}) {
+    return this.request(address('/api/kitchen-layouts', { truck_id: truckId, base }), {
       method: 'POST',
       body: JSON.stringify(layout),
     });
@@ -228,8 +238,8 @@ export class ApiClient {
   }
 
   // Scaled Batch endpoints
-  async saveScaledBatch(batch) {
-    return this.request('/api/scaled-batches', {
+  async saveScaledBatch(batch, { base } = {}) {
+    return this.request(address('/api/scaled-batches', { base }), {
       method: 'POST',
       body: JSON.stringify(batch),
     });
@@ -248,8 +258,8 @@ export class ApiClient {
   }
 
   // Payroll Plan endpoints
-  async savePayrollPlan(plan) {
-    return this.request('/api/payroll-plans', {
+  async savePayrollPlan(plan, { base } = {}) {
+    return this.request(address('/api/payroll-plans', { base }), {
       method: 'POST',
       body: JSON.stringify(plan),
     });
@@ -365,8 +375,8 @@ export class ApiClient {
     return this.request(forTruck('/api/startup-budgets/latest', truckId));
   }
 
-  async saveStartupBudget(budget, truckId) {
-    return this.post(forTruck('/api/startup-budgets', truckId), budget);
+  async saveStartupBudget(budget, truckId, { base } = {}) {
+    return this.post(address('/api/startup-budgets', { truck_id: truckId, base }), budget);
   }
 
   async getBusinessPlan(truckId) {
@@ -393,6 +403,16 @@ export class ApiClient {
     return this.request('/api/launch-checklist', {
       method: 'PUT',
       body: JSON.stringify(checklist),
+    });
+  }
+
+  // Only what one tap changed: { check: [ids], uncheck: [ids], launch_date }. keepalive lets a tick
+  // made just before the page closes still arrive.
+  async changeLaunchChecklist(changes) {
+    return this.request('/api/launch-checklist', {
+      method: 'PATCH',
+      body: JSON.stringify(changes),
+      keepalive: true,
     });
   }
 

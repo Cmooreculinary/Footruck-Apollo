@@ -35,6 +35,13 @@ test("refuses what is not one clear number", () => {
   }
 });
 
+test("reads the fractions cooks write", () => {
+  const cases = { "1/2": 0.5, "1 1/2": 1.5, "½": 0.5, "1½": 1.5, "2 ¼": 2.25, "3-3/4": 3.75, "1⁄8": 0.125, " 0/4 ": 0 };
+  for (const [text, value] of Object.entries(cases)) assert.deepEqual(parseAmount(text), { value, error: null }, text);
+  for (const text of ["1/0", "1/2/3", "1/2 1", "½½", "/2", "1/"]) assert.equal(parseAmount(text).value, null, text);
+  assert.equal(parseAmount("1/2", { whole: true }).error, "Type a whole number, like 4.");
+});
+
 test("an empty box is not zero, and only an error when required", () => {
   for (const text of ["", "   ", null, undefined]) {
     assert.deepEqual(parseAmount(text), { value: null, error: null });

@@ -55,6 +55,7 @@ export const drawPlan = (canvas, kitchen, inside) => {
 
   // Numbers go last so nothing covers them, each in the first free spot on its piece.
   const taken = [];
+  const names = [];
   for (const { item, equipment, rect } of [...pieces].reverse()) {
     const [x, y, w, h] = [rect.x * scale, rect.y * scale, rect.width * scale, rect.depth * scale];
     const r = 22;
@@ -71,13 +72,18 @@ export const drawPlan = (canvas, kitchen, inside) => {
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.fillText(String(numbers.get(item.id)), cx, cy + 1);
-    // The name too, where there is plenty of room beside the number.
-    const name = shortName(equipment);
-    g.font = "24px sans-serif";
-    if (cx === x + w / 2 && h > 100 && g.measureText(name).width < w - 12) {
-      g.fillStyle = "#000";
-      g.fillText(name, cx, cy + r + 16);
-    }
+    if (cx === x + w / 2 && h > 100) names.push({ text: shortName(equipment), x: cx, y: cy + r + 16, room: w - 12 });
+  }
+  // Names where there is plenty of room, never over a number or another name.
+  const written = taken.map(([cx, cy]) => [cx - 23, cy - 23, cx + 23, cy + 23]);
+  g.font = "24px sans-serif";
+  g.fillStyle = "#000";
+  for (const { text, x, y, room } of names) {
+    const half = g.measureText(text).width / 2;
+    const box = [x - half - 3, y - 13, x + half + 3, y + 13];
+    if (half * 2 >= room || written.some((other) => box[0] < other[2] && box[2] > other[0] && box[1] < other[3] && box[3] > other[1])) continue;
+    g.fillText(text, x, y);
+    written.push(box);
   }
   return canvas;
 };

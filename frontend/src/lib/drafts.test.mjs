@@ -28,7 +28,7 @@ test("each person has their own drafts, and clearing one cancels what was on its
   drafts.write("user_b", "dish", "B");
   drafts.clear("user_a");
   await wait(40);
-  assert.equal(drafts.has("user_a"), false);
+  assert.deepEqual(drafts.unsaved("user_a"), []);
   assert.equal(drafts.read("user_b", "dish"), "B");
   assert.equal(storage.length, 1);
 });
@@ -45,7 +45,7 @@ test("signing in takes the signed-out drafts along, and the newer one wins", asy
   assert.equal(drafts.read("user_a", "dish"), "newer");
   assert.equal(drafts.read("user_a", "recipe"), "kept");
   assert.equal(drafts.read("user_a", "payroll:t2"), "moved");
-  assert.equal(drafts.has("device"), false);
+  assert.deepEqual(drafts.unsaved("device"), []);
 });
 
 test("a browser that cannot keep a draft says so", () => {
@@ -55,7 +55,7 @@ test("a browser that cannot keep a draft says so", () => {
   drafts.flush();
   assert.equal(told, DRAFT_FAILED);
   assert.equal(drafts.read("device", "x"), undefined);
-  assert.equal(drafts.has("device"), false);
+  assert.deepEqual(drafts.unsaved("device"), []);
 });
 
 test("same compares saved data, not key order", () => {

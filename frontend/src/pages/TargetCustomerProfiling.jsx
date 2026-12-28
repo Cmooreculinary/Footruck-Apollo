@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { Briefcase, GraduationCap, Camera, PartyPopper, UsersRound, Check } from "lucide-react";
-import PageShell, { cardClass, primaryButton, secondaryButton } from "@/components/PageShell";
+import PageShell, { cardClass, fieldClass, primaryButton, secondaryButton } from "@/components/PageShell";
 import SaveStatus from "@/components/SaveStatus";
 import useSavedWork from "@/hooks/useSavedWork";
 import { apiClient } from "@/lib/api";
@@ -22,7 +22,9 @@ const SPENDING = [
   { sign: "$$$$", word: "Premium", note: "happy to pay for the best" },
 ];
 
-const BLANK = { archetypes: [], age_range: [24, 45], income_level: 1 };
+// Any age saved from before still shows, even one that is not on this list.
+const AGES = [16, 18, 21, 25, 30, 35, 40, 45, 50, 55, 60, 65];
+const BLANK = { archetypes: [], age_range: [25, 45], income_level: 1 };
 const fromSaved = (record) => ({ archetypes: record.archetypes, age_range: record.age_range, income_level: record.income_level });
 const unique = (lists) => [...new Set(lists.flat())];
 
@@ -31,7 +33,7 @@ const TargetCustomerProfiling = () => {
   const work = useSavedWork({
     key: "customers",
     load: () => apiClient.getLatestCustomerProfile(),
-    save: (value) => apiClient.saveCustomerProfile(value),
+    save: (value, _options, { base }) => apiClient.saveCustomerProfile(value, { base }),
     fromSaved,
     initial: BLANK,
   });
@@ -84,18 +86,23 @@ const TargetCustomerProfiling = () => {
 
             <section className={cardClass} data-testid="demographics-section">
               <h2 className="font-heading text-2xl">Ages</h2>
-              {["Youngest", "Oldest"].map((label, end) => (
-                <label key={label} className="flex items-center gap-3 text-sm text-zinc-300">
-                  <span className="w-24 shrink-0 whitespace-nowrap">{label}: {ages[end]}</span>
-                  <input className="h-11 w-full min-w-0 accent-[#EC5B13]" type="range" min="16" max="65" value={ages[end]}
-                    aria-label={`${label} age`} data-testid={`age-${label.toLowerCase()}`}
-                    onChange={(event) => {
-                      // Moving one end past the other carries it along, so the range is never upside down.
-                      const age = Number(event.target.value);
-                      set({ age_range: end === 0 ? [age, Math.max(age, ages[1])] : [Math.min(age, ages[0]), age] });
-                    }} />
-                </label>
-              ))}
+              <div className="mt-2 grid max-w-xs grid-cols-2 gap-3">
+                {["Youngest", "Oldest"].map((label, end) => (
+                  <label key={label} className="text-sm text-zinc-300">
+                    {label}
+                    <select
+                      className={`${fieldClass} mt-1`} value={ages[end]} data-testid={`age-${label.toLowerCase()}`}
+                      onChange={(event) => {
+                        // Moving one end past the other carries it along, so the range is never upside down.
+                        const age = Number(event.target.value);
+                        set({ age_range: end === 0 ? [age, Math.max(age, ages[1])] : [Math.min(age, ages[0]), age] });
+                      }}
+                    >
+                      {[...new Set([...AGES, ages[end]])].sort((a, b) => a - b).map((age) => <option key={age} value={age}>{age === 65 ? "65 or older" : age}</option>)}
+                    </select>
+                  </label>
+                ))}
+              </div>
               <h2 className="mt-4 font-heading text-2xl">How they spend</h2>
               <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {SPENDING.map((item, index) => (
@@ -136,10 +143,9 @@ const TargetCustomerProfiling = () => {
               {work.saving ? "Saving…" : "Save customers"}
             </button>
             {work.saved && !work.dirty && (
-              <div className="mt-4 border-t border-white/10 pt-3" data-testid="next-steps">
-                <p className="text-sm text-zinc-400">Next, pick the plate they will come back for.</p>
-                <Link to="/signature-dish" className={`${secondaryButton} mt-2 w-full`}>Go to Signature Dish</Link>
-              </div>
+              <p className="mt-3 text-sm text-zinc-400" data-testid="next-steps">
+                Have one special plate in mind for them? <Link to="/signature-dish" className="font-semibold text-[#F4793B] underline">Write it down in Signature Dish</Link>.
+              </p>
             )}
           </aside>
         </div>

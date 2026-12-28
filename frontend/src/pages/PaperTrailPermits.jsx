@@ -1,12 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import PageShell, { cardClass, fieldClass, primaryButton, secondaryButton } from "@/components/PageShell";
 import Dialog from "@/components/Dialog";
+import NextStep from "@/components/NextStep";
 import SaveStatus from "@/components/SaveStatus";
 import { useAuth } from "@/contexts/AuthContext";
 import useDraft from "@/hooks/useDraft";
+import useOnReturn from "@/hooks/useOnReturn";
 import { apiClient } from "@/lib/api";
+import { notSavedToast } from "@/lib/savedToast";
 import { undoToast } from "@/lib/undoToast";
 import { CATEGORIES, COMMON_REQUIREMENTS, DUE_LABELS, STATUSES, dateProblem, dueState, formatDate, localDate, sortPermits, summarizePermits } from "@/lib/permits.mjs";
 
@@ -92,6 +96,8 @@ const PaperTrailPermits = () => {
   const [duplicate, setDuplicate] = useState(null); // { name, go }
   const [shownId, setShownId] = useState(null);
   const [dateError, setDateError] = useState("");
+  const [savedId, setSavedId] = useState(null); // the entry whose status was just saved
+  const navigate = useNavigate();
   const draft = useDraft("permit:new", emptyForm);
   const rows = useRef({});
 
@@ -110,6 +116,11 @@ const PaperTrailPermits = () => {
     if (!loading) load();
   }, [loading, userId, draftOwner, load]);
 
+  // Back from another phone, tab or app: show what was changed there.
+  useOnReturn(() => {
+    if (status === "ready" && !busy) apiClient.getPermits().then(setPermits).catch(() => {});
+  });
+
   // Bring the entry just added or changed into view, once any pop-up has closed.
   useEffect(() => {
     if (!shownId || editing) return undefined;
@@ -123,7 +134,7 @@ const PaperTrailPermits = () => {
       await action();
       return true;
     } catch (error) {
-      toast.error(failure, { description: error.message });
+      notSavedToast(error, { title: failure, path: "/paper-trail", navigate });
       return false;
     } finally {
       setBusy("");
@@ -167,7 +178,7 @@ const PaperTrailPermits = () => {
         toast.success("Saved");
       } catch (error) {
         setError("");
-        toast.error("Not saved", { description: error.message });
+        notSavedToast(error, { kept: true, path: "/paper-trail", navigate });
       }
     };
     if (changes.name.toLowerCase() !== permit.name.trim().toLowerCase() && nameTaken(changes.name, permit.id)) {
@@ -220,8 +231,9 @@ const PaperTrailPermits = () => {
               <h2 className="font-heading text-3xl">{summary.approved} of {summary.total} approved</h2>
               {summary.overdue > 0 && <p className="font-bold text-red-300">{summary.overdue} past due</p>}
               <p className="break-words text-sm text-zinc-300">
-                {next ? `Next: ${next.name}, ${formatDate(next.due_date)}` : summary.open ? "No coming dates. Tap an entry to add one." : "Everything on your list is approved."}
+                {next ? `Coming up: ${next.name}, ${formatDate(next.due_date)}` : summary.open ? "No coming dates. Tap an entry to add one." : "Everything on your list is approved."}
               </p>
+              <NextStep className="text-sm" />
             </section>
           )}
 
@@ -259,12 +271,18 @@ const PaperTrailPermits = () => {
                             <Trash2 className="h-4 w-4" aria-hidden="true" />
                           </button>
                         </div>
-                        <select
-                          aria-label={`Status of ${permit.name}`} className={`${fieldClass} mt-2 sm:max-w-[16rem]`} value={permit.status} disabled={busy === permit.id}
-                          onChange={(event) => run(permit.id, () => update(permit.id, { status: event.target.value }), "Not saved")}
-                        >
-                          {STATUSES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-                        </select>
+                        <div className="mt-2 flex items-center gap-3">
+                          <select
+                            aria-label={`Status of ${permit.name}`} className={`${fieldClass} sm:max-w-[16rem]`} value={permit.status} aria-busy={busy === permit.id}
+                            onChange={async (event) => {
+                              setSavedId(null);
+                              if (await run(permit.id, () => update(permit.id, { status: event.target.value }), "Not saved")) setSavedId(permit.id);
+                            }}
+                          >
+                            {STATUSES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                          </select>
+                          {savedId === permit.id && <span role="status" className="shrink-0 text-sm font-semibold text-emerald-300" data-testid="saved-mark">Saved</span>}
+                        </div>
                       </li>
                     );
                   })}

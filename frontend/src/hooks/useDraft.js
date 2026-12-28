@@ -10,8 +10,10 @@ import { drafts, same } from "@/lib/drafts.mjs";
  *
  * initial: an empty form, or the record being edited (put its id in the key). Call clear() once
  * the entry is saved. Wait for ready before showing the form.
+ * version: when that record was saved (its created_at). draft.base is then the save that the changes
+ * were started from, for apiClient. After saving while someone kept typing, call rebase(created_at).
  */
-export default function useDraft(key, initial) {
+export default function useDraft(key, initial, version) {
   const { loading, draftOwner } = useAuth();
   // A function is run once for each key; a plain value is followed, so a late-loading record shows.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -19,7 +21,7 @@ export default function useDraft(key, initial) {
   const start = typeof initial === "function" ? made : initial;
   const [state, setState] = useState({ ready: false, draft: undefined, restored: false, error: "" });
   const current = useRef({ ...state, start });
-  current.current.start = start;
+  Object.assign(current.current, { start, version });
 
   const update = useCallback((next) => {
     current.current = { ...current.current, ...next };
@@ -30,7 +32,10 @@ export default function useDraft(key, initial) {
     if (loading) return undefined;
     const draft = drafts.read(draftOwner, key);
     const restored = draft !== undefined && !same(draft, current.current.start);
-    update({ ready: true, owner: draftOwner, key, draft: restored ? draft : undefined, restored, error: "" });
+    update({
+      ready: true, owner: draftOwner, key, draft: restored ? draft : undefined, restored, error: "",
+      base: restored ? drafts.base(draftOwner, key) : undefined,
+    });
     return () => drafts.flush();
   }, [loading, draftOwner, key, update]);
 
@@ -42,8 +47,9 @@ export default function useDraft(key, initial) {
       drafts.remove(now.owner, now.key);
       update({ draft: undefined, restored: false });
     } else {
-      drafts.write(now.owner, now.key, value, (message) => update({ error: message }));
-      update({ draft: value });
+      const base = now.draft === undefined ? now.version : now.base;
+      drafts.write(now.owner, now.key, value, (message) => update({ error: message }), base);
+      update({ draft: value, base });
     }
   }, [update]);
 
@@ -54,6 +60,13 @@ export default function useDraft(key, initial) {
     update({ draft: undefined, restored: false, error: "" });
   }, [update]);
 
+  const rebase = useCallback((base) => {
+    const now = current.current;
+    if (!now.ready || now.draft === undefined) return;
+    drafts.write(now.owner, now.key, now.draft, (message) => update({ error: message }), base);
+    update({ base });
+  }, [update]);
+
   const ready = state.ready && state.owner === draftOwner && state.key === key;
   return {
     value: ready && state.draft !== undefined ? state.draft : start,
@@ -62,6 +75,8 @@ export default function useDraft(key, initial) {
     dirty: ready && state.draft !== undefined,
     restored: ready && state.restored,
     error: state.error,
+    base: (ready && state.draft !== undefined ? state.base : undefined) ?? version,
+    rebase,
     clear,
     discard: clear,
   };

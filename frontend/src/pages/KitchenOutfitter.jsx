@@ -1,10 +1,11 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ListChecks, Search, X } from "lucide-react";
 import PageShell, { fieldClass, secondaryButton } from "@/components/PageShell";
 import { EQUIPMENT, EQUIPMENT_CATEGORIES, GLOSSARY, PRICE_NOTE, equipmentById, searchEquipment } from "@/config/equipment";
 import usePinnedTop from "@/hooks/usePinnedTop";
 import useSavedWork from "@/hooks/useSavedWork";
+import { useTrucks } from "@/hooks/useTrucks";
 import { apiClient } from "@/lib/api";
 import { undoToast } from "@/lib/undoToast";
 import ItemCard from "@/components/showroom/ItemCard";
@@ -12,7 +13,7 @@ import ItemDialog from "@/components/showroom/ItemDialog";
 import MyList from "@/components/showroom/MyList";
 import { WordChips } from "@/components/showroom/Words";
 import {
-  EQUIPMENT_BUILD, addItem, dollars, fromBatch, removeItem, restoreItems, setQuantity, swappedBy, toBatch, totalOf,
+  EQUIPMENT_BUILD, addItem, dollars, fromBatch, removeItem, restoreItems, setQuantity, swappedBy, toBatch, totalOf, withKitchen,
 } from "@/components/showroom/list.mjs";
 
 const PRICE_LEVELS = [["", "Any price"], ["low", "Lower price"], ["mid", "Middle"], ["top", "Top end"]];
@@ -20,7 +21,7 @@ const EMPTY = [];
 
 const loadList = () => apiClient.getScaledBatches()
   .then((saved) => saved.find((batch) => batch.recipe_name === EQUIPMENT_BUILD) || null);
-const saveList = (list) => apiClient.saveScaledBatch(toBatch(list));
+const saveList = (list, _options, { base }) => apiClient.saveScaledBatch(toBatch(list), { base });
 
 const KitchenOutfitter = () => {
   const work = useSavedWork({ key: "equipment-list", load: loadList, save: saveList, fromSaved: fromBatch, initial: EMPTY });
@@ -35,6 +36,22 @@ const KitchenOutfitter = () => {
   const [openId, setOpenId] = useState(null);
   const bar = useRef(null);
   usePinnedTop(bar);
+
+  // The kitchen's floor plan, to offer its pieces for this list.
+  const { truckId, ready: trucksReady } = useTrucks();
+  const [placed, setPlaced] = useState([]);
+  useEffect(() => {
+    if (!trucksReady) return undefined;
+    let active = true;
+    apiClient.getLatestKitchenLayout(truckId).then((layout) => { if (active) setPlaced(layout?.equipment || []); }).catch(() => {});
+    return () => { active = false; };
+  }, [trucksReady, truckId]);
+  const fromKitchen = withKitchen(list, placed);
+  const takeKitchen = () => {
+    const before = list;
+    work.setValue(fromKitchen.list);
+    undoToast(`Added ${fromKitchen.added} ${fromKitchen.added === 1 ? "piece" : "pieces"} from your kitchen`, () => work.setValue(before));
+  };
 
   const matches = searchEquipment(query).filter((item) => !level || item.tier === level);
   // While searching, the category with the closest match comes first.
@@ -136,7 +153,7 @@ const KitchenOutfitter = () => {
         <MyList
           work={work} list={list} onRemove={remove} onClear={clear} onAdd={add} onOpen={setOpenId}
           onQuantity={(id, quantity) => work.setValue((now) => setQuantity(now, id, quantity))}
-          onBrowse={() => show("browse")} onPlace={place}
+          onBrowse={() => show("browse")} onPlace={place} kitchenPieces={fromKitchen.added} onTakeKitchen={takeKitchen}
         />
       ) : (
         <div className="lg:flex lg:items-start lg:gap-6">

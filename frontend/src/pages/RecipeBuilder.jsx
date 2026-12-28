@@ -1,23 +1,28 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Download, Plus, Trash2 } from "lucide-react";
+import { Copy, Download, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import PageShell, { cardClass, fieldClass, primaryButton, secondaryButton } from "@/components/PageShell";
 import NumberField from "@/components/NumberField";
+import ChangedElsewhere from "@/components/ChangedElsewhere";
 import SaveStatus from "@/components/SaveStatus";
 import Dialog from "@/components/Dialog";
 import useDraft from "@/hooks/useDraft";
+import useOnReturn from "@/hooks/useOnReturn";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api";
 import { drafts, same } from "@/lib/drafts.mjs";
-import { signInPath } from "@/lib/nextPath.mjs";
+import { pdfFailed } from "@/lib/loadProblem";
 import { parseAmount, roundMoney } from "@/lib/numbers.mjs";
+import { EXAMPLE_MARK } from "@/lib/planSteps.mjs";
+import { notSavedToast, savedToast } from "@/lib/savedToast";
 import { undoToast } from "@/lib/undoToast";
 import {
   DEFAULT_WASTE_PERCENT, MAX_WASTE_PERCENT, UNITS, costRecipe, formatBuy, formatCost, formatMinutes, formatPrice,
-  freeName, keepShare, lineTotal, newestRecipes, nextId, perUnit, pricePerUnit,
+  freeName, isRoundedUp, keepShare, lineTotal, newestRecipes, nextId, perUnit, pricePerUnit,
 } from "@/lib/recipeMath.mjs";
 
+const nameKey = (name) => String(name ?? "").trim().toLowerCase();
 const emptyRow = (id) => ({ id, name: "", qty: null, unit: "lb", unitCost: null });
 const BLANK = { name: "", prep_time: null, cook_time: null, batch_yield: null, waste_percent: DEFAULT_WASTE_PERCENT, ingredients: [emptyRow(1)], steps: [] };
 
@@ -101,8 +106,18 @@ const UnitSelect = ({ id, label, value, onChange }) => (
   </div>
 );
 
+// A price that came from a case follows when the unit changes: $2 per lb is $0.13 per oz.
+const repriced = ({ pack, unit: before, unitCost }, unit) => {
+  const priceIn = (each) => pricePerUnit({ paid: pack?.paid, size: pack?.size, packUnit: pack?.unit, unit: each });
+  const next = priceIn(unit);
+  return next !== null && unitCost === priceIn(before) ? { unitCost: next } : {};
+};
+
 /** "I paid $45 for 40 lb" fills in the price for one of the recipe's unit. */
 const CaseHelper = ({ item, onChange }) => {
+  // It opens below the button, where the Save bar could be covering it.
+  const box = useRef(null);
+  useEffect(() => { box.current.scrollIntoView({ block: "nearest" }); }, []);
   const pack = item.pack || { paid: null, size: null, unit: item.unit };
   const price = pricePerUnit({ paid: pack.paid, size: pack.size, packUnit: pack.unit, unit: item.unit });
   const set = (changes) => {
@@ -113,7 +128,7 @@ const CaseHelper = ({ item, onChange }) => {
   const id = `ing-${item.id}-pack`;
   const mismatch = typeof pack.paid === "number" && typeof pack.size === "number" && pack.size > 0 && price === null;
   return (
-    <div className="mt-2 rounded-lg border border-white/10 p-3">
+    <div ref={box} className="mt-2 rounded-lg border border-white/10 p-3">
       <div className="grid grid-cols-2 gap-2">
         <NumberField id={`${id}-paid`} label="I paid" prefix="$" min={0} value={pack.paid} onChange={(paid) => set({ paid })} />
         <NumberField id={`${id}-size`} label="for this much" min={0} value={pack.size} onChange={(size) => set({ size })} />
@@ -141,6 +156,9 @@ const RecipeBuilder = () => {
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
   const [clash, setClash] = useState(null);
+  const [conflict, setConflict] = useState(null);
+  const [askExample, setAskExample] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [helperOpen, setHelperOpen] = useState({});
   const pointer = useDraft("recipe-open", null);
@@ -156,15 +174,22 @@ const RecipeBuilder = () => {
     return () => { active = false; };
   }, [checking, draftOwner, attempt]);
 
+  // Back from another phone, tab or app: show what was saved there. Unsaved changes stay as they are.
+  useOnReturn(() => {
+    if (library && !saving) apiClient.getRecipes().then((saved) => setLibrary((now) => now && newestRecipes(saved))).catch(() => {});
+  });
+
   // Which recipe is on screen: a saved one's id, "new", or "example".
   const openId = pointer.value ?? library?.[0]?.id ?? "example";
   const loaded = Boolean(library) && pointer.ready;
   const record = library?.find((item) => item.id === openId);
   const start = record ? toForm(record) : openId === "example" ? EXAMPLE : BLANK;
-  const draft = useDraft(loaded ? `recipe:${openId}` : "recipe:loading", start);
+  const draft = useDraft(loaded ? `recipe:${openId}` : "recipe:loading", start, record?.created_at);
   const form = draft.value;
   const latest = useRef(form);
   latest.current = form;
+  const newest = useRef(draft);
+  newest.current = draft;
 
   const open = (id) => {
     pointer.setValue(id);
@@ -225,31 +250,34 @@ const RecipeBuilder = () => {
     steps: form.steps,
   });
 
-  const save = async ({ replace = false, name } = {}) => {
+  // options: replace (another recipe with this name), name (use this one instead), overwrite (a newer
+  // save from another phone), rename or asNew (what to do with a saved recipe whose name was changed).
+  const save = async (options = {}) => {
+    const { replace = false, name, overwrite = false, rename = false, asNew = false } = options;
     if (Object.keys(errors).length) return showFirstError();
+    if (record && !rename && !asNew && nameKey(form.name) !== nameKey(record.name)) return setRenaming(true);
+    setRenaming(false);
     const sent = form;
-    const data = { ...recipeData(), ...(name && { name }), ...(record && { id: record.id }) };
+    const data = { ...recipeData(), ...(name && { name }), ...(record && !asNew && { id: record.id }) };
     // A draft of a recipe this browser has not listed still knows which one it is.
     if (!record && openId !== "new" && openId !== "example") data.id = openId;
     setSaving(true);
     setClash(null);
+    setConflict(null);
     try {
-      const saved = await apiClient.saveRecipe(data, { replace });
+      const saved = await apiClient.saveRecipe(data, { replace, base: overwrite || asNew ? undefined : draft.base });
       const unchanged = same(latest.current, sent);
       const rest = newestRecipes(await apiClient.getRecipes().catch(() => [saved, ...library.filter((item) => item.id !== saved.id)]));
       setLibrary(rest);
-      if (!unchanged) drafts.write(draftOwner, `recipe:${saved.id}`, { ...latest.current, name: saved.name });
+      if (!unchanged && saved.id === openId) draft.rebase(saved.created_at);
+      else if (!unchanged) drafts.write(draftOwner, `recipe:${saved.id}`, { ...latest.current, name: saved.name }, undefined, saved.created_at);
       if (unchanged || saved.id !== openId) draft.clear();
       open(saved.id);
-      toast.success(apiClient.mode === "account" ? "Saved in your account" : "Saved on this device");
+      savedToast({ first: !library.length, path: "/recipe-builder", navigate });
     } catch (error) {
-      if (error.status === 409 && /already have a recipe/.test(error.message)) setClash(data);
-      else {
-        toast.error("Not saved", {
-          description: error.message,
-          ...(error.sessionEnded && { action: { label: "Sign in", onClick: () => navigate(signInPath("/recipe-builder")) } }),
-        });
-      }
+      if (error.status === 409 && /already have a recipe/.test(error.message)) setClash({ name: data.name, options });
+      else if (error.status === 412) setConflict({ savedAt: error.savedAt, options });
+      else notSavedToast(error, { kept: true, path: "/recipe-builder", navigate });
     } finally {
       setSaving(false);
     }
@@ -277,13 +305,23 @@ const RecipeBuilder = () => {
     } else open("new");
   };
 
+  // A second version of the recipe on screen, as a new one that is not saved yet.
+  const copy = () => {
+    const before = drafts.read(draftOwner, "recipe:new");
+    drafts.write(draftOwner, "recipe:new", { ...form, name: freeName(form.name, library) });
+    drafts.flush();
+    open("new");
+    window.scrollTo(0, 0);
+    if (before) undoToast("Your unsaved new recipe was replaced by this copy", () => newest.current.setValue(before));
+  };
+
   const exportPdf = async () => {
     if (Object.keys(errors).length) return showFirstError();
     try {
       const { saveRecipePdf } = await import("@/lib/pdf/recipePdf");
       await saveRecipePdf(recipeData());
     } catch (error) {
-      toast.error("PDF not made", { description: error.message });
+      pdfFailed(error);
     }
   };
 
@@ -319,6 +357,7 @@ const RecipeBuilder = () => {
               <button type="button" onClick={startNew} className={secondaryButton} data-testid="new-recipe-btn">
                 <Plus className="h-4 w-4" aria-hidden="true" /> New recipe
               </button>
+              {record && <button type="button" onClick={copy} className={secondaryButton} data-testid="copy-recipe-btn"><Copy className="h-4 w-4" aria-hidden="true" /> Copy</button>}
               {record && (
                 <button type="button" onClick={() => setDeleting(true)} aria-label="Delete this recipe" className={`${secondaryButton} !px-3`} data-testid="delete-recipe-btn">
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -375,7 +414,7 @@ const RecipeBuilder = () => {
                       <div className="mt-2 grid grid-cols-2 gap-2">
                         <NumberField id={`${id}-qty`} label="Amount" {...RULES.qty} value={item.qty} error={shown(`${id}-qty`)}
                           onChange={(n, info) => setRow(item.id, { qty: typed(n, info) })} />
-                        <UnitSelect id={`${id}-unit`} label="Unit" value={item.unit} onChange={(unit) => setRow(item.id, { unit })} />
+                        <UnitSelect id={`${id}-unit`} label="Unit" value={item.unit} onChange={(unit) => setRow(item.id, { unit, ...repriced(item, unit) })} />
                         <NumberField id={`${id}-price`} label={`Price ${perUnit(item.unit)}`} prefix="$" {...RULES.unitCost} value={item.unitCost}
                           error={shown(`${id}-price`)} onChange={(n, info) => setRow(item.id, { unitCost: typed(n, info) })} />
                         <div className="min-w-0 self-end pb-1 text-right" data-testid="line-cost">
@@ -402,6 +441,9 @@ const RecipeBuilder = () => {
                 <div className="flex justify-between gap-3"><dt className="text-zinc-400">Waste</dt><dd className="font-mono">{unusable ? "—" : formatCost(roundMoney(cost.total) - roundMoney(cost.subtotal))}</dd></div>
                 <div className="flex justify-between gap-3 font-bold"><dt>One batch costs</dt><dd className="font-mono">{unusable ? "—" : formatCost(cost.total)}</dd></div>
               </dl>
+              {keep && form.ingredients.some((item) => Number(item.qty) > 0 && isRoundedUp(Number(item.qty) / keep, item.unit)) && (
+                <p className="mt-2 text-sm text-zinc-400">Things sold whole are rounded up in what to buy. The cost counts only what you use.</p>
+              )}
               {unpriced > 0 && <p className="mt-2 text-sm text-[#F4793B]">{unpriced} ingredient{unpriced === 1 ? " has" : "s have"} no price, so the real cost is higher.</p>}
             </section>
 
@@ -455,14 +497,14 @@ const RecipeBuilder = () => {
           )}
 
           <div className="smoke-bar sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 -mx-4 border-t border-white/10 px-4 py-2 sm:-mx-6 sm:px-6 lg:bottom-0" data-save-bar>
-            <SaveStatus work={{ ...draft, saving, saved: clean ? true : draft.dirty ? false : undefined }} />
+            <SaveStatus work={{ ...draft, saving, saved: clean ? true : draft.dirty ? false : undefined }} next={false} />
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
               <p className="min-w-0 text-xs text-zinc-400">{unpriced && priced ? "Cost per serving, prices missing" : "Cost per serving"}
                 <span className="block font-mono text-xl font-bold text-[#F4793B]" data-testid="cost-per-serving">{perServing}</span>
               </p>
               <div className="flex gap-2">
                 <button type="button" onClick={exportPdf} className={`${secondaryButton} !px-3`}><Download className="h-4 w-4" aria-hidden="true" /> <span className="max-[359px]:sr-only">PDF</span></button>
-                <button type="button" onClick={() => save()} disabled={saving || (clean && !staleCost)} className={`${primaryButton} !px-4`} data-testid="save-recipe-btn">
+                <button type="button" onClick={() => (openId === "example" && !draft.dirty ? setAskExample(true) : save())} disabled={saving || (clean && !staleCost)} className={`${primaryButton} !px-4`} data-testid="save-recipe-btn">
                   {saving ? "Saving…" : clean && !staleCost ? "Saved" : "Save recipe"}
                 </button>
               </div>
@@ -477,12 +519,34 @@ const RecipeBuilder = () => {
             <p>You already have a recipe called “{clash.name}”.</p>
             <p className="mt-2 text-sm text-zinc-300">Replace it deletes the old one for good. Keep both saves this one as “{freeName(clash.name, library || [])}”.</p>
             <div className="mt-4 grid gap-2">
-              <button type="button" data-autofocus className={primaryButton} onClick={() => save({ name: freeName(clash.name, library) })}>Keep both</button>
-              <button type="button" className={secondaryButton} onClick={() => save({ replace: true })}>Replace it</button>
+              <button type="button" data-autofocus className={primaryButton} onClick={() => save({ ...clash.options, name: freeName(clash.name, library) })}>Keep both</button>
+              <button type="button" className={secondaryButton} onClick={() => save({ ...clash.options, replace: true })}>Replace it</button>
               <button type="button" className={secondaryButton} onClick={() => setClash(null)}>Cancel</button>
             </div>
           </>
         )}
+      </Dialog>
+      <ChangedElsewhere
+        conflict={conflict} onClose={() => setConflict(null)}
+        onKeepMine={() => save({ ...conflict.options, overwrite: true })}
+        onUseOther={() => { setConflict(null); draft.clear(); setAttempt((count) => count + 1); }}
+      />
+      <Dialog
+        open={askExample} onClose={() => setAskExample(false)} title="This is still our example"
+        actions={<>
+          <button type="button" className={secondaryButton} onClick={() => setAskExample(false)} data-autofocus>Go back</button>
+          <button type="button" className={primaryButton} onClick={() => { setAskExample(false); save({ name: `${EXAMPLE.name}${EXAMPLE_MARK}` }); }} data-testid="save-example-btn">Save the example</button>
+        </>}
+      >
+        <p>Its prices are made up. Go back and put in your own dish, or save it as “{EXAMPLE.name}{EXAMPLE_MARK}” to try things out.</p>
+      </Dialog>
+      <Dialog open={renaming} onClose={() => setRenaming(false)} title="You changed the name">
+        <p>“{record?.name}” is now “{form.name.trim()}”. Is this another recipe?</p>
+        <div className="mt-4 grid gap-2">
+          <button type="button" data-autofocus className={primaryButton} onClick={() => save({ asNew: true })} data-testid="save-as-new-btn">Save as a new recipe, keep both</button>
+          <button type="button" className={secondaryButton} onClick={() => save({ rename: true })} data-testid="rename-recipe-btn">Only rename it</button>
+          <button type="button" className={secondaryButton} onClick={() => setRenaming(false)}>Cancel</button>
+        </div>
       </Dialog>
       <Dialog open={deleting} onClose={() => setDeleting(false)} title="Delete this recipe?"
         actions={<>

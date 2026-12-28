@@ -18,7 +18,7 @@ import { formatDollars, fromScenario } from "@/lib/breakEven.mjs";
 import { buildBusinessPlan, fromSavedBudget } from "@/lib/businessPlan.mjs";
 import { summarizeCrew } from "@/lib/payrollPlan.mjs";
 import {
-  MONTHLY_LINES, ONE_TIME_LINES, analyzeBudget, breakEvenWithBills, countsTruckTwice, isBlank, linesFromBreakEven,
+  MONTHLY_LINES, ONE_TIME_LINES, alreadyInKitchen, analyzeBudget, breakEvenWithBills, countsTruckTwice, isBlank, linesFromBreakEven,
 } from "@/lib/startupBudget.mjs";
 
 const NOTES = [
@@ -145,8 +145,8 @@ const Budget = () => {
   const work = useSavedWork({
     key: ready ? `startup-budget:${truckId ?? ""}` : "startup-budget:waiting",
     load: async () => (ready ? (await fetchPlan()).budget : null),
-    save: async (value) => {
-      const record = await apiClient.saveStartupBudget(toServer(value), truckId);
+    save: async (value, _options, { base }) => {
+      const record = await apiClient.saveStartupBudget(toServer(value), truckId, { base });
       await fetchPlan();
       return record;
     },
@@ -187,6 +187,7 @@ const Budget = () => {
   ];
   const unpriced = [...totals.unpricedOneTime, ...totals.unpricedMonthly];
   const twice = countsTruckTwice(budget.monthly, totals.loanPayment);
+  const inKitchen = alreadyInKitchen(budget.one_time, saved.kitchen);
 
   // ---- bills to and from Break-Even ----
   const copyFrom = (scenario) => {
@@ -239,6 +240,11 @@ const Budget = () => {
           title="One-time costs" testId="one-time-costs" lines={budget.one_time} onChange={changeLines("one_time")}
           suggestion={saved.kitchen?.estimated_cost ? { label: "Kitchen equipment", amount: saved.kitchen.estimated_cost, text: `Use my kitchen estimate, ${formatDollars(saved.kitchen.estimated_cost)}` } : null}
         />
+        {inKitchen.length > 0 && (
+          <p className="text-sm text-amber-200" role="status" data-testid="kitchen-twice">
+            Your kitchen estimate already includes this: {inKitchen.join(", ").toLowerCase()}. Enter only what you pay on top of it, or 0, so nothing is counted twice.
+          </p>
+        )}
         <LineEditor
           title="Bills every month" testId="monthly-costs" lines={budget.monthly} onChange={changeLines("monthly")}
           suggestion={weeklyWages ? { label: "Crew pay", amount: Math.round((weeklyWages * 5200) / 12) / 100, text: `Use my crew plan, ${formatDollars((weeklyWages * 52) / 12)} before payroll taxes` } : null}

@@ -11,13 +11,11 @@ import { drafts } from "@/lib/drafts.mjs";
 import { signInPath } from "@/lib/nextPath.mjs";
 import { listWork } from "@/lib/moveWork.mjs";
 import { pendingRecovery } from "@/lib/recoveryPending.mjs";
+import { saveFile, saveJson } from "@/lib/saveFile";
 
-const saveFile = (name, contents) => {
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([contents], { type: "application/json" }));
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+const readCopy = (file) => {
+  if (file.size > 40_000_000) throw new Error("That file is too large to be a Foodtruck Apollo copy, so nothing was changed.");
+  return file.text();
 };
 
 // What is on this device, or why it cannot be read.
@@ -124,8 +122,7 @@ const SignedOut = () => {
     event.target.value = "";
     if (!file) return;
     try {
-      if (file.size > 8_000_000) throw new Error("That file is too large to be a Foodtruck Apollo copy, so nothing was changed.");
-      const contents = await file.text();
+      const contents = await readCopy(file);
       if (device.hasWork && !window.confirm("This replaces the work now on this device. Restore the copy?")) return;
       const { skipped } = deviceStore.restore(contents);
       setDevice(readDevice());
@@ -169,10 +166,10 @@ const SignedOut = () => {
   );
 };
 
-// Work saved while signed out that has not reached the account yet.
-const LeftOnDevice = () => {
+// Work saved while signed out, or restored from a copy, that has not reached the account yet.
+const LeftOnDevice = ({ startMoving = false }) => {
   const [device, setDevice] = useState(readDevice);
-  const [moving, setMoving] = useState(false);
+  const [moving, setMoving] = useState(startMoving);
   if (!moving && !device.hasWork) return null;
   return (
     <Section title="Work still on this device" text="This was saved while you were signed out. It is not in your account yet.">
@@ -196,6 +193,8 @@ const AccountPage = () => {
   const navigate = useNavigate();
   const [pending, setPending] = useState(() => pendingRecovery.get());
   const [checking, setChecking] = useState(false);
+  const [restored, setRestored] = useState(0);
+  const picker = useRef(null);
   const code = user && pending?.userId === user.user_id ? pending.code : "";
 
   const retry = async () => {
@@ -206,10 +205,26 @@ const AccountPage = () => {
 
   const download = async () => {
     try {
-      const data = await apiClient.exportAccount();
-      saveFile("foodtruck-apollo-my-data.json", JSON.stringify(data, null, 2));
+      saveJson("foodtruck-apollo-my-data.json", await apiClient.exportAccount());
     } catch (error) {
       toast.error("Download failed", { description: error.message });
+    }
+  };
+
+  // A copy goes onto this device first, then moves into the account like any other work, so
+  // anything the account already has is asked about and never written over.
+  const restore = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      if (readDevice().hasWork) throw new Error("Move the work still on this device into your account first.");
+      const { skipped } = deviceStore.restore(await readCopy(file));
+      setRestored((count) => count + 1);
+      window.scrollTo(0, 0);
+      if (skipped) toast(`Items that could not be read: ${skipped}`);
+    } catch (error) {
+      toast.error("Not restored", { description: error.message });
     }
   };
 
@@ -229,7 +244,7 @@ const AccountPage = () => {
 
   return (
     <PageShell title="Account" intro={`Signed in as ${user.email}`} path="/account">
-      <LeftOnDevice />
+      <LeftOnDevice key={restored} startMoving={restored > 0} />
       <Section
         title="Recovery code"
         text={user.has_recovery_code
@@ -237,12 +252,12 @@ const AccountPage = () => {
           : "You do not have one yet. Without it, a forgotten password cannot be reset."}
       >
         {code
-          ? <div className="mt-4"><RecoveryCode code={code} onDone={() => { pendingRecovery.clear(); setPending(null); checkAuth(); }} /></div>
+          ? <div className="mt-4"><RecoveryCode code={code} replaced={pending.wasReset && "This is your new code."} onDone={() => { pendingRecovery.clear(); setPending(null); checkAuth(); }} /></div>
           : (
             <PasswordForm
               action="Make a new code"
               onSubmit={async (password) => {
-                const entry = { code: (await apiClient.createRecoveryCode(password)).recovery_code, userId: user.user_id, next: "/account", screen: "/account" };
+                const entry = { code: (await apiClient.createRecoveryCode(password)).recovery_code, userId: user.user_id, next: "/account", screen: "/account", wasReset: user.has_recovery_code };
                 pendingRecovery.set(entry);
                 setPending(entry);
               }}
@@ -259,7 +274,11 @@ const AccountPage = () => {
         <button type="button" className={`${secondaryButton} mt-4`} onClick={logout} data-testid="account-sign-out">Sign out</button>
       </Section>
       <Section title="Download my data" text="A backup of everything saved in your account. It is a file for restoring your work, not for reading.">
-        <button type="button" className={`${secondaryButton} mt-4`} onClick={download} data-testid="export-data-btn">Download</button>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <button type="button" className={secondaryButton} onClick={download} data-testid="export-data-btn">Download</button>
+          <button type="button" className={secondaryButton} onClick={() => picker.current.click()} data-testid="account-restore-btn">Restore from a copy</button>
+          <input ref={picker} type="file" accept="application/json,.json" className="hidden" onChange={restore} aria-label="Choose a copy to restore" data-testid="account-restore-input" />
+        </div>
       </Section>
       <Section title="Delete my account" text="This erases your trucks, recipes, plans and files, and ends any paid plan right away. It cannot be undone.">
         <PasswordForm

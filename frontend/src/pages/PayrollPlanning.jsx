@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { Copy, FilePlus2, Plus, Printer, Save, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import PageShell, { cardClass, fieldClass, primaryButton, secondaryButton } from "@/components/PageShell";
 import Dialog from "@/components/Dialog";
 import SaveStatus from "@/components/SaveStatus";
-import useSavedWork from "@/hooks/useSavedWork";
+import useSavedWork, { baseFor } from "@/hooks/useSavedWork";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api";
 import { drafts } from "@/lib/drafts.mjs";
 import {
-  DAYS, MAX_CREW_MEMBERS, OVERTIME_URL, PAYROLL_PLAN_VERSION, formatDuration, formatWages, readCrew, restorePayrollDraft,
+  DAYS, MAX_CREW_MEMBERS, OVERTIME_URL, PAYROLL_PLAN_VERSION, formatDuration, formatWages, monthlyPay, readCrew, restorePayrollDraft,
 } from "@/lib/payrollPlan.mjs";
+import { crewPayCounted, formatDollars } from "@/lib/breakEven.mjs";
 import { undoToast } from "@/lib/undoToast";
 
 const NEW = "";
@@ -34,6 +36,30 @@ const TextBox = ({ id, label, value, onChange, error, errorId, className = "", i
     {error && <p id={`${id}-error`} className="mt-1 text-sm text-red-300">{error}</p>}
   </div>
 );
+
+/** What this crew costs in a month, and whether Break-Even knows. `saved` is the stored plan, once it matches the screen. */
+const InBreakEven = ({ month, saved, only }) => {
+  const [counted, setCounted] = useState(null); // crew pay in the newest break-even plan, when it lists one
+  useEffect(() => {
+    let active = true;
+    apiClient.getBreakEvenScenarios().then((list) => { if (active) setCounted(crewPayCounted(list[0])); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+  const differs = only && counted !== null && Math.abs(counted - month) >= 1;
+  return (
+    <section className={`${cardClass} ${differs ? "!border-amber-400/50" : ""}`} data-testid="in-break-even">
+      <h2 className="font-heading text-2xl">This crew in a month: {formatDollars(month)}</h2>
+      <p className="mt-1 text-sm text-zinc-300">
+        {differs
+          ? <>Break-Even still counts <strong>{counted ? formatDollars(counted) : "nothing"}</strong> for your crew, so its plates a day are not right yet.</>
+          : "A week of pay × 52 ÷ 12, before payroll taxes."}
+      </p>
+      {saved
+        ? <Link to={`/break-even?crew=${encodeURIComponent(saved.location)}`} className={`${differs ? primaryButton : secondaryButton} mt-3`} data-testid="use-in-break-even">Use this in Break-Even</Link>
+        : <p className="mt-2 text-sm text-zinc-400">Save this plan first, then you can use it in Break-Even.</p>}
+    </section>
+  );
+};
 
 const dateToday = () => new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
 
@@ -88,21 +114,32 @@ function Editor({ plans, setPlans, open, setOpen }) {
     return next;
   }, [setPlans]);
 
+  const current = plans.find((item) => nameKey(item.location) === open && open !== NEW);
   const work = useSavedWork({
     key: `payroll:${open || "new"}`,
     load: async () => (await refresh()).find((plan) => nameKey(plan.location) === open && open !== NEW) ?? null,
-    save: async (value) => {
-      const saved = await apiClient.savePayrollPlan({ location: value.location.trim(), crew_schedule: readCrew(value.crew).schedule });
+    save: async (value, _options, { base }) => {
+      const key = nameKey(value.location);
+      const saved = await apiClient.savePayrollPlan(
+        { location: value.location.trim(), crew_schedule: readCrew(value.crew).schedule },
+        { base: baseFor({ base, same: key === open, replacing: plans.some((plan) => nameKey(plan.location) === key) }) },
+      );
       if (saved?.schema_version !== PAYROLL_PLAN_VERSION) throw new Error("The save could not be confirmed. Your work is still here.");
       return saved;
     },
     fromSaved: restorePayrollDraft,
     initial: () => blankPlan(plans.length ? "" : "Main truck"),
+    afterSave: async (saved) => {
+      const key = nameKey(saved.location);
+      await refresh().catch(() => {});
+      if (key !== open && current) toast(`${current.location} is still saved too`, { description: "Delete it if you only meant to rename it." });
+      setOpen(key);
+    },
+    onOther: (value) => setOpen(nameKey(value.location)),
   });
   const ready = work.status === "ready";
   if (ready) last.current = { value: work.value, key: open };
   const plan = last.current?.value;
-  const current = plans.find((item) => nameKey(item.location) === open && open !== NEW);
 
   useEffect(() => setTried(false), [open]);
   // A new person's card comes into view with the name box ready.
@@ -147,14 +184,11 @@ function Editor({ plans, setPlans, open, setOpen }) {
   const locationError = tried && !plan.location.trim() ? "Name the truck or location for this plan." : "";
   const otherWithName = plans.find((item) => nameKey(item.location) === nameKey(plan.location) && nameKey(item.location) !== open);
 
-  const saveNow = async () => {
+  const saveNow = () => {
     setDialog(null);
     const key = nameKey(work.value.location);
     if (key !== open) drafts.remove(draftOwner, `payroll:${key}`);
-    if (!(await work.save())) return;
-    await refresh().catch(() => {});
-    if (key !== open && current) toast(`${current.location} is still saved too`, { description: "Delete it if you only meant to rename it." });
-    setOpen(key);
+    work.save();
   };
   const submit = (event) => {
     event.preventDefault();
@@ -320,6 +354,7 @@ function Editor({ plans, setPlans, open, setOpen }) {
             <Printer className="h-4 w-4" aria-hidden="true" /> Print or save PDF
           </button>
         </div>
+        {totals.wages > 0 && <InBreakEven month={monthlyPay(totals.wages)} saved={work.saved && !work.dirty ? current : null} only={plans.length < 2} />}
       </form>
 
       <PrintSheet plan={plan} read={read} />

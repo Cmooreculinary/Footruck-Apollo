@@ -38,7 +38,7 @@ const OwnSize = ({ kitchen, onSize }) => {
   );
 };
 
-const SizeTab = ({ kitchen, onSize, onExport, exporting, picker }) => {
+const SizeTab = ({ kitchen, onSize, onExport, onShop, exporting, picker }) => {
   const usual = VEHICLE_SIZES[kitchen.vehicle];
   const measured = usual.width !== kitchen.width || usual.depth !== kitchen.depth;
   const categories = [...new Set(VEHICLES.map((vehicle) => vehicle.category))];
@@ -72,6 +72,9 @@ const SizeTab = ({ kitchen, onSize, onExport, exporting, picker }) => {
           {exporting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}
           Print plan (PDF)
         </button>
+        {kitchen.equipment.length > 0 && (
+          <button type="button" onClick={onShop} className={`${secondaryButton} mt-3 w-full`} data-testid="to-shopping-list">Put these on my shopping list</button>
+        )}
       </section>
     </div>
   );

@@ -128,6 +128,11 @@ export const fromScenario = (saved) => {
   };
 };
 
+/** The month of crew pay inside a saved plan. Null when its bills are only a total. */
+export const crewPayCounted = (saved) => (Array.isArray(saved?.fixed_costs)
+  ? saved.fixed_costs.find((line) => billId(line.label) === "crew")?.amount ?? 0
+  : null);
+
 export const cardFee = (value) => roundMoney((amount(value.price) * amount(value.fee)) / 100);
 export const plateCost = (value) => (blank(value.food) ? null : roundMoney(amount(value.food) + amount(value.packaging) + cardFee(value)));
 
@@ -182,9 +187,10 @@ export const answerFor = (value) => {
   detail.push(`That is ${plates(month)} a month, open ${value.days} ${value.days === 1 ? "day" : "days"}.`);
   if (value.customers) {
     const net = result.netProfit;
+    const customers = `${count(value.customers)} ${value.customers === 1 ? "customer" : "customers"}`;
     detail.push(net >= 0
-      ? `At ${count(value.customers)} customers a day, one plate each, you have ${short(net)} a month left after these bills.`
-      : `At ${count(value.customers)} customers a day, one plate each, you are ${short(-net)} a month short.`);
+      ? `At ${customers} a day, one plate each, you have ${short(net)} a month left after these bills.`
+      : `At ${customers} a day, one plate each, you are ${short(-net)} a month short.`);
     if (result.marginOfSafety > 0) detail.push(`Sales can drop ${Math.floor(result.marginOfSafety)}% before you lose money.`);
   }
   return { ok: true, headline: `Sell ${plates(perDay)} a day to pay your bills.`, detail };

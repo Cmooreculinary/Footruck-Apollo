@@ -2,6 +2,7 @@
 // server (backend/server.py), with the same shapes, limits and rules, so screens need not care
 // which one is keeping the work.
 import { STARTING_CAPITAL, TRUCK_UPGRADES } from "../config/upgrades.js";
+import { crewPayCounted } from "./breakEven.mjs";
 import { summarizeCrew } from "./payrollPlan.mjs";
 
 export const DEVICE_KEY = "apollo.device.v1";
@@ -9,6 +10,8 @@ export const SIGN_IN_NEEDED = "Sign in to save or load your work";
 export const STORE_FULL = "This browser is out of space, so nothing was saved. Delete something saved on this device, or sign in and keep your work in an account.";
 export const STORE_BLOCKED = "This browser will not let the app keep your work, so nothing was saved. Turn off private browsing or allow site data, then try again.";
 export const STORE_DAMAGED = "The work saved on this device could not be read, so nothing was changed. Open Account to download a copy or erase it.";
+
+export const CHANGED_ELSEWHERE = "This was changed in another tab after you opened it here.";
 
 const BACKUP_APP = "foodtruck-apollo";
 const EQUIPMENT_BUILD = "Equipment Build";
@@ -35,6 +38,13 @@ export class DeviceError extends Error {
 }
 
 const refuse = (status, message) => { throw new DeviceError(status, message); };
+
+// Two tabs share this browser's store. See `base` in api.js.
+const refuseIfChanged = (current, query) => {
+  const base = query.get("base");
+  if (base === null || !current || current.created_at === base) return;
+  throw Object.assign(new DeviceError(412, CHANGED_ELSEWHERE), { savedAt: current.created_at });
+};
 
 // ---------------- the server's field rules ----------------
 
@@ -150,6 +160,10 @@ const PAYROLL = shape({
 }, { extra: false });
 const TRAINING = shape({ module_id: int(), module_title: text(), completed: or(false, bool) });
 const CHECKLIST = shape({ done: or([], list(text({ min: 1, max: 40 }), { max: 60 })), launch_date: maybe(realDate) });
+const CHECKLIST_CHANGE = shape({
+  check: or([], list(text({ min: 1, max: 40 }), { max: 60 })), uncheck: or([], list(text({ min: 1, max: 40 }), { max: 60 })),
+  launch_date: maybe(realDate),
+}, { extra: false });
 const PRACTICE = shape({
   scenario_id: int(), selected_answer: text(), is_correct: bool, progress_percent: int(),
   revenue: or(0, number()), satisfaction: or(0, int()),
@@ -201,8 +215,9 @@ export const summarize = (data) => {
   const customers = latest(data.customer_profiles);
   const dish = latest(data.dishes);
   const recipes = newestFirst(data.recipes);
-  const breakEven = latest(data.break_even_scenarios);
-  const payroll = latest(data.payroll_plans);
+  const versions = newestPerName(data.break_even_scenarios, "name");
+  const breakEven = versions[0];
+  const crewPlans = newestPerName(data.payroll_plans, "location");
   const { permits, training_progress: training, simulation_progress: practice } = data;
   const checklist = data.launch_checklists[0];
   return {
@@ -212,10 +227,15 @@ export const summarize = (data) => {
     customers: customers && { groups: customers.archetypes },
     dish: dish && { name: dish.name },
     recipes: recipes.length ? { count: recipes.length, name: recipes[0].name, cost_per_serving: recipes[0].cost_per_serving } : null,
-    break_even: breakEven && {
+    break_even: breakEven ? {
       break_even_units: breakEven.break_even_units, operating_days: breakEven.operating_days, net_profit: breakEven.net_profit,
-    },
-    payroll: payroll && { weekly_cents: summarizeCrew(payroll.crew_schedule).wages, people: payroll.crew_schedule.length },
+      crew_pay: crewPayCounted(breakEven), name: breakEven.name, versions: versions.length,
+    } : null,
+    // All trucks and locations together.
+    payroll: crewPlans.length ? {
+      weekly_cents: crewPlans.reduce((sum, plan) => sum + summarizeCrew(plan.crew_schedule).wages, 0),
+      people: crewPlans.reduce((sum, plan) => sum + plan.crew_schedule.length, 0), plans: crewPlans.length,
+    } : null,
     permits: permits.length ? {
       total: permits.length,
       approved: permits.filter((permit) => permit.status === "complete").length,
@@ -240,8 +260,9 @@ const removeNamed = (data, collection, id, field, missing) => {
   return { deleted: true };
 };
 
-const writeRecipe = (data, input, id, replace) => {
-  if (id && !data.recipes.some((item) => item.id === id)) refuse(404, "Recipe not found");
+const writeRecipe = (data, input, id, query) => {
+  const replace = query.get("replace") === "true";
+  if (id) refuseIfChanged(data.recipes.find((item) => item.id === id) || refuse(404, "Recipe not found"), query);
   const fields = RECIPE(input);
   const same = data.recipes.filter((item) => item.id !== id && nameKey(item.name) === nameKey(fields.name));
   if (same.length && !replace) {
@@ -272,8 +293,9 @@ const buy = (data, upgradeId) => {
 
 // [method, path, handler(data, { body, query, id })]. Handlers for anything but GET may change data.
 const ROUTES = [
-  ["POST", "truck-designs", (data, { body }) => {
+  ["POST", "truck-designs", (data, { body, query }) => {
     const fields = DESIGN(body);
+    refuseIfChanged(latest(data.truck_designs), query);
     const owned = data.wallet?.owned || {};
     const missing = TRUCK_UPGRADES.filter((item) => item.used(fields) && !(item.id in owned)).map((item) => item.name);
     if (missing.length) refuse(403, `Buy these upgrades before saving them: ${missing.join(", ")}`);
@@ -284,8 +306,9 @@ const ROUTES = [
   ["GET", "truck-designs", (data) => data.truck_designs],
   ["GET", "truck-designs/latest", (data) => latest(data.truck_designs)],
 
-  ["POST", "kitchen-layouts", (data, { body }) => {
+  ["POST", "kitchen-layouts", (data, { body, query }) => {
     const saved = record(KITCHEN(body));
+    refuseIfChanged(latest(data.kitchen_layouts), query);
     data.kitchen_layouts = keepNewest([...data.kitchen_layouts, saved], KEPT_VERSIONS);
     return saved;
   }],
@@ -293,13 +316,14 @@ const ROUTES = [
 
   ["GET", "recipes", (data) => newestFirst(data.recipes).slice(0, MAX_SAVED_ITEMS)],
   ["GET", "recipes/latest", (data) => latest(data.recipes)],
-  ["POST", "recipes", (data, { body, query }) => writeRecipe(data, body, null, query.get("replace") === "true")],
-  ["PUT", "recipes/:id", (data, { body, query, id }) => writeRecipe(data, body, id, query.get("replace") === "true")],
+  ["POST", "recipes", (data, { body, query }) => writeRecipe(data, body, null, query)],
+  ["PUT", "recipes/:id", (data, { body, query, id }) => writeRecipe(data, body, id, query)],
   ["DELETE", "recipes/:id", (data, { id }) => remove(data, "recipes", id, "Recipe not found")],
 
   ...[["customer-profiles", "customer_profiles", CUSTOMER], ["dishes", "dishes", DISH]].flatMap(([path, collection, check]) => [
-    ["POST", path, (data, { body }) => {
+    ["POST", path, (data, { body, query }) => {
       const saved = record(check(body));
+      refuseIfChanged(latest(data[collection]), query);
       if (collection === "dishes") saved.name ??= "";
       data[collection] = keepNewest([...data[collection], saved], KEPT_VERSIONS);
       return saved;
@@ -308,9 +332,10 @@ const ROUTES = [
     ["GET", `${path}/latest`, (data) => latest(data[collection])],
   ]),
 
-  ["POST", "break-even", (data, { body }) => {
+  ["POST", "break-even", (data, { body, query }) => {
     const saved = record(BREAK_EVEN(body));
     const others = data.break_even_scenarios.filter((item) => nameKey(item.name) !== nameKey(saved.name));
+    refuseIfChanged(latest(data.break_even_scenarios.filter((item) => !others.includes(item))), query);
     data.break_even_scenarios = keepNewest([...others, saved], KEPT_SCENARIOS);
     return saved;
   }],
@@ -338,9 +363,10 @@ const ROUTES = [
   }],
   ["DELETE", "permits/:id", (data, { id }) => remove(data, "permits", id, "Permit not found")],
 
-  ["POST", "scaled-batches", (data, { body }) => {
+  ["POST", "scaled-batches", (data, { body, query }) => {
     const saved = record(BATCH(body));
     const equipment = saved.recipe_name === EQUIPMENT_BUILD;
+    if (equipment) refuseIfChanged(latest(data.scaled_batches.filter((item) => item.recipe_name === EQUIPMENT_BUILD)), query);
     data.scaled_batches = keepNewest([...data.scaled_batches, saved], equipment ? KEPT_VERSIONS : KEPT_BATCHES,
       (item) => (item.recipe_name === EQUIPMENT_BUILD) === equipment);
     return saved;
@@ -349,9 +375,10 @@ const ROUTES = [
   ["GET", "scaled-batches/latest", (data) => latest(data.scaled_batches)],
   ["DELETE", "scaled-batches/:id", (data, { id }) => remove(data, "scaled_batches", id, "Saved batch not found")],
 
-  ["POST", "payroll-plans", (data, { body }) => {
+  ["POST", "payroll-plans", (data, { body, query }) => {
     const saved = record(payrollRecord(PAYROLL(body)));
     const others = data.payroll_plans.filter((item) => nameKey(item.location) !== nameKey(saved.location));
+    refuseIfChanged(latest(data.payroll_plans.filter((item) => !others.includes(item))), query);
     if (others.length === data.payroll_plans.length && others.length >= MAX_SAVED_ITEMS) {
       refuse(409, `You can keep ${MAX_SAVED_ITEMS} payroll plans. Delete one to add another.`);
     }
@@ -373,6 +400,16 @@ const ROUTES = [
   ["GET", "launch-checklist", (data) => data.launch_checklists[0] ?? { done: [], launch_date: null }],
   ["PUT", "launch-checklist", (data, { body }) => {
     const saved = CHECKLIST(body);
+    data.launch_checklists = [saved];
+    return saved;
+  }],
+  ["PATCH", "launch-checklist", (data, { body }) => {
+    const { check, uncheck, launch_date } = CHECKLIST_CHANGE(body);
+    const now = data.launch_checklists[0] ?? { done: [], launch_date: null };
+    const saved = CHECKLIST({
+      done: [...new Set([...now.done, ...check])].filter((step) => !uncheck.includes(step)),
+      launch_date: body.launch_date === undefined ? now.launch_date : launch_date,
+    });
     data.launch_checklists = [saved];
     return saved;
   }],

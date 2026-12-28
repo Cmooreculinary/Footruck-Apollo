@@ -20,7 +20,7 @@ export const fitWithin = (width, height, longest = LOGO_LONGEST_SIDE, enlarge = 
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
 };
 
-const load = (url) => new Promise((resolve, reject) => {
+export const loadPicture = (url) => new Promise((resolve, reject) => {
   const image = new Image();
   image.onload = () => resolve(image);
   image.onerror = () => reject(new Error(NOT_A_PICTURE));
@@ -46,7 +46,7 @@ export const prepareLogo = async (file) => {
   if (file.size > TOO_BIG_FILE) throw new Error("That file is too big to open here. Choose one under 30 MB.");
   const url = URL.createObjectURL(file.type ? file : new Blob([file], { type }));
   try {
-    const image = await load(url);
+    const image = await loadPicture(url);
     const vector = type === "image/svg+xml";
     const width = image.naturalWidth || (vector ? LOGO_LONGEST_SIDE : 0);
     const height = image.naturalHeight || (vector ? LOGO_LONGEST_SIDE : 0);

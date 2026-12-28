@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
 import SEO from "@/components/SEO";
@@ -20,6 +21,7 @@ import useSavedWork from "@/hooks/useSavedWork";
 import { useTrucks } from "@/hooks/useTrucks";
 import { useWallet } from "@/hooks/useWallet";
 import { apiClient } from "@/lib/api";
+import { pdfFailed } from "@/lib/loadProblem";
 import { undoToast } from "@/lib/undoToast";
 import {
   addPiece, bringIn, checkKitchen, dollars, emptyKitchen, feetText, findFirstAvailablePosition, fitToSize, floorUse,
@@ -63,6 +65,7 @@ const piecesFromList = (saved, items) => {
 };
 
 const KitchenBuilder = () => {
+  const navigate = useNavigate();
   const truckChoice = useTrucks();
   const { truckId, ready: trucksReady } = truckChoice;
   const { wallet } = useWallet();
@@ -80,12 +83,12 @@ const KitchenBuilder = () => {
     },
     fromSaved: fromLayout,
     initial: () => emptyKitchen(design.current?.vehicle),
-    save: (value) => apiClient.saveKitchenLayout({
+    save: (value, _options, { base }) => apiClient.saveKitchenLayout({
       truck_model: value.vehicle,
       interior: { width: value.width, depth: value.depth },
       equipment: value.equipment,
       estimated_cost: totalPrice(value.equipment),
-    }, truckId),
+    }, truckId, { base }),
   });
   const { setValue } = work;
   const kitchen = work.status === "ready" ? work.value : null;
@@ -196,18 +199,23 @@ const KitchenBuilder = () => {
   };
 
   const onShow = (check) => {
-    if (check.pieceId) {
-      const item = items.find((entry) => entry.id === check.pieceId);
-      select(check.pieceId);
-      setLookAt({ id: check.pieceId });
-      setNote(item && !item.place ? check.text : "");
-      if (!screen.wide) window.scrollTo({ top: 0 });
-    } else {
-      select(null);
-      setKind("");
-      setQuery(check.find);
-      openTab("add");
-    }
+    const item = items.find((entry) => entry.id === check.pieceId);
+    select(check.pieceId);
+    setLookAt({ id: check.pieceId });
+    setNote(item && !item.place ? check.text : "");
+    if (!screen.wide) window.scrollTo({ top: 0 });
+  };
+  const onFind = (check) => {
+    select(null);
+    setKind("");
+    setQuery(check.find);
+    openTab("add");
+  };
+
+  // The shopping list reads the saved kitchen, so save it on the way.
+  const onShop = async () => {
+    if ((work.dirty || !work.saved) && !(await work.save())) return;
+    navigate("/kitchen-outfitter?view=list");
   };
 
   const onExport = async () => {
@@ -216,7 +224,7 @@ const KitchenBuilder = () => {
       const { exportKitchenPdf } = await import("@/lib/pdf/kitchenPdf");
       await exportKitchenPdf({ kitchen, inside, vehicleName: vehicleById[kitchen.vehicle].name, truckName: design.current?.name || "" });
     } catch (error) {
-      toast.error("No PDF", { description: error.message });
+      pdfFailed(error);
     } finally {
       setExporting(false);
     }
@@ -275,10 +283,10 @@ const KitchenBuilder = () => {
       <SaveStatus work={work} />
       {tab === "add" && <AddTab items={items} fromList={fromList} query={query} setQuery={setQuery} kind={kind} setKind={setKind} onAdd={handleQuickAdd} />}
       {tab === "truck" && <TruckTab items={items} selectedId={selected?.id} onPick={(id) => { select(id); if (id) setLookAt({ id }); }} onAddSome={() => openTab("add")} />}
-      {tab === "checks" && <ChecksTab checks={checks} empty={!items.length} onShow={onShow} />}
+      {tab === "checks" && <ChecksTab checks={checks} empty={!items.length} onShow={onShow} onAdd={onFind} />}
       {tab === "size" && (
         <SizeTab
-          kitchen={kitchen} onSize={onSize} onExport={onExport} exporting={exporting}
+          kitchen={kitchen} onSize={onSize} onExport={onExport} onShop={onShop} exporting={exporting}
           picker={(wallet?.pro || truckChoice.trucks.length > 1) && <TruckPicker {...truckChoice} />}
         />
       )}
@@ -302,7 +310,8 @@ const KitchenBuilder = () => {
           <div className="min-h-0 self-start pt-1">{plan}</div>
           <div className="flex min-h-0 flex-col border-l border-white/10">
             {tabs}
-            <div ref={panel} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{body}</div>
+            {/* relative: words meant only for screen readers must scroll with the list, not stretch the page */}
+            <div ref={panel} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">{body}</div>
           </div>
         </main>
       ) : (

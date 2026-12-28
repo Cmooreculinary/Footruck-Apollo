@@ -147,6 +147,77 @@ const DraggableElement = ({ canvasRef, x, y, onDrag, children }) => {
   );
 };
 
+// One hundredth of the picture's width, in pixels, so everything on it grows and shrinks with it.
+// (Browsers have a unit for this, but iPhones only since iOS 16.)
+const usePictureUnit = (ref) => {
+  const [unit, setUnit] = React.useState(0);
+  React.useLayoutEffect(() => {
+    const picture = ref.current;
+    const measure = () => setUnit(picture.clientWidth / 100);
+    measure();
+    const watcher = new ResizeObserver(measure);
+    watcher.observe(picture);
+    return () => watcher.disconnect();
+  }, [ref]);
+  return unit;
+};
+
+const contrastTo = (hexColor) => {
+  if (!hexColor) return "#FFFFFF";
+  const [r, g, b] = [1, 3, 5].map((at) => parseInt(hexColor.slice(at, at + 2), 16));
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.5 ? "#000000" : "#FFFFFF";
+};
+const LETTER_SPACING = { tight: "-0.02em", wide: "0.1em", ultra: "0.2em" };
+
+/** The name on the side. A long one is made smaller, so it never runs past the ends of the vehicle. */
+const SideName = ({ state, unit, room }) => {
+  const box = React.useRef(null);
+  const [shrink, setShrink] = React.useState(1);
+  const applied = React.useRef(1);
+  applied.current = shrink;
+  const font = LETTERING_FONTS[state.letteringFont] || LETTERING_FONTS.GOTHIC;
+  const weight = font.fontWeight || "700";
+  const edge = contrastTo(state.letteringColor);
+  const spacing = LETTER_SPACING[state.letterSpacing] || "0.02em";
+
+  React.useLayoutEffect(() => {
+    let current = true;
+    const measure = () => {
+      if (!current || !box.current || !room) return;
+      const full = box.current.offsetWidth / applied.current;
+      setShrink(full > room ? room / full : 1);
+    };
+    measure();
+    // Its letters may still be on their way.
+    document.fonts?.load(`${weight} 20px ${font.fontFamily}`, state.businessName).then(measure, () => {});
+    return () => { current = false; };
+  }, [state.businessName, state.letteringSize, font.fontFamily, weight, spacing, room]);
+
+  return (
+    <span
+      ref={box}
+      className="block"
+      style={{
+        fontFamily: font.fontFamily,
+        fontWeight: weight,
+        fontSize: `${(state.letteringSize || 3) * 2.2 * unit * shrink}px`,
+        color: state.letteringColor || "#FFFFFF",
+        textShadow: state.letteringOutline === "bold"
+          ? `3px 3px 0 ${edge}, -3px -3px 0 ${edge}, 3px -3px 0 ${edge}, -3px 3px 0 ${edge}, 0 0 10px rgba(0,0,0,0.8)`
+          : state.letteringOutline === "thin"
+            ? `1px 1px 0 ${edge}, 0 0 8px rgba(0,0,0,0.6)`
+            : "2px 2px 6px rgba(0,0,0,0.8), 0 0 20px rgba(0,0,0,0.4)",
+        letterSpacing: spacing,
+        whiteSpace: "nowrap",
+        userSelect: "none",
+      }}
+      data-testid="side-name"
+    >
+      {state.businessName}
+    </span>
+  );
+};
+
 // ============================================================================
 // VEHICLE PICTURE
 // The photo in the chosen paint, with upgrades drawn over it.
@@ -161,14 +232,8 @@ const TruckCanvas = ({ state, onDragText, onDragLogo }) => {
   const [loadedSrc, setLoadedSrc] = React.useState("");
   const [failedSrc, setFailedSrc] = React.useState("");
   const canvasRef = React.useRef(null);
-
-  const getContrastColor = (hexColor) => {
-    if (!hexColor) return "#FFFFFF";
-    const r = parseInt(hexColor.slice(1, 3), 16);
-    const g = parseInt(hexColor.slice(3, 5), 16);
-    const b = parseInt(hexColor.slice(5, 7), 16);
-    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.5 ? "#000000" : "#FFFFFF";
-  };
+  const unit = usePictureUnit(canvasRef);
+  const size = (hundredths) => `${hundredths * unit}px`;
 
   const imgLoaded = loadedSrc === truckModel.photo;
   const imgError = failedSrc === truckModel.photo;
@@ -177,7 +242,6 @@ const TruckCanvas = ({ state, onDragText, onDragLogo }) => {
     <div
       ref={canvasRef}
       className="relative w-full h-full overflow-hidden rounded-xl bg-black"
-      style={{ containerType: "inline-size" }}
       data-testid="truck-canvas"
     >
       {/* Loading indicator */}
@@ -256,7 +320,7 @@ const TruckCanvas = ({ state, onDragText, onDragLogo }) => {
             left: `${fit.left}%`, right: `${100 - fit.right}%`, top: `${fit.ground - 3}%`, height: "9%",
             background: `radial-gradient(ellipse at center, ${state.lightsColor} 0%, ${state.lightsColor}99 35%, transparent 70%)`,
             mixBlendMode: "screen",
-            filter: "blur(0.6cqw)",
+            filter: `blur(${size(0.6)})`,
           }}
         />
       )}
@@ -268,12 +332,12 @@ const TruckCanvas = ({ state, onDragText, onDragLogo }) => {
             backgroundColor: state.awningColor,
             backgroundImage: [
               "linear-gradient(to bottom, rgba(255,255,255,0.25), rgba(0,0,0,0.35))",
-              state.awningStyle === "striped" && "repeating-linear-gradient(90deg, transparent 0 2cqw, #fff 2cqw 4cqw)",
+              state.awningStyle === "striped" && `repeating-linear-gradient(90deg, transparent 0 ${size(2)}, #fff ${size(2)} ${size(4)})`,
             ].filter(Boolean).join(", "),
             clipPath: "polygon(3% 0, 97% 0, 100% 100%, 0 100%)",
             ...(state.awningStyle === "scalloped" && {
-              maskImage: "linear-gradient(#000 0 0), radial-gradient(circle at 50% 0, #000 1.2cqw, transparent 1.25cqw)",
-              maskSize: "100% calc(100% - 1.2cqw), 2.4cqw 1.25cqw",
+              maskImage: `linear-gradient(#000 0 0), radial-gradient(circle at 50% 0, #000 ${size(1.2)}, transparent ${size(1.25)})`,
+              maskSize: `100% calc(100% - ${size(1.2)}), ${size(2.4)} ${size(1.25)}`,
               maskPosition: "top, bottom left",
               maskRepeat: "no-repeat, repeat-x",
             }),
@@ -286,19 +350,19 @@ const TruckCanvas = ({ state, onDragText, onDragLogo }) => {
           style={{
             left: `${(fit.left + fit.right) / 2}%`,
             top: `${fit.roof + 2}%`,
-            padding: "0.8cqw 3cqw",
-            borderRadius: "1cqw",
+            padding: `${size(0.8)} ${size(3)}`,
+            borderRadius: size(1),
             backgroundColor: state.signageIlluminated ? "#1a1a1a" : "#333",
-            border: `0.3cqw solid ${state.signageIlluminated ? state.lightsColor : "#555"}`,
-            boxShadow: state.signageIlluminated ? `0 0 3cqw ${state.lightsColor}` : "0 2px 8px rgba(0,0,0,0.5)",
+            border: `${size(0.3)} solid ${state.signageIlluminated ? state.lightsColor : "#555"}`,
+            boxShadow: state.signageIlluminated ? `0 0 ${size(3)} ${state.lightsColor}` : "0 2px 8px rgba(0,0,0,0.5)",
           }}
         >
           <span
             className="whitespace-nowrap font-bold tracking-wider"
             style={{
-              fontSize: "2.6cqw",
+              fontSize: size(2.6),
               color: state.signageIlluminated ? state.lightsColor : "#FFF",
-              textShadow: state.signageIlluminated ? `0 0 1.5cqw ${state.lightsColor}` : "none",
+              textShadow: state.signageIlluminated ? `0 0 ${size(1.5)} ${state.lightsColor}` : "none",
             }}
           >
             {state.businessName || "OPEN"}
@@ -315,7 +379,7 @@ const TruckCanvas = ({ state, onDragText, onDragLogo }) => {
           <div
             style={{
               transform: `scale(${state.logoScale || 1}) rotate(${state.logoRotation || 0}deg)`,
-              width: "18cqw",
+              width: size(18),
               filter: "drop-shadow(2px 2px 4px rgba(0,0,0,0.5))",
             }}
           >
@@ -330,29 +394,7 @@ const TruckCanvas = ({ state, onDragText, onDragLogo }) => {
           y={state.letteringY || 40}
           onDrag={(x, y) => onDragText?.(x, y)}
         >
-          <span
-            style={{
-              fontFamily: LETTERING_FONTS[state.letteringFont]?.fontFamily || LETTERING_FONTS.GOTHIC.fontFamily,
-              fontWeight: LETTERING_FONTS[state.letteringFont]?.fontWeight || "700",
-              fontSize: `${(state.letteringSize || 3) * 2.2}cqw`,
-              color: state.letteringColor || "#FFFFFF",
-              textShadow:
-                state.letteringOutline === "bold"
-                  ? `3px 3px 0 ${getContrastColor(state.letteringColor)}, -3px -3px 0 ${getContrastColor(state.letteringColor)}, 3px -3px 0 ${getContrastColor(state.letteringColor)}, -3px 3px 0 ${getContrastColor(state.letteringColor)}, 0 0 10px rgba(0,0,0,0.8)`
-                  : state.letteringOutline === "thin"
-                  ? `1px 1px 0 ${getContrastColor(state.letteringColor)}, 0 0 8px rgba(0,0,0,0.6)`
-                  : "2px 2px 6px rgba(0,0,0,0.8), 0 0 20px rgba(0,0,0,0.4)",
-              letterSpacing:
-                state.letterSpacing === "tight" ? "-0.02em"
-                : state.letterSpacing === "wide" ? "0.1em"
-                : state.letterSpacing === "ultra" ? "0.2em"
-                : "0.02em",
-              whiteSpace: "nowrap",
-              userSelect: "none",
-            }}
-          >
-            {state.businessName}
-          </span>
+          <SideName state={state} unit={unit} room={(fit.right - fit.left) * unit * 0.96} />
         </DraggableElement>
       )}
     </div>
@@ -378,7 +420,8 @@ const ControlTabs = ({ activeTab, setActiveTab, barRef }) => {
   return (
     <div
       ref={barRef}
-      className="smoke-bar sticky z-30 -mx-3 mb-4 flex overflow-x-auto border-b border-white/5 px-3 scrollbar-none sm:-mx-5 sm:px-5 lg:static lg:mx-0 lg:bg-transparent lg:px-0 lg:backdrop-filter-none"
+      data-pins
+      className="smoke-bar sticky z-30 -mx-3 mb-4 flex sideways:!top-16 overflow-x-auto border-b border-white/5 px-3 scrollbar-none sm:-mx-5 sm:px-5 lg:static lg:mx-0 lg:bg-transparent lg:px-0 lg:backdrop-filter-none"
       style={{ top: TABS_TOP }}
     >
       {tabs.map(tab => (
@@ -646,7 +689,7 @@ const PaintShop = () => {
     load: () => (trucksReady ? api.getLatestTruckDesign(truckId) : new Promise(() => {})),
     fromSaved,
     initial: DEFAULT_TRUCK,
-    save: async (state) => {
+    save: async (state, _options, { base }) => {
       const missing = (wallet?.upgrades || []).filter((item) => usedUpgrades(state).includes(item.id) && !item.owned);
       if (missing.length) {
         toast.error("Not saved yet", {
@@ -654,8 +697,7 @@ const PaintShop = () => {
         });
         return false;
       }
-      await api.saveTruckDesign(toSaved(state), truckId);
-      return true;
+      return api.saveTruckDesign(toSaved(state), truckId, { base });
     },
   });
   const truckState = work.value;
@@ -813,10 +855,11 @@ const PaintShop = () => {
         <div className="max-w-7xl mx-auto px-6 pt-5"><TruckPicker {...truckChoice} /></div>
       )}
 
-      {/* Phones: the picture sticks under the header while the controls scroll. Large screens: two columns. */}
-      <div className="mx-auto max-w-7xl px-3 pb-3 lg:grid lg:grid-cols-[1.2fr_1fr] lg:items-start lg:gap-6 lg:p-6">
-        <div className="sticky top-16 z-40 -mx-3 bg-[#0D0D0D] px-3 py-2 lg:top-[88px] lg:mx-0 lg:bg-transparent lg:p-0" ref={stageRef} data-testid="stage">
-          <div className="mx-auto aspect-[3/2] w-[min(100%,48vh)] lg:w-full">
+      {/* Phones: the picture sticks under the header while the controls scroll. Held sideways, and on
+          large screens: two columns. */}
+      <div className="mx-auto max-w-7xl px-3 pb-3 sideways:grid sideways:grid-cols-2 sideways:items-start sideways:gap-3 lg:grid lg:grid-cols-[1.2fr_1fr] lg:items-start lg:gap-6 lg:p-6">
+        <div className="sticky top-16 z-40 -mx-3 bg-[#0D0D0D] px-3 py-2 sideways:mx-0 sideways:bg-transparent sideways:px-0 lg:top-[88px] lg:mx-0 lg:bg-transparent lg:p-0" ref={stageRef} data-testid="stage">
+          <div className="mx-auto aspect-[3/2] w-[min(100%,48vh)] sideways:w-[min(100%,calc((100vh-9rem)*1.5))] lg:w-full">
             <TruckCanvas
               state={truckState}
               onDragText={(letteringX, letteringY) => updateState({ letteringX, letteringY })}

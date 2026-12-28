@@ -32,14 +32,14 @@ const SignatureDishDeveloper = () => {
   const work = useSavedWork({
     key: "dish",
     load: () => apiClient.getLatestDish(),
-    save: (dish) => apiClient.saveDish({
+    save: (dish, _options, { base }) => apiClient.saveDish({
       name: dish.name.trim(),
       narrative: dish.narrative,
       primary_component: dish.primary_component,
       x_factor: dish.x_factor,
       flavor_profiles: withPending(dish),
       status: "draft",
-    }),
+    }, { base }),
     fromSaved,
     initial: BLANK,
   });

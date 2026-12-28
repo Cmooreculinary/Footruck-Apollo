@@ -163,7 +163,10 @@ test("Trench Design fonts and colors are in place; retired fonts and colors are 
   const tailwind = readSource("tailwind.config.js");
   const allCss = readSource("src", "index.css") + readSource("src", "App.css");
 
-  for (const font of ["Bebas+Neue", "DM+Sans", "IBM+Plex+Mono"]) assert.ok(html.includes(font), font);
+  // Kept in the app: a page must not wait on, or tell, another website to show its letters.
+  const fonts = readSource("src", "fonts", "fonts.css");
+  for (const font of ["Bebas Neue", "DM Sans", "IBM Plex Mono"]) assert.ok(fonts.includes(`font-family: "${font}"`), font);
+  assert.doesNotMatch(html + fonts + allCss, /googleapis|gstatic/);
   for (const font of ["Outfit", "Manrope", "Oswald", "Space Grotesk", "Space+Grotesk"]) {
     assert.equal((html + tailwind + allCss).includes(font), false, `${font} must be removed`);
   }

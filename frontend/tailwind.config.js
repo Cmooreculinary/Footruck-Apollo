@@ -7,6 +7,10 @@ module.exports = {
     ],
     theme: {
         extend: {
+            screens: {
+                // A phone held on its side: wide, but only a hand high.
+                sideways: { raw: "(orientation: landscape) and (max-height: 500px) and (max-width: 1023px)" },
+            },
             colors: {
                 // Fire Orange. Readable text on it is Obsidian (#0D0D0D), not white.
                 "primary": "#EC5B13",

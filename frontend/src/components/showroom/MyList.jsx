@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { FileDown, LayoutGrid, Minus, Plus, Trash2 } from "lucide-react";
-import { toast } from "sonner";
 import SaveStatus from "@/components/SaveStatus";
 import { cardClass, primaryButton, secondaryButton } from "@/components/PageShell";
 import { PRICE_NOTE } from "@/config/equipment";
+import { pdfFailed } from "@/lib/loadProblem";
 import Picture from "./Art";
 import { MAX_QUANTITY, dollars, missingMusts, piecesOf, rowsOf, totalOf } from "./list.mjs";
 
@@ -32,7 +32,7 @@ const Row = ({ item, quantity, onQuantity, onRemove, onOpen }) => (
   </li>
 );
 
-const MyList = ({ work, list, onQuantity, onRemove, onClear, onAdd, onOpen, onBrowse, onPlace }) => {
+const MyList = ({ work, list, onQuantity, onRemove, onClear, onAdd, onOpen, onBrowse, onPlace, kitchenPieces, onTakeKitchen }) => {
   const [making, setMaking] = useState(false);
   const rows = rowsOf(list);
   const missing = missingMusts(list);
@@ -46,7 +46,7 @@ const MyList = ({ work, list, onQuantity, onRemove, onClear, onAdd, onOpen, onBr
       const { saveEquipmentListPdf } = await import("@/lib/pdf/equipmentListPdf");
       await saveEquipmentListPdf(list);
     } catch (error) {
-      toast.error("PDF not made", { description: error.message });
+      pdfFailed(error);
     } finally {
       setMaking(false);
     }
@@ -54,6 +54,13 @@ const MyList = ({ work, list, onQuantity, onRemove, onClear, onAdd, onOpen, onBr
 
   return (
     <div className="mx-auto max-w-3xl space-y-6" data-testid="my-list">
+      {kitchenPieces > 0 && work.status === "ready" && (
+        <section className={cardClass} data-testid="from-kitchen">
+          <h2 className="font-heading text-2xl">From your Kitchen Builder</h2>
+          <p className="mt-1 text-sm text-zinc-300">Your kitchen has {kitchenPieces} {kitchenPieces === 1 ? "piece" : "pieces"} that {kitchenPieces === 1 ? "is" : "are"} not on this list.</p>
+          <button type="button" onClick={onTakeKitchen} className={`${primaryButton} mt-3 w-full sm:w-auto`}><Plus className="h-4 w-4" aria-hidden="true" /> Add {kitchenPieces === 1 ? "it" : "them"} to my list</button>
+        </section>
+      )}
       <section className={cardClass}>
         <h2 className="font-heading text-2xl">My list</h2>
         <SaveStatus work={work} className="mt-1" />

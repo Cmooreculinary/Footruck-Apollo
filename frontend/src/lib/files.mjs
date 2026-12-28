@@ -3,7 +3,7 @@ export const MAX_DOCUMENTS = 25;
 
 const EXTENSIONS = ["pdf", "png", "jpg", "jpeg", "webp", "heic", "heif", "doc", "docx", "txt"];
 export const ACCEPT = EXTENSIONS.map((extension) => `.${extension}`).join(",");
-export const LIMITS = "PDF, photos, Word or text files. Up to 2 MB each, 25 files, about 10 MB in all.";
+export const LIMITS = "PDF, photos, Word or text files. Up to 2 MB each, and big photos are made smaller for you. 25 files, about 10 MB in all.";
 
 const extensionOf = (name) => /\.([a-z0-9]+)$/i.exec(name || "")?.[1].toLowerCase() || "";
 

@@ -48,6 +48,18 @@ export function weekPay(minutes, rateCents) {
   return { minutes, wages, overtimeMinutes, overtimeExtra: wages - straight };
 }
 
+/** A week of pay as a month, in dollars: 52 weeks shared over 12 months. */
+export const monthlyPay = (weeklyCents) => Math.round((weeklyCents * 52) / 12) / 100;
+
+/**
+ * Break-Even counts other crew pay than Payroll comes to, so its answer is not right yet. Takes the
+ * saved-work summary. With several crew plans we cannot know which one it is for, so it says nothing.
+ */
+export const crewPayDiffers = (summary) => {
+  const { break_even: plan, payroll } = summary || {};
+  return payroll?.plans === 1 && Number.isFinite(plan?.crew_pay) && Math.abs(monthlyPay(payroll.weekly_cents) - plan.crew_pay) >= 1;
+};
+
 const add = (totals, week) => ({
   minutes: totals.minutes + week.minutes,
   wages: totals.wages + week.wages,

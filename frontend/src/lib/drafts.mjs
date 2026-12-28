@@ -4,6 +4,9 @@ const PREFIX = "apollo.draft:";
 export const DRAFT_DELAY = 300;
 export const DRAFT_FAILED = "This browser could not keep your unsaved changes. Save before you leave this screen.";
 
+// Remembered choices, not work: losing one loses nothing.
+const CHOICES = new Set(["recipe-open", "scaling"]);
+
 // Equal as saved data: key order and missing-versus-undefined do not matter.
 const stable = (value) => JSON.stringify(value, (key, item) => (
   item && typeof item === "object" && !Array.isArray(item)
@@ -13,7 +16,7 @@ const stable = (value) => JSON.stringify(value, (key, item) => (
 export const same = (a, b) => stable(a) === stable(b);
 
 export const createDrafts = (getStorage = () => globalThis.localStorage, delay = DRAFT_DELAY) => {
-  const pending = new Map(); // storage key -> { value, onError, timer }
+  const pending = new Map(); // storage key -> { value, onError, base, timer }
   const keyFor = (owner, key) => `${PREFIX}${owner}:${key}`;
   const attempt = (action, fallback) => {
     try { return action(getStorage()); } catch { return fallback; }
@@ -27,7 +30,7 @@ export const createDrafts = (getStorage = () => globalThis.localStorage, delay =
     if (!entry) return;
     cancel(storageKey);
     try {
-      getStorage().setItem(storageKey, JSON.stringify({ v: entry.value, at: Date.now() }));
+      getStorage().setItem(storageKey, JSON.stringify({ v: entry.value, at: Date.now(), b: entry.base }));
     } catch {
       entry.onError?.(DRAFT_FAILED);
     }
@@ -49,18 +52,21 @@ export const createDrafts = (getStorage = () => globalThis.localStorage, delay =
       commit(storageKey);
       return stored(storageKey)?.v;
     },
-    write(owner, key, value, onError) {
+    /** Which save the draft was started from, as given to write(). */
+    base: (owner, key) => stored(keyFor(owner, key))?.b,
+    write(owner, key, value, onError, base) {
       const storageKey = keyFor(owner, key);
       const waiting = pending.get(storageKey);
       // The timer is not restarted by each keystroke, so steady typing is still kept in time.
-      if (waiting) Object.assign(waiting, { value, onError });
-      else pending.set(storageKey, { value, onError, timer: setTimeout(() => commit(storageKey), delay) });
+      if (waiting) Object.assign(waiting, { value, onError, base });
+      else pending.set(storageKey, { value, onError, base, timer: setTimeout(() => commit(storageKey), delay) });
     },
     remove: (owner, key) => discard(keyFor(owner, key)),
     flush,
-    has(owner) {
+    /** The keys of what this person has not saved yet. */
+    unsaved(owner) {
       flush();
-      return storageKeys(owner).length > 0;
+      return storageKeys(owner).map((storageKey) => storageKey.slice(keyFor(owner, "").length)).filter((key) => !CHOICES.has(key));
     },
     clear(owner) {
       for (const storageKey of [...pending.keys()]) if (storageKey.startsWith(keyFor(owner, ""))) cancel(storageKey);
@@ -73,6 +79,7 @@ export const createDrafts = (getStorage = () => globalThis.localStorage, delay =
       for (const storageKey of storageKeys(from)) {
         const target = keyFor(to, storageKey.slice(keyFor(from, "").length));
         const draft = stored(storageKey);
+        delete draft?.b; // it names a save the new owner does not have
         if (draft && !((stored(target)?.at ?? -1) > draft.at)) {
           const moved = attempt((storage) => { storage.setItem(target, JSON.stringify(draft)); return true; }, false);
           if (!moved) continue; // Keep the original rather than lose it.

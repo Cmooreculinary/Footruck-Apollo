@@ -1,3 +1,4 @@
+import { equipmentById } from "../config/equipment.js";
 import { BILLS, billsTotal, fromScenario, isYearly, monthlyOf, toScenario } from "./breakEven.mjs";
 import { roundMoney } from "./numbers.mjs";
 
@@ -13,6 +14,20 @@ export const ONE_TIME_LINES = [
   "Truck or trailer", "Kitchen equipment", "Hood and fire suppression", "Paint and signs", "Permits and licenses",
   "Generator and propane", "Smallwares and supplies", "Opening food stock", "Deposits (commissary, insurance)",
 ];
+
+const IN_KITCHEN = {
+  "Hood and fire suppression": (piece) => piece.level === "overhead" || piece.fireSystem,
+  "Generator and propane": (piece) => piece.art === "generator" || piece.art === "propane",
+};
+/** One-time costs the kitchen estimate already holds, while the budget uses that estimate: they would count twice. */
+export const alreadyInKitchen = (lines, kitchen) => {
+  const amountOf = (label) => lines.find((line) => line.label === label)?.amount;
+  const estimate = Number(kitchen?.estimated_cost) || 0;
+  if (!estimate || Math.abs(Number(amountOf("Kitchen equipment")) - estimate) > 0.5) return [];
+  const pieces = (kitchen.equipment || []).map((item) => equipmentById(item.equipmentId)).filter(Boolean);
+  return Object.keys(IN_KITCHEN).filter((label) => amountOf(label) > 0 && pieces.some(IN_KITCHEN[label]));
+};
+
 // The same names Break-Even uses, so bills copy across cleanly. The loan payment is worked out here.
 export const MONTHLY_LINES = BILLS.map((bill) => bill.label).filter((label) => !["Truck payment", "Other"].includes(label));
 export const LOAN_LINE = "Loan payment";

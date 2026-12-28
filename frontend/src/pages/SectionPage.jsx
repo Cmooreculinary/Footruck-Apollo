@@ -12,7 +12,7 @@ const NEEDS = { "/startup-budget": "shop", "/chef-panel": "panel" };
 
 const SectionPage = ({ id }) => {
   const section = SECTIONS.find((item) => item.id === id);
-  const summary = useSummary();
+  const { summary } = useSummary();
   const { loading, service } = useAuth();
   const states = toolStates(summary, localDate());
   const stateOf = (path) => (NEEDS[path] && !loading && !service?.[NEEDS[path]] ? "Coming soon" : states[path]);

@@ -8,7 +8,7 @@ import { VEHICLES } from "@/config/vehicles";
 import { PAINT_CATALOG } from "@/config/paintCatalog";
 import { signInPath } from "@/lib/nextPath.mjs";
 
-const HERO_IMG = "/trucks/truck_03.webp";
+const HERO_IMG = "/trucks/hero.webp"; // truck_03 cut out of its black background
 const OG_IMAGE = "/og-image.jpg";
 
 const PITCH = "Paint your truck, fit out the kitchen, price your food and keep track of permits, all on your phone.";
@@ -48,8 +48,7 @@ const LandingPage = () => {
 
       <main>
         <section className="mx-auto grid max-w-5xl items-center gap-4 px-4 pb-10 pt-2 sm:px-6 lg:grid-cols-2 lg:py-16" data-testid="hero-section">
-          {/* The truck photo has a black background, so "lighten" lets it sit in the smoke with no edges. */}
-          <img src={HERO_IMG} alt="A food truck with its serving window open" className="mx-auto max-h-[30vh] w-full object-contain mix-blend-lighten lg:order-2 lg:max-h-none" fetchPriority="high" />
+          <img src={HERO_IMG} width="1100" height="582" alt="A food truck with its serving window open" className="mx-auto h-auto max-h-[30vh] w-full object-contain pt-3 lg:order-2 lg:max-h-none lg:pt-0" fetchPriority="high" />
           <div>
             <h1 className="font-heading text-4xl leading-tight tracking-tight sm:text-6xl">
               Plan your first <span className="text-gradient-warm whitespace-nowrap">food truck</span>

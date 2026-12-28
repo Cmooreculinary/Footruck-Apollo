@@ -33,6 +33,14 @@ const normalize = (body) => {
   return dots > 1 ? null : text;
 };
 
+const FRACTIONS = { "½": "1/2", "⅓": "1/3", "⅔": "2/3", "¼": "1/4", "¾": "3/4", "⅛": "1/8", "⅜": "3/8", "⅝": "5/8", "⅞": "7/8" };
+/** Cooks write "1/2", "1 1/2" and "1½". Null when the text is not one of those; "5/2" could be a date. */
+const readFraction = (text) => {
+  const spelled = text.replace(/[½⅓⅔¼¾⅛⅜⅝⅞]/, (mark) => ` ${FRACTIONS[mark]}`).replace("⁄", "/").trim();
+  const [, whole = 0, top, bottom] = /^(?:(\d{1,6})[\s-]+)?(\d{1,3})\s*\/\s*(\d{1,3})$/.exec(spelled) || [];
+  return Number(top) < Number(bottom) ? Number(whole) + Number(top) / Number(bottom) : null;
+};
+
 /**
  * Reads a typed amount. `value` is a number, or null when the box is empty or wrong.
  * `error` is a plain sentence, or null. An empty box is only an error when `required`.
@@ -54,7 +62,7 @@ export const parseAmount = (input, { min, max, whole = false, required = false }
   text = text.replace(CURRENCY, "").trim();
   if (!negative) takeMinus(); // "$-5"
 
-  const normal = normalize(text);
+  const normal = (whole ? null : readFraction(text)) ?? normalize(text);
   if (normal === null) return bad(notANumber);
   let value = Number(normal);
   if (!Number.isFinite(value) || value > TOO_BIG) return bad("That number is too big.");

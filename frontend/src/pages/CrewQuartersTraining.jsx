@@ -8,7 +8,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api";
 import { signInPath } from "@/lib/nextPath.mjs";
 import { TRAINING_TOPICS } from "@/lib/launchChecklist.mjs";
-import { ACCEPT, LIMITS, MAX_DOCUMENTS, fileProblem, fileToDataUrl, keepExtension } from "@/lib/files.mjs";
+import { shrinkPhoto } from "@/lib/shrinkPhoto";
+import { ACCEPT, LIMITS, MAX_DOCUMENTS, MAX_UPLOAD_BYTES, fileProblem, fileToDataUrl, keepExtension } from "@/lib/files.mjs";
 
 const CATEGORIES = [["safety", "Food safety"], ["service", "Customer service"], ["emergency", "Emergency"], ["general", "Other"]];
 const categoryNames = Object.fromEntries(CATEGORIES);
@@ -87,10 +88,13 @@ const CrewQuartersTraining = () => {
     }
   };
 
-  const picked = (event) => {
-    const file = event.target.files?.[0];
+  const picked = async (event) => {
+    const chosen = event.target.files?.[0];
     event.target.value = ""; // the same file can be picked again
-    if (!file) return;
+    if (!chosen) return;
+    setBusy("photo");
+    const file = await shrinkPhoto(chosen, MAX_UPLOAD_BYTES);
+    setBusy("");
     const problem = fileProblem(file);
     if (problem) toast.error("Not added", { description: problem });
     else setDetails({ file, name: file.name, category: filter === "all" ? "general" : filter });
@@ -187,7 +191,12 @@ const CrewQuartersTraining = () => {
               <>
                 <p className="mb-3 text-sm">Documents need a free account. The reminder list above works without one.</p>
                 {service.accounts
-                  ? <Link to={signInPath("/crew-quarters")} className={primaryButton}>Sign in</Link>
+                  ? (
+                    <div className="flex flex-wrap gap-3">
+                      <Link to={signInPath("/crew-quarters", true)} className={primaryButton}>Create a free account</Link>
+                      <Link to={signInPath("/crew-quarters")} className={secondaryButton}>Sign in</Link>
+                    </div>
+                  )
                   : <p className="text-sm text-zinc-400">Accounts are not open right now.</p>}
               </>
             )}
@@ -198,8 +207,8 @@ const CrewQuartersTraining = () => {
           <>
             <p className="mt-3 text-sm text-zinc-400" data-testid="file-limits">{LIMITS}</p>
             <input ref={picker} type="file" className="hidden" accept={ACCEPT} onChange={picked} aria-label="Choose a document" data-testid="doc-file-input" />
-            <button type="button" className={`${primaryButton} mt-2 w-full sm:w-auto`} disabled={!documents || full} onClick={() => picker.current.click()} data-testid="upload-doc-btn">
-              <Upload className="h-4 w-4" aria-hidden="true" /> Add a document
+            <button type="button" className={`${primaryButton} mt-2 w-full sm:w-auto`} disabled={!documents || full || busy === "photo"} onClick={() => picker.current.click()} data-testid="upload-doc-btn">
+              <Upload className="h-4 w-4" aria-hidden="true" /> {busy === "photo" ? "Getting it ready…" : "Add a document"}
             </button>
             {full && <p className="mt-2 text-sm text-amber-200">You have {MAX_DOCUMENTS} files. Delete one to add another.</p>}
             {filesError && (

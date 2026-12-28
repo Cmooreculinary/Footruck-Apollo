@@ -8,7 +8,7 @@ const FIELDS = {
   packaging: { label: "Packaging per plate", names: ["packaging per plate", "packaging"], max: 10_000 },
   fee: { label: "Card fee percent", names: ["card fee percent", "card fee", "card fee %"], max: 50 },
   plate: { label: "Total plate cost", names: ["cost per plate", "avg cost per plate", "plate cost"], max: 10_000 },
-  days: { label: "Days open per month", names: ["days open per month", "operating days", "days open", "days"], max: 31, whole: true },
+  days: { label: "Days open per month", names: ["days open per month", "operating days", "days open", "days"], min: 1, max: 31, whole: true },
   customers: { label: "Customers per day", names: ["customers per day", "avg customers per day", "customers"], max: 100_000, whole: true },
   total: { label: "Monthly bills total", names: ["monthly bills total", "fixed expenses", "fixed costs", "monthly bills", "total bills"], max: 10_000_000 },
 };
@@ -29,6 +29,8 @@ const PERMITS_A_MONTH = ["permits and licenses (a month)", "permits (a month)", 
 const NAME_COLUMNS = ["version name", "name", "scenario name"];
 const BILL_MAX = 1_000_000;
 
+// A wrong file can be one endless line.
+const clip = (text, most) => (text.length > most ? `${text.slice(0, most)}…` : text);
 const tidy = (text) => String(text ?? "").trim().toLowerCase().replace(/[_\s]+/g, " ").replace(/^avg\. /, "avg ");
 
 // Values in quotes may contain the separator, such as "4,500", and doubled quotes.
@@ -56,7 +58,7 @@ const pairsFromCsv = (text, notes) => {
   if (rows.length > 2) notes.push({ what: `${rows.length - 2} more ${rows.length === 3 ? "row" : "rows"}`, text: "", why: "Only the first row of numbers is read." });
   if (rows.length < 2) return [];
   if (rows[1].length > rows[0].length) {
-    notes.push({ what: "The row of numbers", text: lines[1], why: "It has more columns than the names above it. Put quotes around numbers with a comma, such as \"4,50\"." });
+    notes.push({ what: "The row of numbers", text: clip(lines[1], 60), why: "It has more columns than the names above it. Put quotes around numbers with a comma, such as \"4,50\"." });
     return [];
   }
   return rows[0].map((name, index) => [name, rows[1][index] ?? ""]);
@@ -83,11 +85,12 @@ export const readBreakEvenFile = (fileName, contents) => {
   const bills = {};
   const read = [];
   let name = "";
+  let ours = false; // at least one name from the template
   for (const [rawName, rawValue, problem] of pairs) {
     const key = tidy(rawName);
-    const what = String(rawName ?? "").trim() || "A line with no name";
+    const what = clip(String(rawName ?? "").trim(), 40) || "A line with no name";
     const shown = String(rawValue ?? "").trim();
-    const skip = (why) => skipped.push({ what, text: shown, why });
+    const skip = (why) => skipped.push({ what, text: clip(shown, 30), why });
     if (problem) { skip(problem); continue; }
     if (NAME_COLUMNS.includes(key)) {
       if (shown) { name = shown.slice(0, 60); read.push({ what: "Version name", value: name }); }
@@ -96,13 +99,14 @@ export const readBreakEvenFile = (fileName, contents) => {
     const field = Object.keys(FIELDS).find((id) => FIELDS[id].names.includes(key));
     const yearly = PERMITS_A_YEAR.includes(key);
     const bill = yearly || PERMITS_A_MONTH.includes(key) ? "permits" : Object.keys(BILL_NAMES).find((id) => BILL_NAMES[id].includes(key));
+    if (field || bill) ours = true;
     if (!field && !bill) {
       skip(/permit/.test(key) ? "Say whether this is a year or a month, such as \"Permits (a year)\"." : "We do not know this name. Type it in by hand if you need it.");
       continue;
     }
     if (!shown) { skip("Left blank."); continue; }
     const rules = field ? FIELDS[field] : { max: BILL_MAX };
-    const { value, error } = parseAmount(field === "fee" ? shown.replace(/\s*%$/, "") : shown, { min: 0, max: rules.max, whole: rules.whole });
+    const { value, error } = parseAmount(field === "fee" ? shown.replace(/\s*%$/, "") : shown, { min: rules.min ?? 0, max: rules.max, whole: rules.whole });
     if (error) { skip(error); continue; }
     if (field) {
       if (field in numbers) { skip("This was already read above."); continue; }
@@ -128,6 +132,7 @@ export const readBreakEvenFile = (fileName, contents) => {
     read.splice(read.findIndex((line) => line.what === FIELDS.total.label), 1);
     skipped.push({ what: FIELDS.total.label, text: "", why: "The separate bills are used instead." });
   }
+  if (pairs.length && !ours && !name) throw new Error("That does not look like our template, so nothing was read. Tap Get the template, fill it in, and bring that file in.");
   if (!read.length) {
     const why = skipped[0] ? ` ${skipped[0].what}: ${skipped[0].why}` : "";
     throw new Error(`Nothing in that file could be read.${why} Try the template file.`);

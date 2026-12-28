@@ -150,12 +150,12 @@ const ScalingPrepCalculator = () => {
                 <ul className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {scaled.ingredients.map((item, index) => (
                     <li key={index} className="smoke rounded-xl p-4" data-testid="shop-card">
-                      <h3 className="break-words font-bold">{item.name}</h3>
+                      <h3 className="font-bold [overflow-wrap:anywhere]">{item.name}</h3>
                       <div className="mt-2 flex flex-wrap items-end justify-between gap-2">
-                        <p className="text-xs text-zinc-400">Buy<span className="block font-mono text-2xl font-bold text-white" data-testid="buy">{formatBuy(item.buy, item.unit)}</span></p>
+                        <p className="text-xs text-zinc-400">Buy<span className="block font-mono text-2xl font-bold text-white" data-testid="buy">{formatBuy(item.buy, item.unit, { shopping: true })}</span></p>
                         <p className="text-right text-xs text-zinc-400">Cost<span className="block font-mono text-2xl font-bold text-[#F4793B]" data-testid="cost">{item.priced ? formatCost(item.cost) : "No price"}</span></p>
                       </div>
-                      <p className="mt-2 text-xs text-zinc-400" data-testid="needs">Recipe needs {formatQty(item.target, item.unit)}</p>
+                      <p className="mt-2 text-xs text-zinc-400" data-testid="needs">Recipe needs {formatQty(item.target, item.unit, { shopping: true })}</p>
                     </li>
                   ))}
                 </ul>
@@ -195,8 +195,8 @@ const ScalingPrepCalculator = () => {
                     {scaled.ingredients.map((item, index) => (
                       <tr key={index} className="border-b border-gray-400">
                         <td className="py-1.5"><span className="inline-block h-3 w-3 border border-black" /></td>
-                        <td>{item.name}</td>
-                        <td className="text-right">{formatBuy(item.buy, item.unit)}</td>
+                        <td className="[overflow-wrap:anywhere]">{item.name}</td>
+                        <td className="text-right">{formatBuy(item.buy, item.unit, { shopping: true })}</td>
                         <td className="text-right">{item.priced ? formatCost(item.cost) : "No price"}</td>
                       </tr>
                     ))}

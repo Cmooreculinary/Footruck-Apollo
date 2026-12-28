@@ -2,8 +2,10 @@
 // Any part of the summary may be missing, which means nothing is saved for it yet.
 import { getPaintById } from "../config/paintCatalog.js";
 import { daysUntil, launchProgress } from "./launchChecklist.mjs";
+import { crewPayDiffers } from "./payrollPlan.mjs";
 
-const GROUPS = { corporate: "Office workers", student: "Students", tourist: "Visitors", event: "Event crowds", families: "Families" };
+/** The names people see for the customer groups that are saved as short codes. */
+export const GROUPS = { corporate: "Office workers", student: "Students", tourist: "Visitors", event: "Event crowds", families: "Families" };
 
 const count = (value, one, many = `${one}s`) => `${value.toLocaleString("en-US")} ${value === 1 ? one : many}`;
 const dollars = (value, cents = false) => value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: cents ? 2 : 0 });
@@ -22,11 +24,14 @@ const recipeWords = (recipes) => {
   return recipes.cost_per_serving > 0 ? `${name}, ${dollars(recipes.cost_per_serving, true)} a serving` : name;
 };
 
-const breakEvenWords = (result) => {
+const breakEvenWords = (summary) => {
+  const result = summary.break_even;
   if (!result) return "";
   const { break_even_units: units, operating_days: days } = result;
   if (units === null || units === undefined) return "Your price does not cover the plate cost yet";
-  return days > 0 ? `${count(Math.ceil(units / days), "plate")} a day` : `${count(units, "plate")} a month`;
+  const answer = days > 0 ? `${count(Math.ceil(units / days), "plate")} a day` : `${count(units, "plate")} a month`;
+  const which = result.versions > 1 && result.name ? ` (${result.name})` : "";
+  return crewPayDiffers(summary) ? `${answer}, but Payroll has other crew pay` : answer + which;
 };
 
 const permitWords = (permits, today) => {
@@ -47,10 +52,14 @@ const checklistWords = (checklist, today) => {
 };
 
 const payrollWords = (payroll) => (payroll?.people
-  ? `${count(payroll.people, "person", "people")}, ${dollars(payroll.weekly_cents / 100)} a week`
+  ? `${count(payroll.people, "person", "people")}${payroll.plans > 1 ? ` in ${payroll.plans} places` : ""}, ${dollars(payroll.weekly_cents / 100)} a week`
   : "");
 
 const kitchenWords = (kitchen) => (kitchen?.pieces ? `${count(kitchen.pieces, "piece")}, ${dollars(kitchen.cost)}` : "");
+
+/** Ends the name of a recipe saved from our example, so its made-up price is never taken for real. */
+export const EXAMPLE_MARK = " (example)";
+const hasOwnRecipe = (recipes) => recipes?.count > 1 || (recipes?.count === 1 && !recipes.name?.endsWith(EXAMPLE_MARK));
 
 /** The owner's plan, in order. `today` is YYYY-MM-DD. */
 export const planSteps = (summary, today) => {
@@ -60,13 +69,20 @@ export const planSteps = (summary, today) => {
   return [
     step("truck", "Pick your truck and color", "/paint-shop", saved.design?.vehicle ? getPaintById(saved.design.paint_id).name : ""),
     step("customers", "Decide who you will serve", "/target-customer", groupWords(saved.customers?.groups)),
-    step("recipe", "Cost your first recipe", "/recipe-builder", recipeWords(saved.recipes)),
-    step("break-even", "Find your break-even", "/break-even", breakEvenWords(saved.break_even), Number.isFinite(saved.break_even?.break_even_units)),
+    step("recipe", "Cost your first recipe", "/recipe-builder", recipeWords(saved.recipes), hasOwnRecipe(saved.recipes)),
+    step("break-even", "Find your break-even", "/break-even", breakEvenWords(saved), Number.isFinite(saved.break_even?.break_even_units)),
     step("kitchen", "Fit your kitchen", "/kitchen-builder", kitchenWords(saved.kitchen)),
     step("permits", "List your permits", "/paper-trail", permitWords(saved.permits, today)),
     step("crew", "Plan your crew", "/payroll", payrollWords(saved.payroll)),
     step("checklist", "Work your launch checklist", "/launch-checklist", checklistWords(saved.checklist, today), checklist.done === checklist.total),
   ];
+};
+
+/** The step that follows this screen in the plan. Undefined after the last one, and for other tools. */
+export const stepAfter = (path) => {
+  const steps = planSteps(null, "");
+  const at = steps.findIndex((step) => step.path === path);
+  return at < 0 ? undefined : steps[at + 1];
 };
 
 /** One short line for each tool that keeps something, keyed by its path. */

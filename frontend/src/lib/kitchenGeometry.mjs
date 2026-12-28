@@ -6,6 +6,7 @@ import { OLD_KITCHEN_SIZES, VEHICLE_SIZES, DEFAULT_VEHICLE } from "../config/veh
 
 export const STEP = 6; // one arrow tap
 export const WALKWAY = 30; // our planning number
+export const STANDING = 24; // the least room to stand in front of a piece and open its door
 const GRID = 3; // how finely new pieces look for a spot
 const DOOR_DEPTH = 18;
 const WINDOW_DEPTH = 24;
@@ -222,9 +223,14 @@ export const findFirstAvailablePosition = (item, items, interior, inside = true)
   const hoods = hoodRects(items);
   const hot = items.filter((other) => isDrawn(other) && isHot(equipmentById(other.equipmentId))).map((other) => rectFor(other));
   const others = items.filter(isDrawn).map((other) => rectFor(other));
-  // A new piece on the floor should not close the walkway, if any spot leaves it open.
+  // A new piece on the floor should leave the walkway open, and room to stand at it and at the
+  // pieces across from it, if any spot does.
   const walks = inside && (equipment.level === "floor" || equipment.level === "counter");
   const cutOff = walks ? unreachable(items, interior).length : 0;
+  const leaves = (room) => {
+    const before = crowded(items, interior, room).length;
+    return (spot) => crowded([...items, { ...item, ...spot }], interior, room).length <= before;
+  };
   for (const rotation of [0, 90]) {
     const { width, depth } = getEquipmentDimensions(equipment, rotation);
     if (width > interior.width || depth > interior.depth) continue;
@@ -259,8 +265,11 @@ export const findFirstAvailablePosition = (item, items, interior, inside = true)
       }
     }
     spots.sort((a, b) => a.score - b.score);
-    const open = walks && spots.slice(0, 80).find((spot) => unreachable([...items, { ...item, ...spot }], interior).length <= cutOff);
-    const best = open || spots[0];
+    const walkable = (spot) => unreachable([...items, { ...item, ...spot }], interior).length <= cutOff;
+    // Off the wall, in the door or at the window is worse than close: those spots score 100 and up.
+    const good = walks ? spots.filter((spot) => spot.score < spots[0].score + 100) : [];
+    const best = (walks && [WALKWAY, STANDING].map(leaves).map((roomy) => good.filter(roomy).slice(0, 80).find(walkable)).find(Boolean))
+      || good.slice(0, 80).find(walkable) || spots[0];
     if (best) return { x: best.x, y: best.y, rotation: best.rotation };
   }
   return null;
@@ -380,6 +389,45 @@ export const floorUse = (items, interior) => Math.round(100 * items.reduce((sum,
   return sum + rect.width * rect.depth;
 }, 0) / (interior.width * interior.depth));
 
+// What a person has to walk around: things on the floor, and counter gear with nothing under it.
+const obstacles = (items) => items.filter((item) => {
+  if (!isDrawn(item)) return false;
+  const { level } = equipmentById(item.equipmentId);
+  return level === "floor" || (level === "counter" && !isSupported(item, items));
+});
+
+/** How far it is from one side of a piece to the next thing, and what that is (null for the wall). */
+const roomBeside = (rect, axis, way, others, interior) => {
+  const [start, size, across, span] = axis === "y" ? ["y", "depth", "x", "width"] : ["x", "width", "y", "depth"];
+  const nearest = { gap: way < 0 ? rect[start] : interior[size] - rect[start] - rect[size], other: null };
+  for (const { item, rect: o } of others) {
+    const shared = Math.min(rect[across] + rect[span], o[across] + o[span]) - Math.max(rect[across], o[across]);
+    const gap = way < 0 ? rect[start] - o[start] - o[size] : o[start] - rect[start] - rect[size];
+    if (shared > 4 && gap >= 0 && gap < nearest.gap) Object.assign(nearest, { gap, other: item });
+  }
+  return nearest;
+};
+
+const NOBODY_STANDS_AT = new Set(["trashcan", "extinguisher", "shelving", "rack", "tank"]);
+/**
+ * Pieces nobody can stand at or open: less than `room` inches in front. A plan does not say which
+ * long side is the front, so the side with more room counts. Returns [{ item, other, gap }].
+ */
+export const crowded = (items, interior, room = STANDING) => {
+  const all = obstacles(items).map((item) => ({ item, rect: rectFor(item) }));
+  return all.flatMap(({ item, rect }) => {
+    const { level, art, w, d } = equipmentById(item.equipmentId);
+    if (level !== "floor" || NOBODY_STANDS_AT.has(art)) return [];
+    const turned = normalizeRotation(item.rotation) % 180 === 90;
+    const others = all.filter((entry) => entry.item !== item);
+    const best = [["y", -1], ["y", 1], ["x", -1], ["x", 1]]
+      .filter(([axis]) => Math.abs(w - d) <= 3 || (axis === "x") === turned)
+      .map(([axis, way]) => roomBeside(rect, axis, way, others, interior))
+      .sort((a, b) => b.gap - a.gap)[0];
+    return best.gap < room ? [{ item, other: best.other, gap: Math.floor(best.gap) }] : [];
+  });
+};
+
 const isStation = (equipment) => isHot(equipment) || equipment.cat === "cooking" || equipment.id === "sink_hand" || equipment.id === "sink_3comp";
 
 /** The cooking and sinks a person with a 30 inch wide path cannot walk up to from the door. */
@@ -387,11 +435,7 @@ export const unreachable = (items, interior) => {
   const columns = Math.floor(interior.width - WALKWAY) + 1;
   const rows = Math.floor(interior.depth - WALKWAY) + 1;
   if (columns < 1 || rows < 1) return [];
-  const inTheWay = items.filter((item) => {
-    if (!isDrawn(item)) return false;
-    const { level } = equipmentById(item.equipmentId);
-    return level === "floor" || (level === "counter" && !isSupported(item, items));
-  }).map((item) => rectFor(item));
+  const inTheWay = obstacles(items).map((item) => rectFor(item));
   // Every spot the corner of a 30 inch square can be: 1 means something is in it.
   const cells = new Uint8Array(columns * rows);
   for (const o of inTheWay) {
@@ -444,7 +488,7 @@ const POWER = ["el-1", "el-2", "el-7", "el-8"];
 /**
  * What we see on the plan, in plain sentences. level "fix" is a problem with what is there; "need"
  * is what almost every inspector asks for and is not there yet; "think" is worth a thought.
- * Each has a piece to show (pieceId), or words that find one to add (find).
+ * Each has a piece to show (pieceId), words that find one to add (find), or both. `add` names what to add.
  */
 export const checkKitchen = (items, interior, inside = true) => {
   const checks = [];
@@ -495,6 +539,15 @@ export const checkKitchen = (items, interior, inside = true) => {
       fix(`window-${item.id}`, `${the(item)} is tall and stands in front of the serving window.`, { pieceId: item.id });
     }
     const cutOff = atDoor ? [] : unreachable(items, interior);
+    const told = new Set();
+    for (const { item, other, gap } of crowded(items, interior)) {
+      // Two pieces across from each other are one problem.
+      const pair = [item.id, other?.id].sort().join("|");
+      if (told.has(pair)) continue;
+      told.add(pair);
+      const across = other ? theName(other) : "the wall";
+      fix(`room-${item.id}`, `${gap ? `Only ${gap} in` : "No room"} between ${theName(item)} and ${across}. Leave ${STANDING} in or more, so doors open and someone can stand there.`, { pieceId: item.id });
+    }
     if (cutOff.length) {
       const more = cutOff.length > 1 ? ` and ${cutOff.length - 1} more` : "";
       fix("walkway", `No clear ${WALKWAY} inch walkway from the door to ${theName(cutOff[0])}${more}. That is our planning number; your inspector may want more.`, { pieceId: cutOff[0].id });
@@ -503,7 +556,7 @@ export const checkKitchen = (items, interior, inside = true) => {
 
   for (const item of drawn) {
     if (equipmentById(item.equipmentId).level === "counter" && !isSupported(item, items)) {
-      fix(`stand-${item.id}`, `${the(item)} needs a stand or table under it.`, { pieceId: item.id });
+      fix(`stand-${item.id}`, `${the(item)} needs a stand or table under it.`, { pieceId: item.id, find: "stand", add: "Add a stand" });
     }
   }
 
@@ -512,7 +565,7 @@ export const checkKitchen = (items, interior, inside = true) => {
     let remedy = " No one hood on our list is big enough; ask a hood installer.";
     if (bigEnough) remedy = " Move the hood or this piece so it is fully underneath.";
     else if (suggestion) remedy = ` The ${suggestion.name} would cover it.`;
-    fix(`hood-${item.id}`, problem + remedy, { pieceId: item.id });
+    fix(`hood-${item.id}`, problem + remedy, { pieceId: item.id, ...(!bigEnough && suggestion && { find: suggestion.name, add: out === null ? "Add a hood" : "Add that hood" }) });
   }
 
   const gallons = (kind) => pieces.filter((piece) => piece.tank === kind).reduce((sum, piece) => sum + piece.gallons, 0);
@@ -521,7 +574,7 @@ export const checkKitchen = (items, interior, inside = true) => {
     const sizes = `Your waste water tanks hold ${waste} gal and your fresh tanks ${fresh} gal.`;
     // Whole numbers, so that exactly 115% is not called too small.
     if (waste * 100 < fresh * 115) fix("waste", `${sizes} That is too small: plan on at least ${Math.ceil((fresh * 115) / 100)} gal of waste tank.`, { find: "waste water tank" });
-    else if (waste * 100 < fresh * 150) fix("waste", `${sizes} That is fine in most states, but too small for California (${Math.ceil((fresh * 150) / 100)} gal).`, { find: "waste water tank" });
+    else if (waste * 100 < fresh * 150) think("waste", `${sizes} That is fine in most states, but too small for California (${Math.ceil((fresh * 150) / 100)} gal).`, "waste water tank");
   }
 
   if (!has((piece) => piece.cold)) think("cold", "Something to keep food cold.", "fridge");
