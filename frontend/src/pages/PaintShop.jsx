@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
-import { ChevronLeft, Check, Coins, Palette, Layers, Type, Upload, Settings, RotateCcw, Save, Truck, X } from "lucide-react";
+import { Check, Coins, Palette, Layers, Type, Upload, Settings, RotateCcw, Save, Truck, X } from "lucide-react";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { VEHICLE_FIT } from "@/config/vehicleFit";
 import VehiclePicker from "@/components/VehiclePicker";
 import PaintedVehicle from "@/components/PaintedVehicle";
-import PageShell, { cardClass, primaryButton } from "@/components/PageShell";
+import PageShell, { SiteFooter, cardClass, primaryButton } from "@/components/PageShell";
+import AppHeader from "@/components/AppHeader";
+import SEO from "@/components/SEO";
 import TruckPicker from "@/components/TruckPicker";
 import { useWallet } from "@/hooks/useWallet";
 import { useTrucks } from "@/hooks/useTrucks";
@@ -504,8 +506,8 @@ const TruckCanvas = ({ state, onDragText, onDragLogo }) => {
 // ============================================================================
 // CONTROL PANEL TABS
 // ============================================================================
-// On phones the bar sticks just under the picture: header 68px, picture bar 1rem of padding plus the 3:2 box.
-const TABS_TOP = "calc(83px + min((100vw - 1.5rem) * 2 / 3, 32vh))";
+// On phones the bar sticks just under the picture: header 64px, picture bar 1rem of padding plus the 3:2 box.
+const TABS_TOP = "calc(79px + min((100vw - 1.5rem) * 2 / 3, 32vh))";
 
 const ControlTabs = ({ activeTab, setActiveTab, barRef }) => {
   const tabs = [
@@ -862,57 +864,48 @@ const PaintShop = () => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-transparent flex items-center justify-center">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-[#EC5B13] border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-zinc-500 font-medium">Loading Paint Shop...</p>
-        </div>
+      <div className="min-h-screen bg-transparent">
+        <AppHeader title="Paint Shop" />
+        <main className="flex min-h-[60vh] items-center justify-center">
+          <div className="text-center" role="status">
+            <div className="w-12 h-12 border-4 border-[#EC5B13] border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+            <p className="text-zinc-400 font-medium">Loading Paint Shop...</p>
+          </div>
+        </main>
       </div>
     );
   }
 
   return (
     <div className="min-h-screen bg-transparent" data-testid="paint-shop">
-      {/* Header */}
-      <header className="sticky top-0 z-50 smoke-bar border-b border-white/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-2">
-          <button
-            onClick={() => navigate("/dashboard")}
-            className="flex items-center gap-2 text-zinc-500 hover:text-white transition-colors text-sm font-medium"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            <span className="sr-only sm:not-sr-only">Dashboard</span>
-          </button>
-          
-          <h1 className="font-heading whitespace-nowrap text-xl font-bold text-white flex items-center gap-2.5">
-            <div className="hidden sm:flex w-8 h-8 rounded-lg bg-[#EC5B13] items-center justify-center">
-              <Palette className="w-4 h-4 text-white" />
-            </div>
-            Paint Shop
-          </h1>
-          
-          <div className="flex items-center gap-3">
+      <SEO title="Paint Shop - Foodtruck Apollo" description="Pick your food truck, its color, and its lettering." url="/paint-shop" />
+      <AppHeader
+        title="Paint Shop"
+        actions={
+          <>
             <button
               onClick={resetDesign}
-              className="p-2 text-zinc-500 hover:text-white transition-colors rounded-lg hover:bg-white/5"
+              className="flex h-11 w-11 items-center justify-center text-zinc-400 hover:text-white transition-colors rounded-lg hover:bg-white/5"
               title="Reset Design"
               aria-label="Reset design"
               data-testid="reset-design-btn"
             >
-              <RotateCcw className="w-4 h-4" />
+              <RotateCcw className="w-4 h-4" aria-hidden="true" />
             </button>
             <button
               onClick={saveDesign}
               disabled={isSaving}
-              className="flex items-center gap-2 whitespace-nowrap px-4 sm:px-5 py-2 bg-[#EC5B13] hover:bg-[#F2742F] text-[#0D0D0D] text-sm font-semibold rounded-full transition-colors disabled:opacity-50"
+              aria-label={isSaving ? "Saving" : isSaved ? "Saved" : "Save design"}
+              className="flex h-11 items-center justify-center gap-2 whitespace-nowrap px-3 sm:px-5 bg-[#EC5B13] hover:bg-[#F2742F] text-[#0D0D0D] text-sm font-semibold rounded-full transition-colors disabled:opacity-50"
               data-testid="save-design-btn"
             >
-              <Save className="w-4 h-4" />
-              {isSaving ? "Saving…" : isSaved ? "Saved" : "Save Design"}
+              <Save className="w-4 h-4" aria-hidden="true" />
+              <span className="max-[359px]:hidden">{isSaving ? "Saving…" : isSaved ? "Saved" : "Save"}<span className="hidden sm:inline">{!isSaving && !isSaved && " Design"}</span></span>
             </button>
-          </div>
-        </div>
-      </header>
+          </>
+        }
+      />
+      <main>
       
       {(wallet?.pro || truckChoice.trucks.length > 1) && (
         <div className="max-w-7xl mx-auto px-6 pt-5"><TruckPicker {...truckChoice} hasUnsavedWork={unsaved} /></div>
@@ -920,7 +913,7 @@ const PaintShop = () => {
 
       {/* Phones: the picture sticks under the header while the controls scroll. Large screens: two columns. */}
       <div className="mx-auto max-w-7xl px-3 pb-3 lg:grid lg:grid-cols-[1.2fr_1fr] lg:items-start lg:gap-6 lg:p-6">
-        <div className="sticky top-[68px] z-40 -mx-3 bg-[#0D0D0D] px-3 py-2 lg:top-[92px] lg:mx-0 lg:bg-transparent lg:p-0" data-testid="stage">
+        <div className="sticky top-16 z-40 -mx-3 bg-[#0D0D0D] px-3 py-2 lg:top-[88px] lg:mx-0 lg:bg-transparent lg:p-0" data-testid="stage">
           <div className="mx-auto aspect-[3/2] w-[min(100%,48vh)] lg:w-full">
             <TruckCanvas
               state={truckState}
@@ -1351,6 +1344,8 @@ const PaintShop = () => {
       <div className="max-w-7xl mx-auto px-6 pb-8">
         <Link to="/truck-showroom" className="inline-flex min-h-[44px] items-center text-sm font-semibold text-[#F4793B] underline">Need a starting point? Browse 30 style ideas</Link>
       </div>
+      </main>
+      <SiteFooter />
     </div>
   );
 };

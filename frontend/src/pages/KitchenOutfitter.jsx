@@ -1,8 +1,7 @@
 import React, { Fragment, useState, useEffect } from "react";
-import { Link } from "react-router-dom";
 import { Truck, Flame, Snowflake, CookingPot, Fan, Droplets, Zap, Store, Search } from "lucide-react";
 import { toast } from "sonner";
-import SEO from "@/components/SEO";
+import PageShell from "@/components/PageShell";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api";
 
@@ -888,28 +887,11 @@ const KitchenOutfitter = () => {
   };
 
   return (
-    <div className="flex min-h-screen flex-col lg:flex-row">
-      <SEO 
-        title="Equipment Showroom - Foodtruck Apollo"
-        description="Browse and configure commercial food truck equipment. Chassis, cooking, refrigeration, HVAC, plumbing, electrical, and serving equipment."
-        url="/kitchen-outfitter"
-      />
-      
+    <PageShell path="/kitchen-outfitter" wide intro="Browse commercial kitchen equipment and add up rough prices.">
+    <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
       {/* Sidebar */}
-      <aside className="smoke-bar sticky top-0 z-40 flex w-full shrink-0 flex-col border-b border-white/10 lg:h-screen lg:w-60 lg:overflow-auto lg:border-b-0 lg:border-r">
-        <div className="flex items-center justify-between gap-3 px-4 py-3 lg:block lg:border-b lg:border-white/10 lg:py-4">
-          <Link to="/dashboard" style={{ display:"flex", alignItems:"center", gap:10, textDecoration:"none" }}>
-            <div style={{ width:32, height:32, borderRadius:8, background:"#EC5B13", display:"flex", alignItems:"center", justifyContent:"center" }}>
-              <Truck className="w-4 h-4" style={{ color:"white" }} />
-            </div>
-            <div>
-              <div style={{ color:"#fff", fontSize:20, letterSpacing:"0.02em", fontFamily:"'Bebas Neue',Impact,sans-serif" }}>Foodtruck Apollo</div>
-            </div>
-          </Link>
-          <div className="text-xs font-semibold text-zinc-400 lg:mt-3">Equipment Showroom</div>
-        </div>
-        
-        <div className="flex gap-1 overflow-x-auto px-3 pb-2 lg:block lg:flex-1 lg:overflow-visible lg:py-3">
+      <aside className="smoke-bar sticky top-16 z-30 -mx-4 flex shrink-0 flex-col border-b border-white/10 sm:-mx-6 lg:top-20 lg:mx-0 lg:max-h-[calc(100vh-6rem)] lg:w-60 lg:overflow-auto lg:rounded-xl lg:border">
+        <div className="flex gap-1 overflow-x-auto px-3 py-2 lg:block lg:flex-1 lg:overflow-visible lg:py-3">
           {CATEGORIES.map(c => {
             const active = cat===c.id;
             const count = (PRODUCTS[c.id]||[]).length;
@@ -950,12 +932,12 @@ const KitchenOutfitter = () => {
       </aside>
       
       {/* Main */}
-      <main className="min-w-0 flex-1 px-4 py-6 sm:px-8 sm:py-7">
+      <div className="min-w-0 flex-1">
         <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 style={{ color:"#f4f4f5", fontSize:36, margin:0, display:"flex", alignItems:"center", gap:12 }}>
+            <h2 style={{ color:"#f4f4f5", fontSize:28, margin:0, display:"flex", alignItems:"center", gap:12 }}>
               {CatIcon && <CatIcon className="h-7 w-7 text-[#EC5B13]" />} {catInfo?.name}
-            </h1>
+            </h2>
             <p style={{ color:"#8f929c", fontSize:13, marginTop:4 }}>{catInfo?.sub}</p>
             <p className="mt-2 max-w-xl text-sm text-amber-200" data-testid="price-notice">Prices are rough estimates for planning, not quotes. Get a real quote before you buy or borrow.</p>
           </div>
@@ -1023,7 +1005,7 @@ const KitchenOutfitter = () => {
             <div style={{ fontSize:12 }}>Try adjusting your search or tier filter.</div>
           </div>
         )}
-      </main>
+      </div>
       
       {/* Build Drawer */}
       {drawer && (
@@ -1093,6 +1075,7 @@ const KitchenOutfitter = () => {
       
       <Modal item={detail} selected={detail ? !!sel[detail.id] : false} onClose={()=>setDetail(null)} onSelect={toggle}/>
     </div>
+    </PageShell>
   );
 };
 

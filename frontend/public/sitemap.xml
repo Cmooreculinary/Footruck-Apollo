@@ -2,73 +2,133 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://apollo.bcappz.com/</loc>
-    <lastmod>2026-06-13</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://apollo.bcappz.com/day-one</loc>
-    <lastmod>2026-06-13</lastmod>
+    <loc>https://apollo.bcappz.com/build</loc>
+    <lastmod>2026-12-27</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://apollo.bcappz.com/signature-dish</loc>
-    <lastmod>2026-06-13</lastmod>
+    <loc>https://apollo.bcappz.com/menu</loc>
+    <lastmod>2026-12-27</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://apollo.bcappz.com/crew-quarters</loc>
-    <lastmod>2026-06-13</lastmod>
+    <loc>https://apollo.bcappz.com/money</loc>
+    <lastmod>2026-12-27</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://apollo.bcappz.com/dream-kitchen</loc>
-    <lastmod>2026-06-13</lastmod>
+    <loc>https://apollo.bcappz.com/launch</loc>
+    <lastmod>2026-12-27</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://apollo.bcappz.com/payroll</loc>
-    <lastmod>2026-06-13</lastmod>
+    <loc>https://apollo.bcappz.com/paint-shop</loc>
+    <lastmod>2026-12-27</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://apollo.bcappz.com/scaling-prep</loc>
-    <lastmod>2026-06-13</lastmod>
+    <loc>https://apollo.bcappz.com/truck-showroom</loc>
+    <lastmod>2026-12-27</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://apollo.bcappz.com/paper-trail</loc>
-    <lastmod>2026-06-13</lastmod>
+    <loc>https://apollo.bcappz.com/kitchen-builder</loc>
+    <lastmod>2026-12-27</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://apollo.bcappz.com/break-even</loc>
-    <lastmod>2026-06-13</lastmod>
+    <loc>https://apollo.bcappz.com/kitchen-outfitter</loc>
+    <lastmod>2026-12-27</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://apollo.bcappz.com/target-customer</loc>
-    <lastmod>2026-06-13</lastmod>
+    <lastmod>2026-12-27</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://apollo.bcappz.com/signature-dish</loc>
+    <lastmod>2026-12-27</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://apollo.bcappz.com/recipe-builder</loc>
-    <lastmod>2026-06-13</lastmod>
+    <lastmod>2026-12-27</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://apollo.bcappz.com/scaling-prep</loc>
+    <lastmod>2026-12-27</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://apollo.bcappz.com/chef-panel</loc>
+    <lastmod>2026-12-27</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://apollo.bcappz.com/break-even</loc>
+    <lastmod>2026-12-27</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://apollo.bcappz.com/payroll</loc>
+    <lastmod>2026-12-27</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://apollo.bcappz.com/startup-budget</loc>
+    <lastmod>2026-12-27</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://apollo.bcappz.com/launch-checklist</loc>
+    <lastmod>2026-12-27</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://apollo.bcappz.com/paper-trail</loc>
+    <lastmod>2026-12-27</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://apollo.bcappz.com/crew-quarters</loc>
+    <lastmod>2026-12-27</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://apollo.bcappz.com/day-one</loc>
+    <lastmod>2026-12-27</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://apollo.bcappz.com/pricing</loc>
-    <lastmod>2026-10-24</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>

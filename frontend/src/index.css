@@ -9,18 +9,38 @@ body {
     -moz-osx-font-smoothing: grayscale;
 }
 
-/* Tap targets: at least 44px for anything tappable (inline text links are unaffected). */
+/* Tap targets: at least 44px for anything tappable (inline text links are unaffected).
+   Two opt-outs: a toast's close button, and pieces drawn to scale on a plan (give them data-drawn). */
 a:not(.sr-only):not([aria-hidden="true"]),
-button:not(.sr-only):not([aria-hidden="true"]),
-[role="button"],
+button:not(.sr-only):not([aria-hidden="true"]):not([data-close-button]),
+[role="button"]:not([data-drawn]),
 select,
 summary {
     min-height: 44px;
     align-content: center;
 }
 a:not(.sr-only):not([aria-hidden="true"]),
-button:not(.sr-only):not([aria-hidden="true"]) {
+button:not(.sr-only):not([aria-hidden="true"]):not([data-close-button]) {
     min-width: 44px;
+}
+
+/* The close button sits inside the message, small to look at and 44px to tap. */
+[data-sonner-toaster] [data-sonner-toast] {
+    padding-right: 48px !important;
+}
+/* !important: the toast library adds its own styles after these. */
+[data-sonner-toaster] [data-sonner-toast] [data-close-button] {
+    left: auto !important;
+    right: 12px !important;
+    top: calc(50% - 12px) !important;
+    width: 24px !important;
+    height: 24px !important;
+    transform: none !important;
+}
+[data-sonner-toaster] [data-sonner-toast] [data-close-button]::after {
+    content: "";
+    position: absolute;
+    inset: -10px;
 }
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]),
 textarea {

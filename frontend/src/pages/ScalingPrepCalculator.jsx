@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { X, BookOpen, Calculator, Printer, Clock, SlidersHorizontal, Info, BarChart2, Loader2, Save } from "lucide-react";
+import { Printer, Clock, SlidersHorizontal, Info, BarChart2, Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
-import SEO from "@/components/SEO";
+import PageShell from "@/components/PageShell";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api";
 import { formatDollars } from "@/lib/breakEven.mjs";
@@ -84,69 +84,32 @@ const ScalingPrepCalculator = () => {
   };
 
   return (
-    <div className="bg-transparent font-display text-slate-100 min-h-screen print:bg-white print:text-black">
-      <SEO 
-        title="Scaling & Prep Calculator"
-        description="Scale your saved recipes to any number of servings. See ingredient quantities, how much to buy, and cost per serving."
-        url="/scaling-prep"
-      />
-      <div className="flex min-h-screen">
-        {/* Sidebar */}
-        <aside className="hidden lg:flex w-52 smoke-bar border-r border-white/10 flex-col shrink-0 print:hidden">
-          <div className="p-5 border-b border-border-col flex items-center gap-3">
-            <X className="w-6 h-6 text-primary" />
-            <h2 className="text-white font-header text-lg font-bold uppercase tracking-wide">Menu &amp; Recipes</h2>
-          </div>
-          <div className="p-4">
-            <p className="text-[9px] text-slate-500 uppercase tracking-widest font-bold mb-3 px-2">Kitchen Ops</p>
-            <nav className="space-y-1">
-              <Link to="/recipe-builder" className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-slate-400 hover:text-slate-200 text-sm">
-                <BookOpen className="w-5 h-5" /> Recipe Builder
-              </Link>
-              <span className="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-primary/20 text-[#F4793B] font-semibold text-sm">
-                <Calculator className="w-5 h-5" /> Prep Calculator
-              </span>
-            </nav>
-          </div>
-        </aside>
-
-        {/* Main */}
-        <div className="flex-1 min-w-0 flex flex-col">
-          <header className="px-4 md:px-8 py-4 smoke-bar border-b border-white/10 print:hidden">
-            <nav className="flex items-center gap-6 md:gap-8 text-sm">
-              <Link to="/dashboard" className="text-slate-400 hover:text-slate-200">Dashboard</Link>
-              <Link to="/recipe-builder" className="text-slate-400 hover:text-slate-200">Recipes</Link>
-              <span className="text-primary font-bold border-b-2 border-primary pb-1">Scaling</span>
-            </nav>
-          </header>
-
-          <main className="flex-1 p-4 md:p-8">
-            <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 mb-8">
-              <div>
-                <h1 className="text-3xl md:text-4xl font-bold text-white print:text-black">Scaling & Prep Calculator</h1>
-                <p className="text-slate-400 mt-1 print:hidden">Pick a saved recipe, enter the servings you need, and get the shopping quantities and cost.</p>
-              </div>
-              <div className="flex flex-wrap gap-3 print:hidden">
-                <button 
-                  onClick={() => window.print()}
-                  disabled={!scaled}
-                  className="flex items-center gap-2 px-4 py-2.5 border border-border-col rounded-lg text-sm font-semibold hover:bg-surface transition-colors disabled:opacity-50"
-                  data-testid="print-prep-sheet-btn"
-                >
-                  <Printer className="w-4 h-4" /> Print Prep Sheet
-                </button>
-                <button 
-                  onClick={handleSaveBatch}
-                  disabled={!scaled || isSaving}
-                  className="flex items-center gap-2 px-4 py-2.5 bg-primary rounded-lg text-sm font-bold text-[#0D0D0D] hover:bg-primary/90 disabled:opacity-50" 
-                  data-testid="save-batch-btn"
-                >
-                  {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                  {isSaving ? "Saving..." : "Save Batch"}
-                </button>
-              </div>
-            </div>
-
+    <PageShell
+      path="/scaling-prep" wide
+      intro="Pick a saved recipe, enter the servings you need, and get the shopping quantities and cost."
+      actions={
+        <>
+        <button 
+          onClick={() => window.print()}
+          disabled={!scaled}
+          className="flex items-center gap-2 px-4 py-2.5 border border-border-col rounded-lg text-sm font-semibold hover:bg-surface transition-colors disabled:opacity-50"
+          data-testid="print-prep-sheet-btn"
+        >
+          <Printer className="w-4 h-4" /> Print Prep Sheet
+        </button>
+        <button 
+          onClick={handleSaveBatch}
+          disabled={!scaled || isSaving}
+          className="flex items-center gap-2 px-4 py-2.5 bg-primary rounded-lg text-sm font-bold text-[#0D0D0D] hover:bg-primary/90 disabled:opacity-50" 
+          data-testid="save-batch-btn"
+        >
+          {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+          {isSaving ? "Saving..." : "Save Batch"}
+        </button>
+        </>
+      }
+    >
+      <div>
             {isLoading && <p role="status" className="text-slate-400">Loading your recipes…</p>}
             {loadError && <p role="alert" className="text-red-400">Your recipes could not be loaded. {loadError}</p>}
             {!isLoading && !loadError && recipes.length === 0 && (
@@ -280,14 +243,8 @@ const ScalingPrepCalculator = () => {
                 </ul>
               </section>
             )}
-          </main>
-
-          <footer className="smoke-bar border-t border-white/10 px-4 md:px-8 py-3 text-xs text-slate-500 print:hidden">
-            © {new Date().getFullYear()} Foodtruck Apollo
-          </footer>
-        </div>
       </div>
-    </div>
+    </PageShell>
   );
 };
 

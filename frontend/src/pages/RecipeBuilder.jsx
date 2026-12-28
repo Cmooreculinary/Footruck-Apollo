@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Link } from "react-router-dom";
-import { Truck, Download, Save, Layers, Plus, Clock, Thermometer, Loader2, Trash2, AlertCircle } from "lucide-react";
+import { Download, Save, Layers, Plus, Clock, Thermometer, Loader2, Trash2, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
-import SEO from "@/components/SEO";
+import PageShell from "@/components/PageShell";
 import { apiClient } from "@/lib/api";
 import { DEFAULT_WASTE_PERCENT, costRecipe, lineTotal, newestRecipes, nextId } from "@/lib/recipeMath.mjs";
 import { SkeletonForm, SkeletonTable } from "@/components/ui/skeleton-loader";
@@ -225,63 +224,46 @@ const RecipeBuilder = () => {
   };
 
   return (
-    <div className="bg-transparent font-display text-slate-100 min-h-screen">
-      <h1 className="sr-only">Recipe Builder</h1>
-      <SEO 
-        title="Recipe Builder"
-        description="Build and cost your food truck recipes with industrial precision. Ingredient costing, cooking methods, batch yields, and cost per serving."
-        url="/recipe-builder"
-      />
-      <div className="flex min-h-screen lg:h-screen flex-col lg:overflow-hidden">
-        {/* Top Nav */}
-        <header className="flex flex-wrap items-center justify-between gap-4 px-4 lg:px-8 py-4 smoke-bar border-b border-white/10 shrink-0">
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-            <div className="flex items-center gap-2">
-              <Truck className="w-6 h-6 text-primary" />
-              <h2 className="font-bold text-white uppercase tracking-wide">Foodtruck Apollo</h2>
-            </div>
-            <nav className="flex items-center gap-6 text-sm">
-              <Link to="/dashboard" className="text-slate-400 hover:text-slate-200">Dashboard</Link>
-              <span className="text-primary font-bold border-b-2 border-primary pb-1">Recipe Builder</span>
-              <Link to="/scaling-prep" className="text-slate-400 hover:text-slate-200">Scaling</Link>
-              <Link to="/break-even" className="text-slate-400 hover:text-slate-200">Break-Even</Link>
-            </nav>
-          </div>
-          <div className="flex items-center gap-3">
-            {library.length > 0 && (
-              <select
-                aria-label="Open a saved recipe"
-                className="max-w-48 bg-black/40 border border-border-col rounded-lg px-3 py-2 text-sm text-slate-300 focus:outline-none focus:border-primary"
-                value={selectedId}
-                onChange={(e) => {
-                  const recipe = library.find((item) => item.id === e.target.value);
-                  if (recipe && mayLeave()) openRecipe(recipe);
-                }}
-                data-testid="recipe-library"
-              >
-                {!selectedId && <option value="">Unsaved recipe</option>}
-                {library.map((recipe) => <option key={recipe.id} value={recipe.id}>{recipe.name}</option>)}
-              </select>
-            )}
-            <button
-              type="button"
-              onClick={() => { if (mayLeave()) startNewRecipe(); }}
-              className="flex items-center gap-2 px-3 py-2 border border-border-col rounded-lg text-sm hover:text-white"
-              data-testid="new-recipe-btn"
-            >
-              <Plus className="w-4 h-4" /> New
-            </button>
-            {selectedId && (
-              <button
-                type="button" onClick={handleDeleteRecipe} disabled={isSaving} aria-label="Delete this recipe" title="Delete this recipe"
-                className="flex items-center px-3 py-2 border border-border-col rounded-lg text-slate-400 hover:text-red-400 disabled:opacity-50" data-testid="delete-recipe-btn"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-        </header>
-
+    <PageShell
+      path="/recipe-builder" wide
+      intro="Write the recipe, price each ingredient, and see what a serving costs."
+      actions={
+        <>
+        {library.length > 0 && (
+          <select
+            aria-label="Open a saved recipe"
+            className="max-w-48 bg-black/40 border border-border-col rounded-lg px-3 py-2 text-sm text-slate-300 focus:outline-none focus:border-primary"
+            value={selectedId}
+            onChange={(e) => {
+              const recipe = library.find((item) => item.id === e.target.value);
+              if (recipe && mayLeave()) openRecipe(recipe);
+            }}
+            data-testid="recipe-library"
+          >
+            {!selectedId && <option value="">Unsaved recipe</option>}
+            {library.map((recipe) => <option key={recipe.id} value={recipe.id}>{recipe.name}</option>)}
+          </select>
+        )}
+        <button
+          type="button"
+          onClick={() => { if (mayLeave()) startNewRecipe(); }}
+          className="flex items-center gap-2 px-3 py-2 border border-border-col rounded-lg text-sm hover:text-white"
+          data-testid="new-recipe-btn"
+        >
+          <Plus className="w-4 h-4" /> New
+        </button>
+        {selectedId && (
+          <button
+            type="button" onClick={handleDeleteRecipe} disabled={isSaving} aria-label="Delete this recipe" title="Delete this recipe"
+            className="flex items-center px-3 py-2 border border-border-col rounded-lg text-slate-400 hover:text-red-400 disabled:opacity-50" data-testid="delete-recipe-btn"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+        )}
+        </>
+      }
+    >
+      <div className="space-y-4">
         {/* Loading State */}
         {isLoading ? (
           <div className="flex-1 p-8 space-y-6">
@@ -295,7 +277,7 @@ const RecipeBuilder = () => {
         ) : (
           <>
         {/* Recipe Header Bar */}
-        <div className="px-4 lg:px-8 py-5 smoke-bar border-b border-white/10 shrink-0">
+        <div className="smoke rounded-xl p-4 sm:p-5">
           <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">{selectedId ? "Saved recipe" : library.length ? "New recipe" : "Example recipe: change anything, then save it as your own"}</p>
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-2 min-w-0">
@@ -367,9 +349,9 @@ const RecipeBuilder = () => {
         </div>
 
         {/* Main Two-Column */}
-        <div className="flex flex-col lg:flex-row flex-1 lg:overflow-hidden">
+        <div className="flex flex-col lg:flex-row gap-4 lg:items-start">
           {/* Left: Ingredients */}
-          <aside className="w-full lg:w-96 smoke-bar border-r border-white/10 flex flex-col shrink-0 overflow-y-auto">
+          <section className="w-full lg:w-96 smoke rounded-xl overflow-hidden flex flex-col shrink-0">
             <div className="p-5 border-b border-border-col flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Layers className="w-5 h-5 text-primary" />
@@ -424,10 +406,10 @@ const RecipeBuilder = () => {
                 <span className="text-primary font-bold">${cost.waste.toFixed(2)}</span>
               </div>
             </div>
-          </aside>
+          </section>
 
           {/* Right: Cooking Method */}
-          <main className="flex-1 lg:overflow-y-auto p-4 lg:p-8">
+          <section className="min-w-0 flex-1">
             <div className="flex items-center justify-between mb-6">
               <h2 className="font-header text-2xl font-bold uppercase tracking-wide">Cooking Method</h2>
               <button 
@@ -486,12 +468,12 @@ const RecipeBuilder = () => {
                 </div>
               ))}
             </div>
-          </main>
+          </section>
         </div>
           </>
         )}
       </div>
-    </div>
+    </PageShell>
   );
 };
 
