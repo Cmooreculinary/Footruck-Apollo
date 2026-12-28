@@ -13,7 +13,7 @@ export const cardClass = "smoke rounded-2xl p-5 sm:p-6";
 const footerLink = "inline-flex items-center px-2 text-zinc-400 hover:text-white";
 
 export const SiteFooter = () => (
-  <footer className="border-t border-white/5 print:hidden">
+  <footer className="border-t border-white/5 max-lg:pb-[var(--save-bar)] print:hidden">
     <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-6 text-sm text-zinc-400 sm:px-6">
       <SupportLink />
       <Link to="/pricing" className={footerLink}>Pricing</Link>

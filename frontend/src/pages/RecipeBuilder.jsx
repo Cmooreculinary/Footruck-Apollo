@@ -9,6 +9,7 @@ import SaveStatus from "@/components/SaveStatus";
 import Dialog from "@/components/Dialog";
 import useDraft from "@/hooks/useDraft";
 import useOnReturn from "@/hooks/useOnReturn";
+import useSaveBar from "@/hooks/useSaveBar";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api";
 import { drafts, same } from "@/lib/drafts.mjs";
@@ -147,6 +148,7 @@ const CaseHelper = ({ item, onChange }) => {
 };
 
 const RecipeBuilder = () => {
+  const saveBar = useSaveBar();
   const { loading: checking, draftOwner } = useAuth();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -498,7 +500,8 @@ const RecipeBuilder = () => {
             </section>
           )}
 
-          <div className="smoke-bar sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 -mx-4 border-t border-white/10 px-4 py-2 sm:-mx-6 sm:px-6 lg:bottom-0" data-save-bar>
+          {/* Fixed on phones, so that it is always in the same place and messages are always above it. */}
+          <div ref={saveBar} className="smoke-bar fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 border-t border-white/10 px-4 py-2 sm:px-6 lg:sticky lg:bottom-0 lg:-mx-6 print:hidden">
             <SaveStatus work={{ ...draft, saving, saved: clean ? true : draft.dirty ? false : undefined }} next={false} />
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
               <p className="min-w-0 text-xs text-zinc-400">{(unpriced && priced) || unmeasured ? "Cost per serving, not complete" : "Cost per serving"}
