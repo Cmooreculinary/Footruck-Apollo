@@ -154,7 +154,7 @@ test("Help / Contact link reads VITE_SUPPORT_URL with a bcappz.com fallback, in 
   assert.ok(support.includes("VITE_SUPPORT_URL"));
   assert.ok(support.includes("https://bcappz.com"));
   assert.ok(support.includes("Help / Contact"));
-  assert.ok(landing.includes("<SupportLink"));
+  assert.ok(landing.includes("<SiteFooter"), "The shared footer carries the Help / Contact link.");
   assert.ok((pricing.match(/<SupportLink/g) || []).length >= 1);
 });
 
@@ -236,7 +236,7 @@ test("a kitchen layout is saved as a layout and loaded back", () => {
 
 test("resetting a design in the Paint Shop can be undone", () => {
   const paintShop = readSource("src", "pages", "PaintShop.jsx");
-  assert.match(paintShop, /action: \{ label: "Undo", onClick: \(\) => setTruckState\(before\) \}/);
+  assert.match(paintShop, /undoToast\("Design reset", \(\) => setTruckState\(before\)\)/);
 });
 
 test("every style idea has its own paint color and carries it into the Paint Shop", () => {

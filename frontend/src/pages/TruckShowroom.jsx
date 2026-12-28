@@ -40,9 +40,24 @@ const SHOWROOM_TRUCKS = [
 
 const FILTERS = ["All", "Classic", "Modern", "Premium", "Festival", "Urban"];
 
+const VEHICLE_COUNT = new Set(SHOWROOM_TRUCKS.map((truck) => truck.chassis)).size;
+
+// The filter is kept while the app is open, so coming back shows the same ideas.
+const FILTER_KEY = "apollo.styleFilter";
+const keptFilter = () => {
+  try {
+    const kept = sessionStorage.getItem(FILTER_KEY);
+    return FILTERS.includes(kept) ? kept : "All";
+  } catch { return "All"; }
+};
+
 const TruckShowroom = () => {
   const navigate = useNavigate();
-  const [activeFilter, setActiveFilter] = useState("All");
+  const [activeFilter, setActiveFilter] = useState(keptFilter);
+  const pickFilter = (filter) => {
+    setActiveFilter(filter);
+    try { sessionStorage.setItem(FILTER_KEY, filter); } catch { /* Without storage the filter is only forgotten. */ }
+  };
 
   const filtered = SHOWROOM_TRUCKS.filter(
     t => activeFilter === "All" || t.category === activeFilter
@@ -51,7 +66,7 @@ const TruckShowroom = () => {
   return (
     <PageShell
       path="/truck-showroom" wide
-      intro="30 names and food styles, each with its own truck and color. All free. Pick one to start from, then make it yours in the Paint Shop."
+      intro={`${SHOWROOM_TRUCKS.length} ideas, each a name, a food style, and its own pairing of color and vehicle (${VEHICLE_COUNT} vehicles in all). Pick one to start from, then change anything in the Paint Shop.`}
     >
       {/* Filter Bar */}
       <div>
@@ -59,19 +74,21 @@ const TruckShowroom = () => {
           {FILTERS.map(f => (
             <button
               key={f}
-              onClick={() => setActiveFilter(f)}
+              type="button"
+              aria-pressed={activeFilter === f}
+              onClick={() => pickFilter(f)}
               className={`px-4 py-1.5 rounded-full text-sm font-semibold border transition-all ${
                 activeFilter === f
                   ? "bg-[#EC5B13] border-[#EC5B13] text-[#0D0D0D]"
-                  : "border-white/10 text-zinc-400 hover:border-white/20 hover:text-white"
+                  : "border-white/10 text-zinc-300 hover:border-white/20 hover:text-white"
               }`}
             >
               {f}
             </button>
           ))}
         </div>
-        <p className="text-xs text-zinc-500">
-          Showing <span className="text-zinc-400 font-semibold">{filtered.length}</span> ideas
+        <p className="text-xs text-zinc-400" role="status">
+          Showing <span className="text-zinc-200 font-semibold">{filtered.length}</span> ideas
         </p>
       </div>
 
@@ -95,7 +112,7 @@ const TruckShowroom = () => {
                     loading="lazy"
                     className="w-full"
                   />
-                  <span className="absolute top-3 right-3 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-black/70 text-[#F4793B] border border-[#EC5B13]/40 tracking-wider">
+                  <span className="absolute top-3 right-3 text-xs font-bold uppercase px-2 py-0.5 rounded-full bg-black/70 text-[#F4793B] border border-[#EC5B13]/40 tracking-wider">
                     {truck.category}
                   </span>
                 </div>
@@ -104,17 +121,17 @@ const TruckShowroom = () => {
                 <div className="p-4 flex flex-col gap-3 flex-1">
                   <div>
                     <h2 className="text-base font-bold leading-tight text-white">{truck.name}</h2>
-                    <p className="text-xs text-zinc-500 mt-0.5">{truck.style}</p>
+                    <p className="text-xs text-zinc-400 mt-0.5">{truck.style}</p>
                     <p className="mt-1.5 flex items-center gap-1.5 text-xs text-zinc-300">
                       <span className="h-3 w-3 rounded-full border border-white/30" style={{ backgroundColor: paint.hex }} aria-hidden="true" />
                       #{paint.id} {paint.name}
                     </p>
                   </div>
                   <button
-                    onClick={() => navigate("/paint-shop", { state: { truckModel: truck.chassis, paintId: truck.paint } })}
+                    onClick={() => navigate("/paint-shop", { state: { truckModel: truck.chassis, paintId: truck.paint, name: truck.name } })}
                     className="mt-auto min-h-[44px] text-sm font-semibold rounded-xl bg-[#EC5B13] text-[#0D0D0D] hover:bg-[#F2742F] transition-colors"
                   >
-                    Start with this truck
+                    Start with this idea
                   </button>
                 </div>
               </div>
