@@ -1,16 +1,54 @@
 // API Client for Foodtruck Apollo
-const API_BASE = import.meta.env.VITE_BACKEND_URL || '';
+// Signed in, work is kept by the server. Signed out, the same calls are answered from this browser.
+import { DEVICE_PATHS, SIGN_IN_NEEDED, deviceStore } from './deviceStore.mjs';
+
+const API_BASE = (import.meta.env || {}).VITE_BACKEND_URL || '';
+
+export const SESSION_ENDED = 'You were signed out, so this was not saved to your account. It is kept on this device. Sign in again and save it.';
+export const SIGNED_OUT = 'You were signed out. Sign in again.';
+
+// These work without knowing whether anyone is signed in.
+const OPEN_PATHS = new Set([
+  '/api/', '/api/shop', '/api/auth/me', '/api/auth/login', '/api/auth/register',
+  '/api/auth/reset-password', '/api/auth/logout',
+]);
 
 // The first truck has no id, so plain addresses keep pointing at it.
 const forTruck = (path, truckId) => (truckId ? `${path}?truck_id=${encodeURIComponent(truckId)}` : path);
 
-class ApiClient {
-  constructor() {
+export class ApiClient {
+  constructor({ device = deviceStore } = {}) {
     this.baseUrl = API_BASE;
     this.timeout = 15000;
+    this.device = device;
+    // "device" (signed out), "account", or "unreachable" (signed in before, and the server cannot say).
+    this.mode = null;
+    this.onSessionEnded = null;
+    this.sessionReady = new Promise((resolve) => { this.settleSession = resolve; });
+  }
+
+  // Calls made before the session check finishes wait here, so a screen can ask at once.
+  setSession(mode) {
+    this.mode = mode;
+    this.settleSession();
   }
 
   async request(endpoint, { timeout = this.timeout, ...options } = {}) {
+    const path = endpoint.split('?')[0];
+    const open = OPEN_PATHS.has(path);
+    const method = options.method || 'GET';
+    if (!open) {
+      await this.sessionReady;
+      if (this.mode === 'device') {
+        if (DEVICE_PATHS.test(path)) {
+          return this.device.request(method, endpoint, options.body === undefined ? undefined : JSON.parse(options.body));
+        }
+        throw Object.assign(new Error(SIGN_IN_NEEDED), { status: 401 });
+      }
+    }
+    // Remember who was asking: the session can end while this request is on its way.
+    const asAccount = this.mode === 'account';
+
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeout);
 
@@ -28,7 +66,7 @@ class ApiClient {
       clearTimeout(timeoutId);
 
       if (!response.ok) {
-        let message = `HTTP error ${response.status}`;
+        let message = response.status === 401 ? SIGN_IN_NEEDED : 'The server could not do that just now. Please try again.';
         try {
           const errData = await response.json();
           if (typeof errData.detail === 'string') message = errData.detail;
@@ -36,6 +74,11 @@ class ApiClient {
         } catch {}
         const requestError = new Error(message);
         requestError.status = response.status;
+        if (response.status === 401 && asAccount && !open) {
+          requestError.message = method === 'GET' ? SIGNED_OUT : SESSION_ENDED;
+          requestError.sessionEnded = true;
+          if (this.mode === 'account') this.onSessionEnded?.();
+        }
         throw requestError;
       }
 
@@ -48,8 +91,21 @@ class ApiClient {
       if (error instanceof TypeError) {
         throw new Error('The server could not be reached. Check your internet connection and try again.');
       }
+      if (error instanceof SyntaxError) {
+        throw new Error('The server could not do that just now. Please try again.');
+      }
       throw error;
     }
+  }
+
+  // Whether there is a server, and what is switched on there.
+  async getServerStatus() {
+    return this.request('/api/');
+  }
+
+  // Where each tool stands, for the home screen.
+  async getSummary(truckId) {
+    return this.request(forTruck('/api/summary', truckId));
   }
 
   // Truck Design endpoints
@@ -65,11 +121,19 @@ class ApiClient {
   }
 
   // Recipe endpoints
-  async saveRecipe(recipe) {
-    return this.request('/api/recipes', {
-      method: 'POST',
-      body: JSON.stringify(recipe),
-    });
+  // A recipe with an id is updated, renaming included. A name used by another recipe is refused
+  // with status 409 unless { replace: true }.
+  async saveRecipe(recipe, { replace = false } = {}) {
+    const query = replace ? '?replace=true' : '';
+    const send = (path, method) => this.request(`${path}${query}`, { method, body: JSON.stringify(recipe) });
+    if (!recipe.id) return send('/api/recipes', 'POST');
+    try {
+      return await send(`/api/recipes/${encodeURIComponent(recipe.id)}`, 'PUT');
+    } catch (error) {
+      // It was deleted, or its id is from before it moved into the account: keep it as a new one.
+      if (error.status !== 404) throw error;
+      return send('/api/recipes', 'POST');
+    }
   }
 
   async getRecipes() {
@@ -116,6 +180,14 @@ class ApiClient {
     return this.request('/api/break-even/latest');
   }
 
+  async getBreakEvenScenarios() {
+    return this.request('/api/break-even');
+  }
+
+  async deleteBreakEvenScenario(scenarioId) {
+    return this.request(`/api/break-even/${encodeURIComponent(scenarioId)}`, { method: 'DELETE' });
+  }
+
   // Permit endpoints
   async savePermit(permit) {
     return this.request('/api/permits', {
@@ -128,10 +200,15 @@ class ApiClient {
     return this.request('/api/permits');
   }
 
-  async updatePermitStatus(permitId, status) {
-    return this.request(`/api/permits/${permitId}?status=${status}`, {
+  async updatePermit(permitId, changes) {
+    return this.request(`/api/permits/${encodeURIComponent(permitId)}`, {
       method: 'PATCH',
+      body: JSON.stringify(changes),
     });
+  }
+
+  async updatePermitStatus(permitId, status) {
+    return this.updatePermit(permitId, { status });
   }
 
   async deletePermit(permitId) {
@@ -162,6 +239,14 @@ class ApiClient {
     return this.request('/api/scaled-batches');
   }
 
+  async getLatestScaledBatch() {
+    return this.request('/api/scaled-batches/latest');
+  }
+
+  async deleteScaledBatch(batchId) {
+    return this.request(`/api/scaled-batches/${encodeURIComponent(batchId)}`, { method: 'DELETE' });
+  }
+
   // Payroll Plan endpoints
   async savePayrollPlan(plan) {
     return this.request('/api/payroll-plans', {
@@ -172,6 +257,14 @@ class ApiClient {
 
   async getLatestPayrollPlan() {
     return this.request('/api/payroll-plans/latest');
+  }
+
+  async getPayrollPlans() {
+    return this.request('/api/payroll-plans');
+  }
+
+  async deletePayrollPlan(planId) {
+    return this.request(`/api/payroll-plans/${encodeURIComponent(planId)}`, { method: 'DELETE' });
   }
 
   // Authentication endpoints
@@ -320,6 +413,13 @@ class ApiClient {
     return this.request(`/api/training-documents/${docId}`);
   }
 
+  async updateTrainingDocument(docId, changes) {
+    return this.request(`/api/training-documents/${encodeURIComponent(docId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(changes),
+    });
+  }
+
   async deleteTrainingDocument(docId) {
     return this.request(`/api/training-documents/${docId}`, {
       method: 'DELETE',
@@ -336,6 +436,10 @@ class ApiClient {
 
   async getSimulationProgress() {
     return this.request('/api/simulation-progress');
+  }
+
+  async clearSimulationProgress() {
+    return this.request('/api/simulation-progress', { method: 'DELETE' });
   }
 
   // Subscription endpoints

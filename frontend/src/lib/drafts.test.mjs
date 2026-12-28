@@ -1,0 +1,65 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createDrafts, DRAFT_FAILED, same } from "./drafts.mjs";
+import { memoryStorage } from "./testStorage.mjs";
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const make = (delay = 20) => {
+  const storage = memoryStorage();
+  return { storage, drafts: createDrafts(() => storage, delay) };
+};
+
+test("a change is kept shortly after, even while typing goes on, and flush keeps it now", async () => {
+  const { storage, drafts } = make(30);
+  drafts.write("device", "break-even", { a: 1 });
+  assert.equal(storage.length, 0);
+  await wait(20);
+  drafts.write("device", "break-even", { a: 2 });
+  await wait(20);
+  assert.equal(storage.length, 1, "Typing does not put the save off.");
+  drafts.write("device", "break-even", { a: 3 });
+  drafts.flush();
+  assert.deepEqual(drafts.read("device", "break-even"), { a: 3 });
+});
+
+test("each person has their own drafts, and clearing one cancels what was on its way", async () => {
+  const { drafts, storage } = make();
+  drafts.write("user_a", "dish", "A");
+  drafts.write("user_b", "dish", "B");
+  drafts.clear("user_a");
+  await wait(40);
+  assert.equal(drafts.has("user_a"), false);
+  assert.equal(drafts.read("user_b", "dish"), "B");
+  assert.equal(storage.length, 1);
+});
+
+test("signing in takes the signed-out drafts along, and the newer one wins", async () => {
+  const { drafts } = make();
+  drafts.write("user_a", "dish", "older");
+  drafts.write("user_a", "recipe", "kept");
+  drafts.flush();
+  await wait(5);
+  drafts.write("device", "dish", "newer");
+  drafts.write("device", "payroll:t2", "moved");
+  drafts.move("device", "user_a");
+  assert.equal(drafts.read("user_a", "dish"), "newer");
+  assert.equal(drafts.read("user_a", "recipe"), "kept");
+  assert.equal(drafts.read("user_a", "payroll:t2"), "moved");
+  assert.equal(drafts.has("device"), false);
+});
+
+test("a browser that cannot keep a draft says so", () => {
+  const drafts = createDrafts(() => { throw new Error("blocked"); }, 5);
+  let told = "";
+  drafts.write("device", "x", 1, (message) => { told = message; });
+  drafts.flush();
+  assert.equal(told, DRAFT_FAILED);
+  assert.equal(drafts.read("device", "x"), undefined);
+  assert.equal(drafts.has("device"), false);
+});
+
+test("same compares saved data, not key order", () => {
+  assert.equal(same({ a: 1, b: [1, { c: 2, d: 3 }] }, { b: [1, { d: 3, c: 2 }], a: 1, e: undefined }), true);
+  assert.equal(same([1, 2], [2, 1]), false);
+  assert.equal(same("", null), false);
+});

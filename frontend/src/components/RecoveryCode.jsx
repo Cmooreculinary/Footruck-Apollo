@@ -2,7 +2,7 @@ import { Copy } from "lucide-react";
 import { toast } from "sonner";
 import { primaryButton, secondaryButton } from "@/components/PageShell";
 
-// Shown once. The server keeps only a scrambled copy, so nobody can look the code up later.
+// Shown until "I saved it". The server keeps only a scrambled copy, so nobody can look the code up later.
 const RecoveryCode = ({ code, onDone }) => {
   const copy = async () => {
     try {
@@ -20,7 +20,7 @@ const RecoveryCode = ({ code, onDone }) => {
           Write it down or keep it with your passwords. It is the only way back in if you forget your password, and we cannot show it again.
         </p>
       </div>
-      <p className="select-all rounded-lg bg-black/40 px-4 py-3 text-center font-mono text-lg text-white">{code}</p>
+      <p className="select-all break-words rounded-lg bg-black/40 px-2 py-3 text-center font-mono text-base text-white sm:text-lg">{code}</p>
       <div className="flex flex-wrap gap-3">
         <button type="button" className={secondaryButton} onClick={copy}><Copy className="h-4 w-4" /> Copy</button>
         <button type="button" className={primaryButton} onClick={onDone}>I saved it</button>

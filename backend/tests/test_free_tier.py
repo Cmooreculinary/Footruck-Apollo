@@ -317,8 +317,8 @@ def test_the_first_review_is_free_and_the_next_needs_a_token(client, claude):
 
 
 def test_the_panel_gets_worked_out_numbers_and_nothing_personal(client, claude):
-    client.post("/api/recipes", json={**RECIPE, "cost_per_serving": 9})
-    client.post("/api/recipes", json=RECIPE)
+    client.post("/api/recipes?replace=true", json={**RECIPE, "cost_per_serving": 9})
+    client.post("/api/recipes?replace=true", json=RECIPE)
     client.post("/api/break-even", json={
         "fixed_expenses": 4500, "avg_menu_price": 12, "avg_cost_per_plate": 4, "operating_days": 20,
         "avg_customers_per_day": 60, "projected_sales": 1200, "net_profit": 0,

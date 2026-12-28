@@ -276,7 +276,7 @@ const StartupBudget = () => {
       <PageShell title="Real Budget & Business Plan" path="/startup-budget" wide intro="Your own numbers, from buying the truck to opening day, and a plan you can take to a lender.">
         {!loading && !user && <p><Link className="text-[#F4793B] underline" to="/login">Sign in</Link> to use this tool.</p>}
         {error && <p role="alert" className="text-red-400">{error}</p>}
-        {wallet?.pro === false && (
+        {user && wallet?.pro === false && (
           <section className={cardClass} data-testid="pro-needed">
             <h2 className="font-heading text-xl font-bold">This tool is part of Pro</h2>
             <p className="mt-2 text-zinc-300">Pro is one payment, not a monthly plan. Break-Even stays free.</p>
