@@ -24,7 +24,10 @@ const YourTruck = ({ design }) => {
   );
 };
 
-const SavedWhere = () => {
+// Opened from an iPhone's home screen, the app keeps its own storage, apart from Safari's.
+const onHomeScreen = navigator.standalone === true;
+
+const SavedWhere = ({ empty }) => {
   const { user, loading, service, authError, logout } = useAuth();
   if (loading || authError) return null;
   if (user) {
@@ -39,8 +42,14 @@ const SavedWhere = () => {
     <div className="text-sm text-zinc-400" data-testid="saved-where">
       <p>
         <strong className="font-semibold text-zinc-200">Your work is saved on this device.</strong>{" "}
-        Clearing your browser erases it, and an iPhone may erase it after about a week without a visit.
+        {onHomeScreen ? "Deleting this app from your home screen erases it." : "Clearing your browser erases it, and an iPhone may erase it after about a week without a visit."}
       </p>
+      {onHomeScreen && empty && (
+        <p>
+          Did you start in Safari? That work is still there. Open Account in Safari, tap Download a copy, then restore it on the{" "}
+          <Link to="/account" className="inline-flex items-center font-semibold text-[#F4793B] underline">Account screen</Link> here.
+        </p>
+      )}
       {service?.accounts && (
         <p>
           <Link to="/login?next=%2Fdashboard" className="inline-flex items-center font-semibold text-[#F4793B] underline">Make a free account to keep it everywhere</Link>
@@ -72,7 +81,7 @@ const Dashboard = () => {
           </Link>
         )}
 
-        <SavedWhere />
+        <SavedWhere empty={!loading && !Object.values(summary || {}).some(Boolean)} />
 
         {vehicleById[summary?.design?.vehicle] && <YourTruck design={summary.design} />}
 
