@@ -1,367 +1,296 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Box, Thermometer, Users, AlertTriangle, Upload, CheckCircle, Loader2, FileText, Trash2, Download, X } from "lucide-react";
+import { CircleCheck, Download, Eye, Loader2, Pencil, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
-import PageShell from "@/components/PageShell";
+import PageShell, { cardClass, fieldClass, primaryButton, secondaryButton } from "@/components/PageShell";
+import Dialog from "@/components/Dialog";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api";
-import { fileToDataUrl } from "@/lib/files.mjs";
+import { signInPath } from "@/lib/nextPath.mjs";
+import { TRAINING_TOPICS } from "@/lib/launchChecklist.mjs";
+import { ACCEPT, LIMITS, MAX_DOCUMENTS, fileProblem, fileToDataUrl, keepExtension } from "@/lib/files.mjs";
 
-// Topics to train on. The lessons themselves are not written yet, so nothing here claims a video or a course.
-const trainingModules = [
-  { id: 1, title: "Cold storage temperature checks", description: "Show each crew member how, when and where to check and log cold storage temperatures." },
-  { id: 2, title: "Cleaning and sanitizing", description: "Show each crew member your cleaning schedule and how to mix sanitizer from the product label." },
-  { id: 3, title: "Greeting customers", description: "Agree on how the window greets people and takes an order." },
-  { id: 4, title: "Unhappy customers", description: "Agree on who decides about remakes and refunds." },
-];
+const CATEGORIES = [["safety", "Food safety"], ["service", "Customer service"], ["emergency", "Emergency"], ["general", "Other"]];
+const categoryNames = Object.fromEntries(CATEGORIES);
+const PICTURES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+const iconButton = "inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/15 px-3 text-sm text-zinc-200 hover:bg-white/5 disabled:opacity-50";
+
+const formatBytes = (bytes) => {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+};
+
+const download = (doc) => {
+  const link = document.createElement("a");
+  link.href = doc.data_url;
+  link.download = doc.name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+};
 
 const CrewQuartersTraining = () => {
-  const { user } = useAuth();
-  const [activeCategory, setActiveCategory] = useState("all");
-  const [trainingModulesState, setTrainingModulesState] = useState(trainingModules);
-  const [savingModuleId, setSavingModuleId] = useState(null);
-  const [documents, setDocuments] = useState([]);
-  const [isUploading, setIsUploading] = useState(false);
-  const [previewDoc, setPreviewDoc] = useState(null);
-  const [openingId, setOpeningId] = useState(null);
-  const fileInputRef = useRef(null);
+  const { user, loading, service, authError } = useAuth();
+  const userId = user?.user_id;
+  const [done, setDone] = useState(null); // ids of the topics marked, once loaded
+  const [ticksError, setTicksError] = useState("");
+  const [savingTopic, setSavingTopic] = useState(null);
+  const [documents, setDocuments] = useState(null);
+  const [filesError, setFilesError] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [details, setDetails] = useState(null); // { file } or { doc }, plus name, category, error
+  const [preview, setPreview] = useState(null);
+  const [deleting, setDeleting] = useState(null);
+  const [busy, setBusy] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const picker = useRef(null);
 
   useEffect(() => {
-    if (!user) return undefined;
+    if (loading) return undefined;
     let current = true;
-    const failed = (title) => (error) => { if (current) toast.error(title, { description: error.message }); };
-    apiClient.listTrainingDocuments()
-      .then((saved) => { if (current) setDocuments(saved); })
-      .catch(failed("Your documents were not loaded"));
+    setTicksError("");
+    setFilesError("");
+    setDone(null);
+    setDocuments(null);
     apiClient.getTrainingProgress()
-      .then((saved) => {
-        if (!current) return;
-        const done = new Set(saved.filter((item) => item.completed).map((item) => item.module_id));
-        setTrainingModulesState((modules) => modules.map((item) => ({ ...item, completed: done.has(item.id) })));
-      })
-      .catch(failed("Your training checklist was not loaded"));
+      .then((saved) => { if (current) setDone(saved.filter((item) => item.completed).map((item) => item.module_id)); })
+      .catch((error) => { if (current) setTicksError(error.message); });
+    if (userId) {
+      apiClient.listTrainingDocuments()
+        .then((saved) => { if (current) setDocuments(saved); })
+        .catch((error) => { if (current) setFilesError(error.message); });
+    }
     return () => { current = false; };
-  }, [user]);
+  }, [loading, userId, attempt]);
 
-  const setTrained = async (module, completed) => {
-    setSavingModuleId(module.id);
+  const run = async (key, action, failure) => {
+    setBusy(key);
     try {
-      await apiClient.saveTrainingProgress({ module_id: module.id, module_title: module.title, completed });
-      setTrainingModulesState((modules) => modules.map((item) => (item.id === module.id ? { ...item, completed } : item)));
-      toast.success(completed ? "Marked as trained" : "Mark removed", { description: module.title });
+      await action();
     } catch (error) {
-      toast.error("Failed to save", { description: error.message });
+      toast.error(failure, { description: error.message });
     } finally {
-      setSavingModuleId(null);
+      setBusy("");
     }
   };
 
-  const handleUploadDoc = () => {
-    fileInputRef.current?.click();
+  const mark = async (topic, completed) => {
+    setSavingTopic(topic.id);
+    try {
+      await apiClient.saveTrainingProgress({ module_id: topic.id, module_title: topic.title, completed });
+      setDone((ids) => (completed ? [...ids, topic.id] : ids.filter((id) => id !== topic.id)));
+    } catch (error) {
+      toast.error("Not saved", { description: error.message });
+    } finally {
+      setSavingTopic(null);
+    }
   };
 
-  const onFileSelected = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = ""; // reset for re-upload
+  const picked = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = ""; // the same file can be picked again
     if (!file) return;
-    setIsUploading(true);
-    try {
-      const dataUrl = await fileToDataUrl(file);
-      const created = await apiClient.uploadTrainingDocument({
-        name: file.name,
-        category: activeCategory === "all" ? "general" : activeCategory,
-        file_type: file.type || "application/octet-stream",
-        size: file.size,
-        data_url: dataUrl,
-      });
-      setDocuments((prev) => [created, ...prev]);
-      toast.success("Document uploaded", { description: `${file.name} added to your vault.` });
-    } catch (err) {
-      toast.error("Upload failed", { description: err.message || "Please try again." });
-    } finally {
-      setIsUploading(false);
-    }
+    const problem = fileProblem(file);
+    if (problem) toast.error("Not added", { description: problem });
+    else setDetails({ file, name: file.name, category: filter === "all" ? "general" : filter });
   };
 
-  const handleDeleteDoc = async ({ id: docId, name }) => {
-    if (!window.confirm(`Delete ${name}? This cannot be undone.`)) return;
+  const saveDetails = async (event) => {
+    event.preventDefault();
+    const { file, doc, category } = details;
+    const name = keepExtension(details.name, (file || doc).name).slice(0, 200);
+    if (!name) return;
+    setBusy("details");
     try {
-      await apiClient.deleteTrainingDocument(docId);
-      setDocuments((prev) => prev.filter((d) => d.id !== docId));
-      toast.success("Document removed");
-    } catch (err) {
-      toast.error("Failed to delete", { description: err.message });
+      if (file) {
+        const created = await apiClient.uploadTrainingDocument({
+          name, category, file_type: file.type || "application/octet-stream", size: file.size, data_url: await fileToDataUrl(file),
+        });
+        setDocuments((list) => [created, ...list]);
+        setFilter("all");
+      } else {
+        const saved = await apiClient.updateTrainingDocument(doc.id, { name, category });
+        setDocuments((list) => list.map((item) => (item.id === doc.id ? { ...item, ...saved } : item)));
+      }
+      setDetails(null);
+      toast.success(file ? "Document added" : "Saved");
+    } catch (error) {
+      setDetails((now) => now && { ...now, error: error.message });
+    } finally {
+      setBusy("");
     }
   };
 
   // Files are large, so each one is fetched only when it is opened.
-  const withFile = async (doc, action) => {
-    setOpeningId(doc.id);
-    try {
-      action(await apiClient.getTrainingDocument(doc.id));
-    } catch (error) {
-      toast.error("That file did not open", { description: error.message });
-    } finally {
-      setOpeningId(null);
-    }
+  const withFile = (doc, action) => run(doc.id, async () => action(await apiClient.getTrainingDocument(doc.id)), "That file did not open");
+
+  const remove = () => {
+    const doc = deleting;
+    setDeleting(null);
+    run(doc.id, async () => {
+      await apiClient.deleteTrainingDocument(doc.id);
+      setDocuments((list) => list.filter((item) => item.id !== doc.id));
+      toast.success("Document deleted");
+    }, "Not deleted");
   };
 
-  const handleDownloadDoc = (doc) => {
-    const a = document.createElement("a");
-    a.href = doc.data_url;
-    a.download = doc.name;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-  };
-
-  const shownDocuments = documents.filter((doc) => activeCategory === "all" || doc.category === activeCategory);
-
-  const formatBytes = (bytes) => {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-  };
+  const shown = (documents || []).filter((doc) => filter === "all" || doc.category === filter);
+  const full = (documents?.length || 0) >= MAX_DOCUMENTS;
 
   return (
-    <PageShell path="/crew-quarters" wide intro="A training checklist and a private place to keep your crew documents.">
-        {/* Content Grid */}
-        <div className="grid lg:grid-cols-12 gap-8">
-          {/* Left Sidebar */}
-          <aside className="lg:col-span-3 flex flex-col gap-6">
-            {/* Categories */}
-            <div className="smoke rounded-xl p-6">
-              <h2 className="text-slate-100 text-xs font-bold uppercase tracking-widest mb-4 border-b border-steel/30 pb-2">Document Categories</h2>
-              <nav className="flex flex-col gap-2">
-                <button 
-                  onClick={() => setActiveCategory("all")}
-                  className={`flex items-center gap-3 w-full px-4 py-3 rounded-lg font-semibold transition-colors ${activeCategory === "all" ? "bg-primary text-[#0D0D0D]" : "hover:bg-steel/20 text-slate-400"}`}
-                  data-testid="category-all"
-                >
-                  <Box className="w-5 h-5" />
-                  <span>All Materials</span>
-                </button>
-                <button 
-                  onClick={() => setActiveCategory("safety")}
-                  className={`flex items-center gap-3 w-full px-4 py-3 rounded-lg transition-colors ${activeCategory === "safety" ? "bg-primary text-[#0D0D0D]" : "hover:bg-steel/20 text-slate-400"}`}
-                  data-testid="category-safety"
-                >
-                  <Thermometer className="w-5 h-5" />
-                  <span>Food Safety</span>
-                </button>
-                <button 
-                  onClick={() => setActiveCategory("service")}
-                  className={`flex items-center gap-3 w-full px-4 py-3 rounded-lg transition-colors ${activeCategory === "service" ? "bg-primary text-[#0D0D0D]" : "hover:bg-steel/20 text-slate-400"}`}
-                >
-                  <Users className="w-5 h-5" />
-                  <span>Customer Service</span>
-                </button>
-                <button 
-                  onClick={() => setActiveCategory("emergency")}
-                  className={`flex items-center gap-3 w-full px-4 py-3 rounded-lg transition-colors ${activeCategory === "emergency" ? "bg-primary text-[#0D0D0D]" : "hover:bg-steel/20 text-slate-400"}`}
-                >
-                  <AlertTriangle className="w-5 h-5" />
-                  <span>Emergency Docs</span>
-                </button>
-              </nav>
-            </div>
-
-            {/* Documentation Vault */}
-            <div className="smoke rounded-xl p-6">
-              <h2 className="text-slate-100 text-xs font-bold uppercase tracking-widest mb-4 border-b border-steel/30 pb-2 flex items-center justify-between">
-                <span>Documentation Vault</span>
-                <span className="text-[10px] text-primary normal-case tracking-normal">{shownDocuments.length} {shownDocuments.length === 1 ? "file" : "files"}</span>
-              </h2>
-              <div className="flex flex-col gap-3" data-testid="doc-vault">
-                {/* User uploaded docs */}
-                {documents.length > 0 && shownDocuments.length === 0 && (
-                  <p className="text-xs text-slate-400">No files in this category. Pick All Materials to see everything.</p>
-                )}
-                {shownDocuments.map((doc) => (
-                  <div 
-                    key={doc.id} 
-                    className="group flex items-center justify-between p-3 bg-black/40 rounded border border-steel/30 hover:border-primary/40 transition-colors"
-                    data-testid={`doc-row-${doc.id}`}
-                  >
-                    <button
-                      onClick={() => withFile(doc, setPreviewDoc)}
-                      disabled={openingId === doc.id}
-                      className="flex items-center gap-2 flex-1 min-w-0 text-left"
-                    >
-                      {openingId === doc.id ? <Loader2 className="w-5 h-5 text-primary shrink-0 animate-spin" /> : <FileText className="w-5 h-5 text-primary shrink-0" />}
-                      <div className="text-xs min-w-0">
-                        <p className="text-slate-200 font-medium truncate">{doc.name}</p>
-                        <p className="text-slate-500 uppercase tracking-wider text-[10px]">
-                          {doc.category} · {formatBytes(doc.size)}
-                        </p>
-                      </div>
-                    </button>
-                    <div className="flex items-center gap-1 opacity-60 group-hover:opacity-100 transition-opacity">
-                      <button
-                        onClick={() => withFile(doc, handleDownloadDoc)}
-                        disabled={openingId === doc.id}
-                        className="p-1.5 hover:bg-steel/30 rounded text-slate-400 hover:text-primary"
-                        title="Download"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => handleDeleteDoc(doc)}
-                        className="p-1.5 hover:bg-red-500/20 rounded text-slate-400 hover:text-red-400"
-                        title="Delete"
-                        data-testid={`doc-delete-${doc.id}`}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  className="hidden"
-                  accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.txt"
-                  onChange={onFileSelected}
-                  data-testid="doc-file-input"
-                />
-                <button 
-                  onClick={handleUploadDoc}
-                  disabled={isUploading}
-                  className="w-full py-3 border-2 border-dashed border-steel/50 rounded text-slate-500 text-xs font-bold uppercase hover:border-primary/50 hover:text-primary transition-all flex items-center justify-center gap-2 disabled:opacity-50"
-                  data-testid="upload-doc-btn"
-                >
-                  {isUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                  {isUploading ? "Uploading..." : "Upload New Doc"}
-                </button>
-                <p className="text-[10px] text-slate-500 text-center -mt-1">PDF, PNG, JPG, DOC · Max 2MB</p>
-              </div>
-            </div>
-          </aside>
-
-          {/* Main Content */}
-          <section className="lg:col-span-9 space-y-8">
-            {/* Crew training checklist */}
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-slate-100 text-2xl font-bold flex items-center gap-2">
-                  <Users className="w-6 h-6 text-primary" />
-                  Crew Training Checklist
-                </h2>
-                </div>
-              <p className="text-slate-400 text-sm">Teach these topics yourself, then mark them off. Lessons and videos are not included yet, and this is not a food safety certificate.</p>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4" data-testid="training-modules">
-                {trainingModulesState.map((module) => (
-                  <div key={module.id} className="smoke rounded-xl overflow-hidden flex flex-col">
-                    <div className="p-5 flex flex-col flex-1">
-                      <h3 className="text-slate-100 font-bold text-lg mb-2">{module.title}</h3>
-                      <p className="text-slate-400 text-sm mb-4 flex-1">{module.description}</p>
-                      <div className="flex items-center justify-between mt-auto pt-4 border-t border-steel/20">
-                        {module.completed ? (
-                          <>
-                            <div className="flex items-center gap-2 text-xs text-green-500">
-                              <CheckCircle className="w-4 h-4" />
-                              <span>Marked as trained</span>
-                            </div>
-                            <button
-                              type="button" onClick={() => setTrained(module, false)} disabled={savingModuleId === module.id}
-                              className="text-xs text-slate-400 underline hover:text-white disabled:opacity-50" data-testid={`untrain-btn-${module.id}`}
-                            >
-                              Undo
-                            </button>
-                          </>
-                        ) : (
-                          <>
-                            <span className="text-xs text-slate-400">Not marked yet</span>
-                            <button 
-                              onClick={() => setTrained(module, true)}
-                              disabled={savingModuleId === module.id}
-                              className="bg-primary text-[#0D0D0D] text-xs font-bold uppercase tracking-wider px-4 py-2 rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50 flex items-center gap-2" 
-                              data-testid={`train-btn-${module.id}`}
-                            >
-                              {savingModuleId === module.id ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
-                              {savingModuleId === module.id ? "Saving..." : "Mark as Trained"}
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Emergency Procedures */}
-            <div className="bg-red-500/5 border border-red-500/20 rounded-xl p-6 lg:p-8 flex flex-col lg:flex-row gap-4 lg:items-center justify-between" data-testid="emergency-section">
-              <div className="flex items-center gap-6">
-                <div className="bg-red-500/20 p-4 rounded-full">
-                  <AlertTriangle className="w-10 h-10 text-red-500" />
-                </div>
-                <div>
-                  <h2 className="text-red-500 text-xl font-bold">Emergency Procedures</h2>
-                  <p className="text-slate-400 text-sm max-w-md">
-                    Keep your own plan for fire, gas leaks and breakdowns here, and go over it with your crew.
-                  </p>
-                </div>
-              </div>
-              <button 
-                onClick={() => { setActiveCategory("emergency"); handleUploadDoc(); }}
-                className="bg-red-500 text-white font-bold px-6 py-3 rounded-lg hover:bg-red-600 transition-colors uppercase tracking-widest text-sm shadow-lg shadow-red-500/10"
-              >
-                Upload Your Plan
-              </button>
-            </div>
-          </section>
-        </div>
-      {/* Doc Preview Modal */}
-      {previewDoc && (
-        <div 
-          className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-6"
-          onClick={() => setPreviewDoc(null)}
-          data-testid="doc-preview-modal"
-        >
-          <div 
-            className="bg-industrial border border-steel/40 rounded-xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between p-4 border-b border-steel/30">
-              <div className="flex items-center gap-3 min-w-0">
-                <FileText className="w-5 h-5 text-primary shrink-0" />
-                <h3 className="text-slate-100 font-bold truncate">{previewDoc.name}</h3>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => handleDownloadDoc(previewDoc)}
-                  className="px-3 py-1.5 bg-primary text-[#0D0D0D] text-xs font-bold uppercase tracking-wider rounded hover:bg-primary/90 flex items-center gap-1.5"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Download
-                </button>
-                <button
-                  onClick={() => setPreviewDoc(null)}
-                  className="p-2 text-slate-400 hover:text-white"
-                  aria-label="Close"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-            <div className="flex-1 overflow-auto bg-black/40 p-2">
-              {previewDoc.file_type?.startsWith("image/") ? (
-                <img src={previewDoc.data_url} alt={previewDoc.name} className="max-w-full mx-auto" />
-              ) : previewDoc.file_type === "application/pdf" ? (
-                <iframe src={previewDoc.data_url} title={previewDoc.name} className="w-full h-[70vh] bg-white rounded" />
-              ) : (
-                <div className="p-12 text-center text-slate-400">
-                  <FileText className="w-16 h-16 mx-auto mb-4 opacity-40" />
-                  <p>Preview not available for this file type.</p>
-                  <p className="text-xs text-slate-500 mt-2">Click Download to open it.</p>
-                </div>
-              )}
-            </div>
+    <PageShell path="/crew-quarters" intro="A short reminder list for training your crew, and a place for your own documents.">
+      <section className={cardClass} data-testid="training-modules">
+        <h2 className="font-heading text-2xl">Reminder list</h2>
+        <p className="text-sm text-zinc-300">
+          {done && `${done.length} of ${TRAINING_TOPICS.length} topics done. `}Teach these yourself, then mark them. This is not a lesson or a food safety certificate.
+        </p>
+        {ticksError && (
+          <div className="mt-3">
+            <p role="alert" className="mb-2 text-red-300">Your list could not be loaded. {ticksError}</p>
+            <button type="button" className={secondaryButton} onClick={() => setAttempt((count) => count + 1)}>Try again</button>
           </div>
-        </div>
-      )}
+        )}
+        <ul className="mt-2 divide-y divide-white/10">
+          {TRAINING_TOPICS.map((topic) => {
+            const marked = done?.includes(topic.id);
+            return (
+              <li key={topic.id} className="py-3">
+                <h3 className="font-semibold">{topic.title}</h3>
+                <p className="text-sm text-zinc-400">{topic.description}</p>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  {marked
+                    ? <span className="flex items-center gap-2 text-sm font-semibold text-emerald-300"><CircleCheck className="h-4 w-4" aria-hidden="true" /> Marked as trained</span>
+                    : <span className="text-sm text-zinc-400">Not marked yet</span>}
+                  <button
+                    type="button" disabled={!done || savingTopic === topic.id} onClick={() => mark(topic, !marked)}
+                    className={marked ? secondaryButton : primaryButton} data-testid={`${marked ? "untrain" : "train"}-btn-${topic.id}`}
+                  >
+                    {marked ? "Undo" : "Mark as trained"}
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <section className={cardClass} data-testid="doc-vault">
+        <h2 className="font-heading text-2xl">Your documents</h2>
+        <p className="text-sm text-zinc-300">Keep your own cleaning schedule and your plan for fire, gas leaks and breakdowns here.</p>
+
+        {!loading && !user && (
+          <div className="mt-3" data-testid="files-signed-out">
+            {authError ? (
+              <p className="text-sm">{authError} Documents open again when the connection is back.</p>
+            ) : (
+              <>
+                <p className="mb-3 text-sm">Documents need a free account. The reminder list above works without one.</p>
+                {service.accounts
+                  ? <Link to={signInPath("/crew-quarters")} className={primaryButton}>Sign in</Link>
+                  : <p className="text-sm text-zinc-400">Accounts are not open right now.</p>}
+              </>
+            )}
+          </div>
+        )}
+
+        {user && (
+          <>
+            <p className="mt-3 text-sm text-zinc-400" data-testid="file-limits">{LIMITS}</p>
+            <input ref={picker} type="file" className="hidden" accept={ACCEPT} onChange={picked} aria-label="Choose a document" data-testid="doc-file-input" />
+            <button type="button" className={`${primaryButton} mt-2 w-full sm:w-auto`} disabled={!documents || full} onClick={() => picker.current.click()} data-testid="upload-doc-btn">
+              <Upload className="h-4 w-4" aria-hidden="true" /> Add a document
+            </button>
+            {full && <p className="mt-2 text-sm text-amber-200">You have {MAX_DOCUMENTS} files. Delete one to add another.</p>}
+            {filesError && (
+              <div className="mt-3">
+                <p role="alert" className="mb-2 text-red-300">Your documents could not be loaded. {filesError}</p>
+                <button type="button" className={secondaryButton} onClick={() => setAttempt((count) => count + 1)}>Try again</button>
+              </div>
+            )}
+            {documents && documents.length === 0 && <p className="mt-4 text-sm text-zinc-400">No documents yet.</p>}
+            {documents && documents.length > 0 && (
+              <>
+                <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Show documents">
+                  {[["all", "All"], ...CATEGORIES].map(([id, label]) => (
+                    <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)} data-testid={`category-${id}`} className={`rounded-full border px-4 text-sm font-semibold ${filter === id ? "border-[#EC5B13] bg-[#EC5B13] text-[#0D0D0D]" : "border-white/15 text-zinc-300"}`}>{label}</button>
+                  ))}
+                </div>
+                {shown.length === 0 && <p className="mt-4 text-sm text-zinc-400">No files here. Tap All to see everything.</p>}
+                <ul className="mt-2 divide-y divide-white/10">
+                  {shown.map((doc) => (
+                    <li key={doc.id} className="min-w-0 py-3" data-testid={`doc-row-${doc.id}`}>
+                      <p className="break-words font-semibold [overflow-wrap:anywhere]">{doc.name}</p>
+                      <p className="text-sm text-zinc-400">{categoryNames[doc.category] || "Other"} · {formatBytes(doc.size)}</p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <button type="button" className={iconButton} disabled={busy === doc.id} onClick={() => withFile(doc, setPreview)} aria-label={`Open ${doc.name}`}>
+                          {busy === doc.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />} Open
+                        </button>
+                        <button type="button" className={iconButton} onClick={() => setDetails({ doc, name: doc.name, category: doc.category })} aria-label={`Edit ${doc.name}`}>
+                          <Pencil className="h-4 w-4" aria-hidden="true" /> Edit
+                        </button>
+                        <button type="button" className={iconButton} disabled={busy === doc.id} onClick={() => withFile(doc, download)} aria-label={`Download ${doc.name}`}>
+                          <Download className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                        <button type="button" className={`${iconButton} ml-auto`} onClick={() => setDeleting(doc)} aria-label={`Delete ${doc.name}`} data-testid={`doc-delete-${doc.id}`}>
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </>
+        )}
+      </section>
+
+      <Dialog
+        open={Boolean(details)} onClose={() => setDetails(null)} title={details?.file ? "Add a document" : "Edit document"}
+        actions={<button type="submit" form="doc-details" className={primaryButton} disabled={busy === "details" || !details?.name.trim()} data-testid="doc-save">{busy === "details" ? "Saving…" : details?.file ? "Upload" : "Save"}</button>}
+      >
+        {details && (
+          <form id="doc-details" onSubmit={saveDetails} className="space-y-4">
+            <label className="block text-sm font-semibold text-zinc-300">Name
+              <input className={`${fieldClass} mt-1 font-normal`} maxLength={200} value={details.name} onChange={(event) => setDetails({ ...details, name: event.target.value })} />
+            </label>
+            <label className="block text-sm font-semibold text-zinc-300">Category
+              <select className={`${fieldClass} mt-1 font-normal`} value={details.category} onChange={(event) => setDetails({ ...details, category: event.target.value })}>
+                {CATEGORIES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              </select>
+            </label>
+            {details.error && <p role="alert" className="text-sm text-red-300">Not saved. {details.error}</p>}
+          </form>
+        )}
+      </Dialog>
+
+      <Dialog
+        open={Boolean(preview)} onClose={() => setPreview(null)} title={preview?.name} className="!max-w-3xl"
+        actions={<button type="button" className={primaryButton} onClick={() => download(preview)}><Download className="h-4 w-4" aria-hidden="true" /> Download</button>}
+      >
+        {preview && (PICTURES.includes(preview.file_type) ? (
+          <img src={preview.data_url} alt={preview.name} className="mx-auto max-w-full" />
+        ) : ["application/pdf", "text/plain"].includes(preview.file_type) ? (
+          <>
+            <iframe src={preview.data_url} title={preview.name} className="h-[55vh] w-full rounded bg-white" />
+            <p className="mt-2 text-sm text-zinc-400">If it looks blank, tap Download.</p>
+          </>
+        ) : (
+          <p>This kind of file cannot be shown here. Tap Download to open it.</p>
+        ))}
+      </Dialog>
+
+      <Dialog
+        open={Boolean(deleting)} onClose={() => setDeleting(null)} title="Delete this document?"
+        actions={(
+          <>
+            <button type="button" className={secondaryButton} onClick={() => setDeleting(null)} data-autofocus>Keep it</button>
+            <button type="button" className={primaryButton} onClick={remove} data-testid="confirm-delete">Delete</button>
+          </>
+        )}
+      >
+        <p className="[overflow-wrap:anywhere]">{deleting?.name} will be deleted. This cannot be undone.</p>
+      </Dialog>
     </PageShell>
   );
 };
