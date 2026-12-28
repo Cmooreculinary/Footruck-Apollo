@@ -117,7 +117,7 @@ export const createPdf = async ({ title, subtitle, date = new Date(), orientatio
     lines.forEach((line, index) => {
       room(lineHeight(size));
       style(size, bold, gray);
-      if (bullet && index === 0) put(bullet, MARGIN + indent - 12, y, size);
+      if (bullet && index === 0) put(bullet, MARGIN + indent - 5 - pdf.getTextWidth(bullet), y, size); // lined up on the right: 9. 10.
       put(line, MARGIN + indent, y, size);
       y += lineHeight(size);
     });
