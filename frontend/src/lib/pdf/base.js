@@ -150,7 +150,8 @@ export const createPdf = async ({ title, subtitle, date = new Date(), orientatio
     },
 
     list(items, { numbered = false } = {}) {
-      items.forEach((item, index) => paragraph(item, { indent: numbered ? 20 : 14, after: 3, bullet: numbered ? `${index + 1}.` : "•" }));
+      const indent = !numbered ? 14 : items.length > 9 ? 26 : 20; // room for "10."
+      items.forEach((item, index) => paragraph(item, { indent, after: 3, bullet: numbered ? `${index + 1}.` : "•" }));
       y += 3;
       return doc;
     },
