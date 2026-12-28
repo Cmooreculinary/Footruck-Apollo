@@ -40,7 +40,11 @@ const Box = ({ example, label, ...props }) => (
   <NumberField
     {...props}
     label={<>{label}{example && <span className="ml-2 rounded bg-amber-400/15 px-1.5 py-0.5 text-xs font-semibold text-amber-200">Example</span>}</>}
-    onFocus={(event) => { if (example) { const box = event.target; setTimeout(() => box.select(), 0); } }}
+    onFocus={(event) => {
+      const box = event.target;
+      // Later, so the tap that focused it does not undo it; and only if they have not moved on.
+      if (example) setTimeout(() => { if (document.activeElement === box) box.select(); }, 0);
+    }}
   />
 );
 
