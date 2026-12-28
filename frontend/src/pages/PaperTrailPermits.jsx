@@ -67,7 +67,7 @@ const EditPermit = ({ permit, focusDate, onClose, onSave }) => {
     setError(problem);
     if (problem) return;
     setBusy(true);
-    await onSave(toRecord(form), draft.clear, setError);
+    await onSave(toRecord(form), draft.saving(), setError);
     setBusy(false);
   };
 
@@ -166,9 +166,10 @@ const PaperTrailPermits = () => {
     const problem = dateProblem(form.due_date);
     setDateError(problem);
     if (problem) return;
+    const worked = draft.saving();
     askIfTaken(form.name, null, async () => {
       setAdding(true);
-      await add(toRecord(form), { after: draft.clear });
+      await add(toRecord(form), { after: worked });
       setAdding(false);
     });
   };
@@ -177,11 +178,11 @@ const PaperTrailPermits = () => {
     setPermits((current) => current.map((item) => (item.id === id ? { ...item, ...changes, ...saved } : item)));
   });
 
-  const saveEdit = async (permit, changes, clearDraft, setError) => {
+  const saveEdit = async (permit, changes, worked, setError) => {
     const go = async () => {
       try {
         await update(permit.id, changes);
-        clearDraft();
+        worked();
         setEditing(null);
         setShownId(permit.id);
         toast.success("Saved");
@@ -347,7 +348,7 @@ const PaperTrailPermits = () => {
       {editingPermit && (
         <EditPermit
           key={editingPermit.id} permit={editingPermit} focusDate={editing.focusDate} onClose={() => setEditing(null)}
-          onSave={(changes, clearDraft, setError) => saveEdit(editingPermit, changes, clearDraft, setError)}
+          onSave={(changes, worked, setError) => saveEdit(editingPermit, changes, worked, setError)}
         />
       )}
       <Dialog

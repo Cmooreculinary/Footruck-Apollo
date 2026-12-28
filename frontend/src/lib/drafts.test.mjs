@@ -106,6 +106,46 @@ test("a save under another name loses nothing when there is no room left", () =>
   assert.equal(told, DRAFT_FAILED);
 });
 
+test("a save drops what was sent, and nothing that was typed since", () => {
+  const storage = memoryStorage();
+  const drafts = createDrafts(() => storage, 5);
+  const kept = () => [drafts.read("device", "dish"), drafts.base("device", "dish")];
+  const start = (value) => drafts.write("device", "dish", value, undefined, "v1");
+
+  start("a");
+  assert.equal(drafts.settle("device", "dish", "a", "v2", "a"), undefined); // nothing typed since
+  assert.deepEqual(kept(), [undefined, undefined]);
+
+  start("ab"); // the screen that sent "a" shows "ab" by now
+  assert.equal(drafts.settle("device", "dish", "a", "v2", "ab"), "ab");
+  assert.deepEqual(kept(), ["ab", "v2"]);
+
+  drafts.remove("device", "dish"); // typed back to what it was before, so nothing was kept
+  assert.equal(drafts.settle("device", "dish", "a", "v2", ""), "");
+  assert.deepEqual(kept(), ["", "v2"]);
+
+  start("abc"); // the screen was left and opened again, and typing went on there
+  assert.equal(drafts.settle("device", "dish", "a", "v2"), "abc");
+  assert.deepEqual(kept(), ["abc", "v2"]);
+
+  start("other tab"); // this screen still shows what it sent
+  assert.equal(drafts.settle("device", "dish", "a", "v2", "a"), undefined);
+  assert.deepEqual(kept(), ["other tab", "v1"]);
+
+  drafts.clear("device"); // signed out meanwhile
+  assert.equal(drafts.settle("device", "dish", "a", "v2"), undefined);
+  assert.deepEqual(kept(), [undefined, undefined]);
+});
+
+test("following to the same place keeps what is there", () => {
+  const storage = memoryStorage();
+  const drafts = createDrafts(() => storage, 5);
+  drafts.write("device", "payroll:new", "typed", undefined, "v1");
+  drafts.follow("device", "payroll:new", "payroll:new", "v2");
+  assert.equal(drafts.read("device", "payroll:new"), "typed");
+  assert.equal(drafts.base("device", "payroll:new"), "v2");
+});
+
 test("same compares saved data, not key order", () => {
   assert.equal(same({ a: 1, b: [1, { c: 2, d: 3 }] }, { b: [1, { d: 3, c: 2 }], a: 1, e: undefined }), true);
   assert.equal(same([1, 2], [2, 1]), false);

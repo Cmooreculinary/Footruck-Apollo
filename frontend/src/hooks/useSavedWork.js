@@ -42,9 +42,15 @@ export default function useSavedWork({ key, load, save, fromSaved = (record) => 
   // Always the newest, so callbacks never act on an old copy.
   const current = useRef(START);
   const busy = useRef(false);
+  const mounted = useRef(false);
   const lastOptions = useRef(undefined);
   const tool = useRef({});
   tool.current = { load, save, fromSaved, initial, afterSave, onOther };
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   const update = useCallback((next) => {
     current.current = next;
@@ -129,17 +135,14 @@ export default function useSavedWork({ key, load, save, fromSaved = (record) => 
       if (record === false) return false;
       const base = record && typeof record === "object" ? tool.current.fromSaved(record) : sent;
       const now = current.current;
-      // Still the same screen: what was typed while saving stays, as unsaved.
-      if (now.owner === started.owner && now.key === started.key) {
-        const unchanged = same(now.value, sent);
-        const next = { ...now, base, value: unchanged ? base : now.value, version: record?.created_at, newest: record?.created_at, saved: true, restored: false, error: "" };
+      const version = record?.created_at;
+      // What was typed while saving stays, as unsaved, also when this screen was left or shows another one by now.
+      const here = mounted.current && now.owner === started.owner && now.key === started.key;
+      const left = drafts.settle(started.owner, started.key, sent, version, here ? now.value : undefined);
+      if (here) {
+        const next = { ...now, base, value: left ?? base, version, newest: version, saved: true, restored: false, error: "" };
         update(next);
-        keep(next);
-      } else {
-        // Another one is on screen by now. What was typed there after this save began stays, on top of it.
-        const left = drafts.read(started.owner, started.key);
-        if (same(left, sent)) drafts.remove(started.owner, started.key);
-        else if (left !== undefined) drafts.write(started.owner, started.key, left, undefined, record?.created_at);
+        if (left !== undefined) keep(next);
       }
       savedToast({ first: !started.saved, path: location.pathname, navigate });
       await tool.current.afterSave?.(record, options);

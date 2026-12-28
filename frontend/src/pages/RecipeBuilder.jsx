@@ -12,7 +12,7 @@ import useOnReturn from "@/hooks/useOnReturn";
 import useSaveBar from "@/hooks/useSaveBar";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api";
-import { drafts, same } from "@/lib/drafts.mjs";
+import { drafts } from "@/lib/drafts.mjs";
 import { pdfFailed } from "@/lib/loadProblem";
 import { parseAmount, roundMoney } from "@/lib/numbers.mjs";
 import { EXAMPLE_MARK } from "@/lib/planSteps.mjs";
@@ -191,8 +191,6 @@ const RecipeBuilder = () => {
   const start = record ? toForm(record) : openId === "example" ? EXAMPLE : BLANK;
   const draft = useDraft(loaded ? `recipe:${openId}` : "recipe:loading", start, record?.created_at);
   const form = draft.value;
-  const latest = useRef(form);
-  latest.current = form;
   const newest = useRef(draft);
   newest.current = draft;
 
@@ -263,7 +261,7 @@ const RecipeBuilder = () => {
     if (Object.keys(errors).length) return showFirstError();
     if (record && !rename && !asNew && nameKey(form.name) !== nameKey(record.name)) return setRenaming(true);
     setRenaming(false);
-    const sent = form;
+    const worked = draft.saving();
     const data = { ...recipeData(), ...(name && { name }), ...(record && !asNew && { id: record.id }) };
     // A draft of a recipe this browser has not listed still knows which one it is.
     if (!record && openId !== "new" && openId !== "example") data.id = openId;
@@ -273,22 +271,20 @@ const RecipeBuilder = () => {
     try {
       const saved = await apiClient.saveRecipe(data, { replace, base: overwrite || asNew ? undefined : draft.base });
       const rest = newestRecipes(await apiClient.getRecipes().catch(() => [saved, ...library.filter((item) => item.id !== saved.id)]));
-      // Compared after the last wait: people go on typing while a slow save is on its way.
-      const typed = latest.current;
-      const unchanged = same(typed, sent);
+      const typed = worked(saved.created_at); // after the last wait: people go on typing meanwhile
       setLibrary(rest);
-      if (saved.id === openId) {
-        if (unchanged) draft.clear();
-        else draft.rebase(saved.created_at);
-      } else {
+      if (saved.id !== openId) {
         // It has a place of its own now. What was typed meanwhile goes along, still unsaved. What was
         // unsaved on a recipe that this one replaced is gone with it.
-        if (unchanged) drafts.remove(draftOwner, `recipe:${saved.id}`);
-        else drafts.write(draftOwner, `recipe:${saved.id}`, { ...typed, name: typed.name === sent.name ? saved.name : typed.name }, notKept, saved.created_at);
-        draft.clear();
+        const place = `recipe:${saved.id}`;
+        if (!typed) drafts.remove(draftOwner, place);
+        else {
+          drafts.write(draftOwner, place, { ...typed, name: typed.name === form.name ? saved.name : typed.name }, notKept, saved.created_at);
+          drafts.remove(draftOwner, `recipe:${openId}`);
+        }
       }
-      if (unchanged) open(saved.id);
-      else pointer.setValue(saved.id);
+      if (typed) pointer.setValue(saved.id);
+      else open(saved.id);
       savedToast({ first: !library.length, path: "/recipe-builder", navigate });
     } catch (error) {
       if (error.status === 409 && /already have a recipe/.test(error.message)) setClash({ name: data.name, options });
@@ -304,7 +300,7 @@ const RecipeBuilder = () => {
     setRemoving(true);
     try {
       await apiClient.deleteRecipe(record.id);
-      draft.clear();
+      drafts.remove(draftOwner, `recipe:${record.id}`);
       open(null);
       setLibrary((list) => list.filter((item) => item.id !== record.id));
       toast.success("Recipe deleted");

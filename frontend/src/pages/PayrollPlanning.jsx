@@ -17,6 +17,9 @@ import { notKept } from "@/lib/savedToast";
 import { undoToast } from "@/lib/undoToast";
 
 const NEW = "";
+// Where a plan's unsaved changes are kept. Names are in small letters here, so a plan that someone
+// calls "New" never shares a place with the plan that has no name yet.
+const draftKeyOf = (key) => `payroll:${key === NEW ? "new" : key === "new" ? "New" : key}`;
 const OPEN_KEY = "apollo.payroll.open";
 const nameKey = (name) => String(name ?? "").trim().toLowerCase();
 const rememberedOpen = () => { try { return localStorage.getItem(OPEN_KEY); } catch { return null; } };
@@ -115,15 +118,17 @@ function Editor({ plans, setPlans, open, setOpen }) {
     setPlans(next);
     return next;
   }, [setPlans]);
+  // The same change here, for when the server did it but the list cannot be fetched again just now.
+  const withPlan = (saved) => setPlans((now) => [saved, ...now.filter((item) => nameKey(item.location) !== nameKey(saved.location))]);
 
   const current = plans.find((item) => nameKey(item.location) === open && open !== NEW);
-  const fetched = useRef(null); // by a save under another name just now, so opening it need not wait again
+  const fetched = useRef(null); // { key, record }: what the server just answered, so opening it need not wait for it again
   const work = useSavedWork({
-    key: `payroll:${open || "new"}`,
+    key: draftKeyOf(open),
     load: async () => {
-      const all = fetched.current ?? await refresh();
+      const got = fetched.current;
       fetched.current = null;
-      return all.find((plan) => nameKey(plan.location) === open && open !== NEW) ?? null;
+      return got?.key === open ? got.record : (await refresh()).find((plan) => nameKey(plan.location) === open && open !== NEW) ?? null;
     },
     save: async (value, _options, { base }) => {
       const key = nameKey(value.location);
@@ -138,11 +143,11 @@ function Editor({ plans, setPlans, open, setOpen }) {
     initial: () => blankPlan(plans.length ? "" : "Main truck"),
     afterSave: async (saved) => {
       const key = nameKey(saved.location);
-      const all = await refresh().catch(() => null);
+      await refresh().catch(() => withPlan(saved));
       // After the last wait: typing may have gone on until now.
       if (key !== open) {
-        fetched.current = all;
-        drafts.follow(draftOwner, `payroll:${open || "new"}`, `payroll:${key}`, saved.created_at, notKept);
+        fetched.current = { key, record: saved };
+        drafts.follow(draftOwner, draftKeyOf(open), draftKeyOf(key), saved.created_at, notKept);
       }
       if (key !== open && current) toast(`${current.location} is still saved too`, { description: "Delete it if you only meant to rename it." });
       setOpen(key);
@@ -219,14 +224,14 @@ function Editor({ plans, setPlans, open, setOpen }) {
 
   // Put something in the "new plan" slot and go there. What was in it can be brought back.
   const startNew = (value) => {
-    const before = drafts.read(draftOwner, "payroll:new");
-    if (value) drafts.write(draftOwner, "payroll:new", value);
+    const before = drafts.read(draftOwner, draftKeyOf(NEW));
+    if (value) drafts.write(draftOwner, draftKeyOf(NEW), value);
     drafts.flush();
     if (open === NEW) work.setValue(value ?? blankPlan());
     else setOpen(NEW);
     if (value && before && open !== NEW) {
       undoToast("Your unsaved new plan was set aside", () => {
-        drafts.write(draftOwner, "payroll:new", before);
+        drafts.write(draftOwner, draftKeyOf(NEW), before);
         drafts.flush();
         setOpen(NEW);
         work.setValue(before);
@@ -241,16 +246,18 @@ function Editor({ plans, setPlans, open, setOpen }) {
       await apiClient.deletePayrollPlan(current.id);
       const { location, crew_schedule } = current;
       // Its unsaved changes go with it, and come back with it.
-      const draftKey = `payroll:${nameKey(location)}`;
+      const draftKey = draftKeyOf(nameKey(location));
       const unsaved = drafts.read(draftOwner, draftKey);
       drafts.remove(draftOwner, draftKey);
-      const next = await refresh();
+      const rest = plans.filter((item) => item.id !== current.id);
+      const next = await refresh().catch(() => { setPlans(rest); return rest; });
+      fetched.current = { key: nameKey(next[0]?.location), record: next[0] ?? null };
       setOpen(nameKey(next[0]?.location));
       undoToast(`Deleted ${location}`, async () => {
         try {
           const back = await apiClient.savePayrollPlan({ location, crew_schedule });
           if (unsaved) drafts.write(draftOwner, draftKey, unsaved, undefined, back.created_at);
-          await refresh();
+          await refresh().catch(() => withPlan(back));
           setOpen(nameKey(location));
         } catch (error) {
           toast.error("Not brought back", { description: error.message });

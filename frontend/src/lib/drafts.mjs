@@ -73,6 +73,21 @@ export const createDrafts = (getStorage = () => globalThis.localStorage, delay =
     },
     remove: (owner, key) => discard(keyFor(owner, key)),
     /**
+     * A save worked: `sent` is safe now, and `base` names that save. What was typed since stays unsaved,
+     * on top of it. shown: what the screen that sent it shows now. Leave it out when that screen is gone:
+     * then what is kept here counts, as it may have been opened again. Returns what is still unsaved.
+     */
+    settle(owner, key, sent, base, shown) {
+      const kept = this.read(owner, key);
+      const newest = shown === undefined ? kept ?? sent : shown;
+      if (!same(newest, sent)) {
+        this.write(owner, key, newest, undefined, base);
+        return newest;
+      }
+      if (same(kept ?? sent, sent)) discard(keyFor(owner, key)); // anything else is from another tab: not ours to drop
+      return undefined;
+    },
+    /**
      * What was open as `from` is now saved as `to`. Anything typed while that save was on its way goes
      * along, on top of it. If nothing was, nothing unsaved is left at `to` either: it was replaced.
      */
@@ -83,7 +98,7 @@ export const createDrafts = (getStorage = () => globalThis.localStorage, delay =
         this.write(owner, to, typed, onError, base);
         commit(keyFor(owner, to)); // it has its new place before the old one goes
       }
-      discard(keyFor(owner, from));
+      if (to !== from) discard(keyFor(owner, from));
     },
     flush,
     /** Whether closing this page would lose work: something that is not saved and that the browser could not keep. */

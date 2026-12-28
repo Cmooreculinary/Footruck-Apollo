@@ -73,14 +73,16 @@ function Editor({ list, setList, open, setOpen }) {
     setList(next);
     return next;
   }, [setList]);
+  // The same change here, for when the server did it but the list cannot be fetched again just now.
+  const withRecord = (record) => setList((now) => [record, ...now.filter((item) => nameKey(item.name) !== nameKey(record.name))]);
 
-  const fetched = useRef(null); // by a "save as" just now, so opening what it saved need not wait again
+  const fetched = useRef(null); // { key, record }: what the server just answered, so opening it need not wait for it again
   const work = useSavedWork({
     key: `break-even:${open}`,
     load: async () => {
-      const all = fetched.current ?? await refresh();
+      const got = fetched.current;
       fetched.current = null;
-      return all.find((item) => nameKey(item.name) === open) ?? null;
+      return got?.key === open ? got.record : (await refresh()).find((item) => nameKey(item.name) === open) ?? null;
     },
     save: (value, name, { base }) => {
       const key = nameKey(name);
@@ -90,10 +92,10 @@ function Editor({ list, setList, open, setOpen }) {
     },
     afterSave: async (record, name) => {
       const key = nameKey(name);
-      const all = await refresh().catch(() => null);
+      await refresh().catch(() => withRecord(record));
       // After the last wait: typing may have gone on until now.
       if (key !== open) {
-        fetched.current = all;
+        fetched.current = { key, record };
         drafts.follow(draftOwner, `break-even:${open}`, `break-even:${key}`, record.created_at, notKept);
       }
       setOpen(key);
@@ -244,15 +246,19 @@ function Editor({ list, setList, open, setOpen }) {
       const draftKey = `break-even:${nameKey(record.name)}`;
       const unsaved = drafts.read(draftOwner, draftKey);
       drafts.remove(draftOwner, draftKey);
-      const next = await refresh();
+      const rest = list.filter((item) => item.id !== record.id);
+      const next = await refresh().catch(() => { setList(rest); return rest; });
       const wasOpen = nameKey(record.name) === open;
-      if (wasOpen) setOpen(nameKey(next[0]?.name));
+      if (wasOpen) {
+        fetched.current = { key: nameKey(next[0]?.name), record: next[0] ?? null };
+        setOpen(nameKey(next[0]?.name));
+      }
       const { id, created_at, ...fields } = record;
       undoToast(`Deleted ${record.name}`, async () => {
         try {
           const back = await apiClient.saveBreakEvenScenario(fields);
           if (unsaved) drafts.write(draftOwner, draftKey, unsaved, undefined, back.created_at);
-          await refresh();
+          await refresh().catch(() => withRecord(back));
           if (wasOpen) setOpen(nameKey(record.name));
         } catch (error) {
           toast.error("Not brought back", { description: error.message });
