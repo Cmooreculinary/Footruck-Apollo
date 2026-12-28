@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
-import { Users, Briefcase, GraduationCap, Camera, PartyPopper, UsersRound, Check, User, Loader2, Save, LayoutGrid, Utensils, BarChart2 } from "lucide-react";
+import { Users, Briefcase, GraduationCap, Camera, PartyPopper, UsersRound, Check, User, Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
-import SEO from "@/components/SEO";
+import PageShell from "@/components/PageShell";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api";
 
@@ -12,12 +11,6 @@ const archetypes = [
   { id: "tourist", icon: Camera, title: "Tourist / Visitor", desc: "Experiential dining, weekend peaks, higher spend.", persona: "The Foodie Explorer", estSpend: "$18 – $28", peakTime: "12:00 – 20:00", drivers: ["Unique Experience", "Photo-worthy", "Local Flavor"], painPoints: ["Hard to find", "No reviews", "Language barriers"] },
   { id: "event", icon: PartyPopper, title: "Event Goer", desc: "Captive audience, quick service needed, mood-based.", persona: "The Festival Fan", estSpend: "$12 – $18", peakTime: "Event Hours", drivers: ["Convenience", "Quick Service", "Comfort Food"], painPoints: ["Long queues", "Limited options", "High prices"] },
   { id: "families", icon: UsersRound, title: "Families", desc: "Group ordering, kid-friendly options, weekends.", persona: "The Weekend Warrior", estSpend: "$35 – $55", peakTime: "11:00 – 15:00", drivers: ["Kid-Friendly", "Value", "Seating"], painPoints: ["Messy food", "No kids menu", "Slow service"] },
-];
-
-const NEXT_TOOLS = [
-  ["/dashboard", "Dashboard", LayoutGrid],
-  ["/signature-dish", "Signature dish", Utensils],
-  ["/break-even", "Break-even", BarChart2],
 ];
 
 const incomeLabels = ["$", "$$", "$$$", "$$$$"];
@@ -53,7 +46,7 @@ const TargetCustomerProfiling = () => {
 
   const handleSaveProfile = async () => {
     if (selectedArchetypes.length === 0) {
-      toast.error("Select at least one archetype", { description: "Choose a customer type to save your profile." });
+      toast.error("Pick at least one kind of customer", { description: "Choose a customer type to save your profile." });
       return;
     }
     setIsSaving(true);
@@ -74,59 +67,15 @@ const TargetCustomerProfiling = () => {
   const primaryArchetype = archetypes.find(a => a.id === selectedArchetypes[0]) || archetypes[0];
 
   return (
-    <div className="bg-transparent font-display text-slate-100 min-h-screen">
-      <SEO 
-        title="Target Customer Profiling"
-        description="Define your ideal food truck customer. Build customer archetypes, set demographics, and generate real-time persona profiles."
-        url="/target-customer"
-      />
-      <div className="flex min-h-screen lg:h-screen lg:overflow-hidden">
-        {/* Sidebar */}
-        <aside className="hidden lg:flex w-64 smoke-bar border-r border-white/10 flex-col shrink-0">
-          <div className="p-5 border-b border-border-col flex items-center gap-3">
-            <div className="flex gap-1">
-              <div className="w-3 h-3 bg-primary rounded-sm"></div>
-              <div className="w-3 h-3 bg-primary/50 rounded-sm"></div>
-            </div>
-            <h2 className="font-bold text-white">Foodtruck Apollo</h2>
-          </div>
-          <div className="p-4 flex-1">
-            <p className="text-[9px] text-slate-500 uppercase tracking-widest font-bold mb-4 px-2">Plan your business</p>
-            <nav className="space-y-1">
-              <div className="px-3 py-2.5 rounded-lg bg-primary/15 border border-primary/30">
-                <div className="flex items-center gap-3 text-primary font-bold text-sm">
-                  <Users className="w-5 h-5" />
-                  <span>Target customers</span>
-                </div>
-              </div>
-              {NEXT_TOOLS.map(([to, label, Icon]) => (
-                <Link key={to} to={to} className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-slate-400 hover:text-white text-sm">
-                  <Icon className="w-5 h-5" />
-                  <span>{label}</span>
-                </Link>
-              ))}
-            </nav>
-          </div>
-        </aside>
-
-        {/* Main */}
-        <div className="flex-1 min-w-0 flex flex-col lg:flex-row lg:overflow-hidden">
-          <main className="flex-1 lg:overflow-y-auto p-4 lg:p-8">
-            {/* Breadcrumb + Header */}
-            <div className="flex items-center gap-2 text-xs text-slate-500 mb-2">
-              <span className="text-primary font-bold uppercase tracking-wider">Module 2</span>
-              <span>›</span>
-              <span className="uppercase tracking-wider">Target Customer Profiling</span>
-            </div>
-            <h1 className="text-4xl font-black text-white mb-2">Define Your Ideal Customer</h1>
-            <p className="text-slate-400 mb-8">Build the archetype of the person waiting in line at your truck.</p>
-
+    <PageShell path="/target-customer" wide intro="Pick who you expect to see waiting at your window.">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
+        <div className="min-w-0">
             {/* Core Archetypes */}
             <div className="smoke rounded-xl p-6 mb-6" data-testid="archetypes-section">
               <div className="flex items-center justify-between mb-5">
                 <div className="flex items-center gap-3">
                   <span className="size-7 rounded-full bg-primary/20 flex items-center justify-center text-xs font-black text-[#F4793B]">01</span>
-                  <h2 className="font-bold text-lg">Core Archetypes</h2>
+                  <h2 className="font-bold text-lg">Kinds of customers</h2>
                 </div>
                 <span className="text-[10px] text-slate-500 uppercase tracking-widest font-bold">Multiple Choice</span>
               </div>
@@ -212,13 +161,13 @@ const TargetCustomerProfiling = () => {
                 </div>
               </div>
             </div>
-          </main>
+        </div>
 
           {/* Profile Preview Panel */}
-          <aside className="w-full lg:w-72 smoke-bar border-l border-white/10 flex flex-col shrink-0 overflow-y-auto p-6">
+          <aside className="smoke rounded-xl flex flex-col p-6">
             <div className="flex items-center justify-between mb-5">
               <div>
-                <p className="text-[10px] text-slate-500 uppercase tracking-widest font-bold">Profile Preview</p>
+                <h2 className="text-xs text-slate-400 uppercase tracking-widest font-bold">Profile Preview</h2>
                 <p className="text-xs text-slate-400">Example persona, not market data</p>
               </div>
               <User className="w-5 h-5 text-primary" />
@@ -270,9 +219,8 @@ const TargetCustomerProfiling = () => {
               {isSaving ? "Saving..." : "Save Profile"}
             </button>
           </aside>
-        </div>
       </div>
-    </div>
+    </PageShell>
   );
 };
 

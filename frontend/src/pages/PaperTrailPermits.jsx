@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
-import { Compass, Plus, Lightbulb, Loader2, Trash2 } from "lucide-react";
+import { Plus, Lightbulb, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import SEO from "@/components/SEO";
+import PageShell from "@/components/PageShell";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api";
 import { CATEGORIES, COMMON_REQUIREMENTS, STATUSES, localDate, summarizePermits } from "@/lib/permits.mjs";
@@ -86,32 +86,10 @@ const PaperTrailPermits = () => {
   const suggestions = COMMON_REQUIREMENTS.filter((item) => !listed.has(item.name.toLowerCase()));
 
   return (
-    <div className="bg-transparent font-display text-slate-100 min-h-screen">
-      <SEO 
-        title="Paper Trail - Permits Navigator"
-        description="Keep your own list of food truck permits, inspections, statuses and due dates in one place."
-        url="/paper-trail"
-      />
-      <header className="px-4 md:px-8 py-4 smoke-bar border-b border-white/10">
-        <nav className="flex items-center gap-6 md:gap-8 text-sm">
-          <Link to="/dashboard" className="text-slate-400 hover:text-slate-200">Dashboard</Link>
-          <span className="text-primary font-bold border-b-2 border-primary pb-1">Permits</span>
-        </nav>
-      </header>
-
-      <main className="max-w-[1200px] mx-auto p-4 md:p-8">
-        <div className="flex items-start gap-4 mb-8">
-          <div className="size-12 rounded-lg bg-primary/20 flex items-center justify-center shrink-0">
-            <Compass className="w-6 h-6 text-primary" />
-          </div>
-          <div>
-            <h1 className="font-header text-3xl font-bold uppercase">Paper Trail</h1>
-            <p className="text-slate-400 text-sm mt-1 max-w-2xl">
-              Track the permits and inspections you need. This list is for you only: it does not apply for permits or book inspections. Rules differ by place, so confirm each one with your local office.
-            </p>
-          </div>
-        </div>
-
+    <PageShell
+      path="/paper-trail" wide
+      intro="Track the permits and inspections you need. This list is for you only: it does not apply for permits or book inspections. Rules differ by place, so confirm each one with your local office."
+    >
         {isLoading && <p role="status" className="text-slate-400">Loading your permits…</p>}
         {loadError && <p role="alert" className="text-red-400">Your permits could not be loaded. {loadError}</p>}
         {!isLoading && !user && (
@@ -251,8 +229,7 @@ const PaperTrailPermits = () => {
             </div>
           </div>
         )}
-      </main>
-    </div>
+    </PageShell>
   );
 };
 

@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { Truck, Box, Thermometer, Users, AlertTriangle, Upload, CheckCircle, Loader2, FileText, Trash2, Download, X } from "lucide-react";
+import { Box, Thermometer, Users, AlertTriangle, Upload, CheckCircle, Loader2, FileText, Trash2, Download, X } from "lucide-react";
 import { toast } from "sonner";
-import SEO from "@/components/SEO";
-import SupportLink from "@/components/SupportLink";
+import PageShell from "@/components/PageShell";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api";
 import { fileToDataUrl } from "@/lib/files.mjs";
@@ -125,47 +124,14 @@ const CrewQuartersTraining = () => {
   };
 
   return (
-    <div className="relative flex h-auto min-h-screen w-full flex-col overflow-x-hidden bg-transparent font-lexend text-slate-100">
-      <SEO 
-        title="Crew Quarters - Training Bible"
-        description="Keep track of crew training for your food truck. Training checklist and a private place for your crew documents."
-        url="/crew-quarters"
-      />
-      {/* Header */}
-      <header className="flex items-center justify-between smoke-bar border-b border-white/10 px-4 lg:px-10 py-4 sticky top-0 z-50">
-        <div className="flex flex-wrap items-center gap-x-8 gap-y-2">
-          <div className="flex items-center gap-3 text-primary">
-            <Truck className="w-7 h-7" />
-            <h2 className="text-slate-100 text-xl font-bold leading-tight tracking-tight uppercase">Crew Quarters</h2>
-          </div>
-          <nav className="flex items-center gap-8">
-            <Link to="/dashboard" className="text-slate-400 hover:text-primary text-sm font-medium transition-colors">Dashboard</Link>
-            <span className="text-primary text-sm font-bold border-b-2 border-primary pb-1">Training</span>
-          </nav>
-        </div>
-      </header>
-
-      {/* Main */}
-      <main className="flex flex-1 flex-col px-4 lg:px-10 py-8 max-w-7xl mx-auto w-full">
-        {/* Title */}
-        <div className="mb-10 flex flex-col gap-2">
-          <div className="flex items-center gap-2 text-primary text-sm font-bold tracking-widest uppercase">
-            <span className="text-sm">⚙️</span>
-            Phase 6: Crew Quarters
-          </div>
-          <h1 className="text-slate-100 text-5xl font-black leading-tight tracking-tighter">Training & Operations Bible</h1>
-          <p className="text-slate-400 text-lg max-w-2xl font-light">
-            A training checklist and a private place to keep your crew documents.
-          </p>
-        </div>
-
+    <PageShell path="/crew-quarters" wide intro="A training checklist and a private place to keep your crew documents.">
         {/* Content Grid */}
         <div className="grid lg:grid-cols-12 gap-8">
           {/* Left Sidebar */}
           <aside className="lg:col-span-3 flex flex-col gap-6">
             {/* Categories */}
             <div className="smoke rounded-xl p-6">
-              <h3 className="text-slate-100 text-xs font-bold uppercase tracking-widest mb-4 border-b border-steel/30 pb-2">Document Categories</h3>
+              <h2 className="text-slate-100 text-xs font-bold uppercase tracking-widest mb-4 border-b border-steel/30 pb-2">Document Categories</h2>
               <nav className="flex flex-col gap-2">
                 <button 
                   onClick={() => setActiveCategory("all")}
@@ -202,10 +168,10 @@ const CrewQuartersTraining = () => {
 
             {/* Documentation Vault */}
             <div className="smoke rounded-xl p-6">
-              <h3 className="text-slate-100 text-xs font-bold uppercase tracking-widest mb-4 border-b border-steel/30 pb-2 flex items-center justify-between">
+              <h2 className="text-slate-100 text-xs font-bold uppercase tracking-widest mb-4 border-b border-steel/30 pb-2 flex items-center justify-between">
                 <span>Documentation Vault</span>
                 <span className="text-[10px] text-primary normal-case tracking-normal">{shownDocuments.length} {shownDocuments.length === 1 ? "file" : "files"}</span>
-              </h3>
+              </h2>
               <div className="flex flex-col gap-3" data-testid="doc-vault">
                 {/* User uploaded docs */}
                 {documents.length > 0 && shownDocuments.length === 0 && (
@@ -288,7 +254,7 @@ const CrewQuartersTraining = () => {
                 {trainingModulesState.map((module) => (
                   <div key={module.id} className="smoke rounded-xl overflow-hidden flex flex-col">
                     <div className="p-5 flex flex-col flex-1">
-                      <h4 className="text-slate-100 font-bold text-lg mb-2">{module.title}</h4>
+                      <h3 className="text-slate-100 font-bold text-lg mb-2">{module.title}</h3>
                       <p className="text-slate-400 text-sm mb-4 flex-1">{module.description}</p>
                       <div className="flex items-center justify-between mt-auto pt-4 border-t border-steel/20">
                         {module.completed ? (
@@ -332,7 +298,7 @@ const CrewQuartersTraining = () => {
                   <AlertTriangle className="w-10 h-10 text-red-500" />
                 </div>
                 <div>
-                  <h3 className="text-red-500 text-xl font-bold">Emergency Procedures</h3>
+                  <h2 className="text-red-500 text-xl font-bold">Emergency Procedures</h2>
                   <p className="text-slate-400 text-sm max-w-md">
                     Keep your own plan for fire, gas leaks and breakdowns here, and go over it with your crew.
                   </p>
@@ -347,18 +313,6 @@ const CrewQuartersTraining = () => {
             </div>
           </section>
         </div>
-      </main>
-
-      {/* Footer */}
-      <footer className="mt-auto px-4 lg:px-10 py-6 smoke-bar border-t border-white/10 text-slate-500 text-sm flex justify-between items-center">
-        <div className="flex items-center gap-2">
-          © {new Date().getFullYear()} Foodtruck Apollo - Phase 6: Crew Quarters
-        </div>
-        <div className="flex gap-6">
-          <SupportLink />
-        </div>
-      </footer>
-
       {/* Doc Preview Modal */}
       {previewDoc && (
         <div 
@@ -408,7 +362,7 @@ const CrewQuartersTraining = () => {
           </div>
         </div>
       )}
-    </div>
+    </PageShell>
   );
 };
 

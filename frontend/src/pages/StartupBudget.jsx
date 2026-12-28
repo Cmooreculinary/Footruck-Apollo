@@ -273,13 +273,13 @@ const StartupBudget = () => {
 
   return (
     <div className="startup-budget">
-      <PageShell title="Real Budget and Business Plan" path="/startup-budget" wide intro="Your own numbers, from buying the truck to opening day, and a plan you can take to a lender.">
+      <PageShell title="Real Budget & Business Plan" path="/startup-budget" wide intro="Your own numbers, from buying the truck to opening day, and a plan you can take to a lender.">
         {!loading && !user && <p><Link className="text-[#F4793B] underline" to="/login">Sign in</Link> to use this tool.</p>}
         {error && <p role="alert" className="text-red-400">{error}</p>}
         {wallet?.pro === false && (
           <section className={cardClass} data-testid="pro-needed">
             <h2 className="font-heading text-xl font-bold">This tool is part of Pro</h2>
-            <p className="mt-2 text-zinc-300">Pro is one payment, not a monthly plan. The Break-Even Analyzer stays free.</p>
+            <p className="mt-2 text-zinc-300">Pro is one payment, not a monthly plan. Break-Even stays free.</p>
             <div className="mt-4 flex flex-wrap gap-3">
               <Link to="/pricing" className={primaryButton}>See Pro</Link>
               <Link to="/break-even" className={secondaryButton}>Open Break-Even</Link>

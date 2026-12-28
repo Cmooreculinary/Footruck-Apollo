@@ -13,6 +13,7 @@ const DOCUMENTS = {
         "The work you save: truck designs, kitchens, recipes, menus, permits, crew plans, training files, budgets, and panel reviews.",
         "A record of what you bought. Card numbers go to Stripe and never reach us.",
       ]],
+      ["If you do not make an account", ["Without an account, your work stays in the browser on your own device, and we do not receive it. Clearing your browser erases it."]],
       ["Crew names", ["If you type the names or pay of your crew, you are responsible for having the right to do that. Nicknames work just as well."]],
       ["Who else handles it", [
         "Fly.io runs the server that stores your work. Cloudflare delivers the website.",

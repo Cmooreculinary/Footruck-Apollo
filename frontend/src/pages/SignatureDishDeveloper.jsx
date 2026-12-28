@@ -1,9 +1,7 @@
 import React, { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
-import { Utensils, ChevronRight, BookOpen, Trash2, Loader2, X } from "lucide-react";
+import { Utensils, BookOpen, Trash2, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
-import SEO from "@/components/SEO";
-import SupportLink from "@/components/SupportLink";
+import PageShell from "@/components/PageShell";
 import { apiClient } from "@/lib/api";
 
 const SignatureDishDeveloper = () => {
@@ -88,51 +86,8 @@ const SignatureDishDeveloper = () => {
   };
 
   return (
-    <div className="relative flex h-auto min-h-screen w-full flex-col overflow-x-hidden bg-transparent font-work text-slate-100 antialiased">
-      <SEO 
-        title="Signature Dish Developer"
-        description="Create your food truck's hero item with industrial-luxe precision. Build dish narratives, highlight ingredients, and craft your brand's calling card."
-        url="/signature-dish"
-      />
-      {/* Header */}
-      <header className="flex items-center justify-between smoke-bar border-b border-white/10 px-4 sm:px-6 lg:px-10 py-3 sticky top-0 z-50">
-        <div className="flex items-center gap-8">
-          <div className="flex items-center gap-4 text-primary">
-            <Utensils className="w-8 h-8" />
-            <h2 className="text-slate-100 text-lg font-bold leading-tight tracking-[-0.015em]">Foodtruck Apollo</h2>
-          </div>
-          <nav className="hidden md:flex items-center gap-9">
-            <Link to="/dashboard" className="text-slate-100 hover:text-primary transition-colors text-sm font-medium">Dashboard</Link>
-            <Link to="/recipe-builder" className="text-slate-100 hover:text-primary transition-colors text-sm font-medium">Recipe Builder</Link>
-            <Link to="/scaling-prep" className="text-slate-100 hover:text-primary transition-colors text-sm font-medium">Scaling Calculator</Link>
-            <Link to="/break-even" className="text-slate-100 hover:text-primary transition-colors text-sm font-medium">Analytics</Link>
-          </nav>
-        </div>
-      </header>
-
-      {/* Main */}
-      <main className="flex-1 px-4 lg:px-40 py-8">
-        {/* Breadcrumb */}
-        <nav className="flex flex-wrap gap-2 items-center mb-6 text-slate-400">
-          <Link to="/dashboard" className="hover:text-primary transition-colors text-sm font-medium">Menu &amp; Recipes</Link>
-          <ChevronRight className="w-3 h-3" />
-          <span className="hover:text-primary transition-colors text-sm font-medium">Signature Dish Developer</span>
-          <ChevronRight className="w-3 h-3" />
-          <span className="text-slate-100 text-sm font-medium">Create New Hero Item</span>
-        </nav>
-
-        {/* Title Section */}
-        <div className="flex flex-wrap justify-between items-end gap-6 mb-12">
-          <div className="flex flex-col gap-2">
-            <h1 className="text-slate-100 text-5xl font-black leading-tight tracking-tight uppercase">
-              Signature Dish <span className="text-primary-dark">Developer</span>
-            </h1>
-            <p className="text-slate-400 text-lg max-w-2xl">
-              Perfect your food truck's hero item with industrial-luxe precision. Your signature dish is your brand's calling card.
-            </p>
-          </div>
-        </div>
-
+    <PageShell path="/signature-dish" wide intro="Name your best dish, tell its story, and list what goes in it.">
+      <div className="max-w-4xl">
         {/* Content Grid */}
         <div className="max-w-4xl">
           <div className="space-y-10">
@@ -263,20 +218,8 @@ const SignatureDishDeveloper = () => {
             {isSaving ? "Saving..." : "Save Dish"}
           </button>
         </div>
-      </main>
-
-      {/* Footer */}
-      <footer className="px-4 lg:px-40 py-10 bg-black/40 text-slate-500 text-xs uppercase tracking-[0.2em] border-t border-industrial-gray mt-10">
-        <div className="flex flex-col md:flex-row justify-between items-center gap-4">
-          <p>© {new Date().getFullYear()} Foodtruck Apollo</p>
-          <div className="flex gap-8">
-            <Link to="/dashboard" className="hover:text-primary transition-colors">Dashboard</Link>
-            <Link to="/crew-quarters" className="hover:text-primary transition-colors">Training</Link>
-            <SupportLink className="hover:text-primary transition-colors" />
-          </div>
-        </div>
-      </footer>
-    </div>
+      </div>
+    </PageShell>
   );
 };
 

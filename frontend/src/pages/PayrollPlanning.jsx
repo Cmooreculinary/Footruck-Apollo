@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Plus, Printer, Save, X } from "lucide-react";
-import SEO from "@/components/SEO";
+import PageShell from "@/components/PageShell";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api";
 import {
@@ -221,22 +221,10 @@ function PayrollEditor() {
 export default function PayrollPlanning() {
   const { loading, user } = useAuth();
   return (
-    <main className="min-h-screen bg-transparent font-body text-slate-100 print:bg-white print:text-black">
-      <SEO title="Payroll Planning & Scheduling"
-        description="Plan weekly crew hours and estimate straight-time base wages." url="/payroll" />
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-8">
-        <nav aria-label="Payroll navigation" className="mb-6 flex gap-5 text-sm text-slate-400 print:hidden">
-          <Link to="/dashboard" className="hover:text-white">Dashboard</Link>
-          <Link to="/crew-quarters" className="hover:text-white">Crew Quarters</Link>
-        </nav>
-        <header className="mb-6">
-          <h1 className="font-heading text-4xl uppercase">Payroll Planning</h1>
-          <p className="mt-2 text-sm text-slate-400 print:text-black">{scope}</p>
-        </header>
-        {loading ? <p role="status">Checking your session…</p> : user
-          ? <PayrollEditor key={user.user_id} />
-          : <p><Link className="text-primary underline" to="/login">Sign in</Link> to open your payroll plan.</p>}
-      </div>
-    </main>
+    <PageShell path="/payroll" wide intro={scope}>
+      {loading ? <p role="status">Checking your session…</p> : user
+        ? <PayrollEditor key={user.user_id} />
+        : <p><Link className="text-primary underline" to="/login">Sign in</Link> to open your payroll plan.</p>}
+    </PageShell>
   );
 }

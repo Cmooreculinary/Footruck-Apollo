@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ArrowRight, Check, Paintbrush, ChefHat, Truck, Store, Calculator, Users, BarChart2, Compass, Timer, Sparkles } from "lucide-react";
 import SEO from "@/components/SEO";
 import SupportLink from "@/components/SupportLink";
+import { TOOLS } from "@/config/tools";
 
 const HERO_IMG = "/trucks/truck_03.webp";
 const FEATURE_IMG_1 = "/screens/paint-shop.webp";
@@ -11,18 +12,18 @@ const FEATURE_IMG_3 = "/screens/day-one.webp";
 const OG_IMAGE = "/og-image.jpg";
 
 const features = [
-  { icon: Paintbrush, title: "Truck Configurator", desc: "Design your dream truck with real-time color, wrap, and accessory previews. See every detail before you commit.", img: FEATURE_IMG_1 },
-  { icon: ChefHat, title: "Kitchen Builder", desc: "Plan your mobile kitchen layout with drag-and-drop equipment placement, practical planning checks, and a running equipment cost.", img: FEATURE_IMG_2 },
-  { icon: Timer, title: "Day One Training", desc: "Interactive scenario-based simulations prepare you for rush hours, customer surges, and real-world decisions.", img: FEATURE_IMG_3 },
+  { icon: Paintbrush, title: "Paint Shop", to: "/paint-shop", desc: "Design your dream truck with real-time color, wrap, and accessory previews. See every detail before you commit.", img: FEATURE_IMG_1 },
+  { icon: ChefHat, title: "Kitchen Builder", to: "/kitchen-builder", desc: "Plan your mobile kitchen layout with drag-and-drop equipment placement, practical planning checks, and a running equipment cost.", img: FEATURE_IMG_2 },
+  { icon: Timer, title: "Day One Practice", to: "/day-one", desc: "Interactive scenario-based simulations prepare you for rush hours, customer surges, and real-world decisions.", img: FEATURE_IMG_3 },
 ];
 
 const tools = [
   { icon: Store, label: "Equipment Showroom" },
-  { icon: Calculator, label: "Break-Even Analyzer" },
-  { icon: Users, label: "Customer Profiling" },
-  { icon: BarChart2, label: "Recipe Costing" },
-  { icon: Compass, label: "Permits Navigator" },
-  { icon: Truck, label: "Payroll Planning" },
+  { icon: Calculator, label: "Break-Even" },
+  { icon: Users, label: "Your Customers" },
+  { icon: BarChart2, label: "Recipe Builder" },
+  { icon: Compass, label: "Permits" },
+  { icon: Truck, label: "Payroll" },
 ];
 
 const steps = [
@@ -71,6 +72,7 @@ const LandingPage = () => {
         </div>
       </nav>
 
+      <main>
       {/* === HERO === */}
       <section className="relative min-h-[100vh] flex items-end lg:items-center pb-12 sm:pb-20 pt-[19.25rem] sm:pt-32" data-testid="hero-section">
         {/* The truck photo has a black background, so "lighten" lets it sit in the smoke with no edges. */}
@@ -82,7 +84,7 @@ const LandingPage = () => {
           <div className="max-w-2xl">
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-[#EC5B13]/30 bg-[#EC5B13]/10 mb-8 animate-fade-in-up">
               <Sparkles className="w-3.5 h-3.5 text-[#EC5B13]" />
-              <span className="text-xs font-semibold text-[#EC5B13] tracking-wide uppercase">Now with Real-Time Truck Configurator</span>
+              <span className="text-xs font-semibold text-[#EC5B13] tracking-wide uppercase">See your truck in 30 colors</span>
             </div>
             <h1 className="font-heading text-5xl sm:text-6xl lg:text-7xl font-extrabold leading-[1.05] tracking-tight mb-6 animate-fade-in-up stagger-1">
               Build Your<br />
@@ -111,7 +113,7 @@ const LandingPage = () => {
         <div className="max-w-7xl mx-auto px-6">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
             {[
-              { value: "14+", label: "Pro Tools" },
+              { value: String(TOOLS.length), label: "Planning Tools" },
               { value: "76", label: "Equipment Items" },
               { value: "21", label: "Vehicles" },
               { value: "30", label: "Paint Colors" },
@@ -145,8 +147,8 @@ const LandingPage = () => {
                     </div>
                     <h3 className="font-heading text-2xl md:text-3xl font-bold mb-4">{f.title}</h3>
                     <p className="text-zinc-400 text-lg leading-relaxed mb-6">{f.desc}</p>
-                    <Link to="/dashboard" className="inline-flex items-center gap-2 text-[#EC5B13] font-semibold hover:gap-3 transition-all">
-                      Explore this tool <ArrowRight className="w-4 h-4" />
+                    <Link to={f.to} className="inline-flex items-center gap-2 text-[#F4793B] font-semibold hover:gap-3 transition-all">
+                      Open {f.title} <ArrowRight className="w-4 h-4" />
                     </Link>
                   </div>
                   <div className={`smoke relative rounded-2xl overflow-hidden aspect-[4/3] p-2 ${i % 2 === 1 ? "lg:order-1" : ""}`}>
@@ -235,6 +237,8 @@ const LandingPage = () => {
         </div>
       </section>
 
+      </main>
+
       {/* === FOOTER === */}
       <footer className="border-t border-white/5 py-12 px-6" data-testid="footer">
         <div className="max-w-7xl mx-auto">
@@ -246,7 +250,7 @@ const LandingPage = () => {
               <span className="font-heading whitespace-nowrap text-xl sm:text-2xl font-bold tracking-wide text-white">Foodtruck Apollo</span>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-1">
-              <Link to="/dashboard" className="text-sm text-zinc-500 hover:text-white transition-colors">Dashboard</Link>
+              <Link to="/dashboard" className="text-sm text-zinc-500 hover:text-white transition-colors">Home</Link>
               <Link to="/paint-shop" className="text-sm text-zinc-500 hover:text-white transition-colors">Paint Shop</Link>
               <Link to="/kitchen-outfitter" className="text-sm text-zinc-500 hover:text-white transition-colors">Showroom</Link>
               <Link to="/pricing" className="text-sm text-zinc-500 hover:text-white transition-colors">Pricing</Link>

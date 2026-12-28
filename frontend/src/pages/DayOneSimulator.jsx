@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { Truck, ChevronLeft, ChevronRight, Check, Timer, Lock, Brain } from "lucide-react";
+import { ChevronLeft, ChevronRight, Check, Timer, Lock, Brain } from "lucide-react";
 import { toast } from "sonner";
-import SEO from "@/components/SEO";
+import PageShell from "@/components/PageShell";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api";
 
@@ -107,40 +106,13 @@ const DayOneSimulator = () => {
   };
 
   return (
-    <div className="relative flex h-auto min-h-screen w-full flex-col bg-transparent font-display text-slate-100">
-      <SEO 
-        title="Day One Simulator"
-        description="Interactive scenario-based training for food truck operators. Practice rush hour decisions and see why each answer works."
-        url="/day-one"
-      />
-      {/* Header */}
-      <header className="flex items-center justify-between border-b border-steel px-6 md:px-10 py-4 smoke-bar sticky top-0 z-50">
-        <div className="flex items-center gap-4">
-          <Link to="/dashboard" className="text-primary">
-            <Truck className="w-9 h-9" />
-          </Link>
-          <div className="flex flex-col">
-            <h2 className="font-header text-xl font-bold leading-tight tracking-wider uppercase">Foodtruck Apollo</h2>
-            <span className="text-[10px] text-primary font-bold tracking-[0.2em] uppercase">Phase 7: Day One</span>
-          </div>
-        </div>
-        <div className="flex flex-1 justify-end gap-8 items-center">
-          <nav className="hidden lg:flex items-center gap-9">
-            <Link to="/dashboard" className="text-sm font-medium hover:text-primary transition-colors">Dashboard</Link>
-            <Link to="/crew-quarters" className="text-sm font-medium hover:text-primary transition-colors">Training</Link>
-            <Link to="/kitchen-builder" className="text-sm font-medium hover:text-primary transition-colors">Equipment</Link>
-            <span className="text-primary text-sm font-bold border-b-2 border-primary pb-1">Day One</span>
-          </nav>
-        </div>
-      </header>
-
-      {/* Main Content */}
-      <main className="flex flex-1 flex-col lg:flex-row max-w-[1400px] mx-auto w-full p-6 gap-8">
+    <PageShell path="/day-one" wide intro="Practice questions for opening day. See why each answer works.">
+      <div className="flex flex-col lg:flex-row gap-6">
         {/* Left Sidebar - Mission Control */}
         <aside className="w-full lg:w-80 flex flex-col gap-6">
           <div className="smoke p-6 rounded-xl">
             <div className="flex flex-col mb-6">
-              <h3 className="font-header text-2xl font-bold uppercase tracking-tight">Mission Control</h3>
+              <h2 className="font-header text-2xl font-bold uppercase tracking-tight">Rush hour</h2>
               <p className="text-slate-400 text-sm">Practice questions for opening day</p>
             </div>
             <div className="relative space-y-0">
@@ -153,7 +125,7 @@ const DayOneSimulator = () => {
                   <div className="w-0.5 h-16 bg-primary"></div>
                 </div>
                 <div className="pt-1">
-                  <h4 className="font-header text-lg font-bold uppercase text-primary">Pre-Opening</h4>
+                  <h3 className="font-header text-lg font-bold uppercase text-primary">Pre-Opening</h3>
                   <p className="text-xs text-slate-400">Prep before the window opens</p>
                 </div>
               </div>
@@ -166,7 +138,7 @@ const DayOneSimulator = () => {
                   <div className="w-0.5 h-16 bg-steel"></div>
                 </div>
                 <div className="pt-1">
-                  <h4 className="font-header text-lg font-bold uppercase text-white">Service Peak</h4>
+                  <h3 className="font-header text-lg font-bold uppercase text-white">Service Peak</h3>
                   <p className="text-xs text-primary font-medium italic">Current Stage: Rush Hour</p>
                 </div>
               </div>
@@ -178,7 +150,7 @@ const DayOneSimulator = () => {
                   </div>
                 </div>
                 <div className="pt-1">
-                  <h4 className="font-header text-lg font-bold uppercase text-slate-400">Closing</h4>
+                  <h3 className="font-header text-lg font-bold uppercase text-slate-400">Closing</h3>
                   <p className="text-xs text-slate-500">Clean, count and close out</p>
                 </div>
               </div>
@@ -205,7 +177,7 @@ const DayOneSimulator = () => {
                 <span className="bg-primary/20 text-[#F4793B] text-[10px] font-bold px-2 py-1 rounded uppercase tracking-widest mb-2 inline-block">
                   Scenario {scenario.id} of {scenarios.length}
                 </span>
-                <h1 className="font-header text-4xl font-bold uppercase text-white leading-none">{scenario.title}</h1>
+                <h2 className="font-header text-3xl font-bold uppercase text-white leading-none">{scenario.title}</h2>
               </div>
               <div className="text-right">
                 <p className="text-xs text-slate-500 uppercase font-bold tracking-tighter">Stress Level</p>
@@ -218,7 +190,7 @@ const DayOneSimulator = () => {
             </div>
 
             {/* Answer Options */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-3">
               {scenario.options.map((option) => {
                 const isSelected = selectedAnswer === option.id;
                 return (
@@ -261,13 +233,13 @@ const DayOneSimulator = () => {
                     : 'text-amber-500'
                 }`} />
                 <div>
-                  <h5 className={`font-bold uppercase tracking-wide ${
+                  <h3 className={`font-bold uppercase tracking-wide ${
                     scenario.options.find(o => o.id === selectedAnswer)?.correct
                       ? 'text-emerald-500'
                       : 'text-amber-500'
                   }`}>
                     {scenario.options.find(o => o.id === selectedAnswer)?.correct ? 'Excellent Choice!' : 'Not Quite!'}
-                  </h5>
+                  </h3>
                   <p className="text-sm text-slate-300 mt-1">{scenario.feedback}</p>
                 </div>
               </div>
@@ -289,16 +261,14 @@ const DayOneSimulator = () => {
         {/* Right Sidebar - Score */}
         <aside className="w-full lg:w-72 flex flex-col gap-6">
           <div className="smoke p-6 rounded-xl" data-testid="practice-score">
-            <h3 className="font-header text-xl font-bold uppercase mb-4 border-b border-steel pb-2">Your Score</h3>
+            <h2 className="font-header text-xl font-bold uppercase mb-4 border-b border-steel pb-2">Your Score</h2>
             <p className="text-2xl font-header font-bold text-primary">{strongAnswers} of {answered}</p>
             <p className="text-sm text-slate-400 mt-1">strong first answers</p>
             <p className="text-xs text-slate-400 mt-4">This is practice only. It does not predict your sales or reviews.</p>
           </div>
         </aside>
-      </main>
-
-      {/* Footer Navigation */}
-      <footer className="mt-auto smoke-bar border-t border-white/10 px-6 py-4 flex flex-col md:flex-row justify-between items-center gap-4">
+      </div>
+      <div className="smoke rounded-xl px-4 py-3 flex flex-col md:flex-row justify-between items-center gap-4">
         <button 
           onClick={handlePrevious}
           disabled={currentScenario === 0}
@@ -322,8 +292,8 @@ const DayOneSimulator = () => {
             <ChevronRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
           </button>
         </div>
-      </footer>
-    </div>
+      </div>
+    </PageShell>
   );
 };
 

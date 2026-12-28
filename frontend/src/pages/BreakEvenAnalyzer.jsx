@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { Truck, Upload, Save, Wallet, ShoppingBag, Calendar, Flag, CheckCircle, AlertTriangle, ArrowRight, Loader2, FileDown } from "lucide-react";
+import { Upload, Save, Wallet, ShoppingBag, Calendar, Flag, CheckCircle, AlertTriangle, ArrowRight, Loader2, FileDown } from "lucide-react";
 import { toast } from "sonner";
-import SEO from "@/components/SEO";
+import PageShell from "@/components/PageShell";
 import { apiClient } from "@/lib/api";
-import SupportLink from "@/components/SupportLink";
 import { analyzeBreakEven, formatDollars } from "@/lib/breakEven.mjs";
 import { readBreakEvenFile } from "@/lib/breakEvenImport.mjs";
 
@@ -106,100 +105,59 @@ const BreakEvenAnalyzer = () => {
   };
 
   return (
-    <div className="bg-transparent text-white font-work overflow-x-hidden antialiased min-h-screen">
-      <SEO 
-        title="Break-Even Analyzer"
-        description="Calculate your food truck break-even point. Model fixed costs, unit economics, and sales volume to understand your path to profitability."
-        url="/break-even"
-      />
-      <div className="relative flex min-h-screen flex-col">
-        {/* Header */}
-        <header className="sticky top-0 z-50 w-full border-b border-solid border-border-dark smoke-bar px-5 py-3 md:px-10">
-          <div className="mx-auto flex max-w-[1200px] items-center justify-between">
-            <div className="flex items-center gap-3 text-white">
-              <div className="flex items-center justify-center text-primary">
-                <Truck className="w-8 h-8" />
-              </div>
-              <Link to="/dashboard" className="text-lg font-bold leading-tight tracking-[-0.015em] uppercase hover:text-primary transition-colors">Foodtruck Apollo</Link>
-            </div>
-            <div className="hidden md:flex flex-1 justify-end gap-8 items-center">
-              <nav className="flex items-center gap-9">
-                <Link to="/dashboard" className="text-text-muted hover:text-primary text-sm font-medium transition-colors">Dashboard</Link>
-                <span className="text-white text-sm font-medium hover:text-primary transition-colors">Financials</span>
-                <Link to="/signature-dish" className="text-text-muted hover:text-primary text-sm font-medium transition-colors">Menu Builder</Link>
-              </nav>
-            </div>
-          </div>
-        </header>
-
-        {/* Main */}
-        <main className="flex-1 flex flex-col items-center w-full pb-20">
-          {/* Breadcrumb */}
-          <div className="w-full smoke-bar border-b border-white/10 py-4 px-4">
-            <div className="mx-auto max-w-[1200px] flex items-center gap-2 text-sm">
-              <Link to="/dashboard" className="text-text-muted hover:text-white">Financial Reality Check</Link>
-              <span className="text-border-dark">/</span>
-              <span className="text-primary font-semibold">Break-Even Analyzer</span>
-            </div>
-          </div>
-
-          {/* Title Section */}
-          <div className="w-full max-w-[1200px] px-4 md:px-6 py-10">
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-              <div className="flex flex-col gap-2">
-                <h1 className="text-white text-3xl md:text-4xl font-black uppercase tracking-tight">Break-Even Analyzer</h1>
-                <p className="text-text-muted text-lg max-w-2xl">Determine exactly how many burgers, tacos, or bowls you need to sell to cover your monthly costs. The starting numbers are examples: replace them with yours.</p>
-              </div>
-              <div className="flex flex-wrap gap-3">
-                <input
-                  ref={importInputRef}
-                  type="file"
-                  className="hidden"
-                  accept=".csv,.json,text/csv,application/json"
-                  onChange={onImportFile}
-                  data-testid="import-file-input"
-                />
-                <button 
-                  onClick={() => importInputRef.current?.click()}
-                  className="flex items-center gap-2 px-4 py-2 rounded-lg border border-border-dark bg-surface-dark text-text-muted hover:text-white hover:border-primary transition-colors text-sm font-medium"
-                  data-testid="import-data-btn"
-                >
-                  <Upload className="w-4 h-4" />
-                  Import Data
-                </button>
-                <button 
-                  onClick={handleExportPDF}
-                  disabled={isExporting}
-                  className="flex items-center gap-2 px-4 py-2 rounded-lg border border-border-dark bg-surface-dark text-text-muted hover:text-white hover:border-primary transition-colors text-sm font-medium disabled:opacity-50"
-                  data-testid="export-pdf-btn"
-                >
-                  {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileDown className="w-4 h-4" />}
-                  {isExporting ? "Exporting..." : "Export PDF"}
-                </button>
-                <button 
-                  onClick={handleSaveScenario}
-                  disabled={isSaving}
-                  className="flex items-center gap-2 px-4 py-2 rounded-lg border border-border-dark bg-surface-dark text-text-muted hover:text-white hover:border-primary transition-colors text-sm font-medium disabled:opacity-50"
-                >
-                  {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                  {isSaving ? "Saving..." : "Save Scenario"}
-                </button>
-              </div>
-            </div>
-          </div>
-
+    <PageShell
+      path="/break-even" wide
+      intro="Find how many plates you need to sell to cover your monthly costs. The starting numbers are examples: replace them with yours."
+      actions={
+        <>
+          <input
+            ref={importInputRef}
+            type="file"
+            className="hidden"
+            accept=".csv,.json,text/csv,application/json"
+            onChange={onImportFile}
+            data-testid="import-file-input"
+          />
+          <button 
+            onClick={() => importInputRef.current?.click()}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg border border-border-dark bg-surface-dark text-text-muted hover:text-white hover:border-primary transition-colors text-sm font-medium"
+            data-testid="import-data-btn"
+          >
+            <Upload className="w-4 h-4" />
+            Import Data
+          </button>
+          <button 
+            onClick={handleExportPDF}
+            disabled={isExporting}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg border border-border-dark bg-surface-dark text-text-muted hover:text-white hover:border-primary transition-colors text-sm font-medium disabled:opacity-50"
+            data-testid="export-pdf-btn"
+          >
+            {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileDown className="w-4 h-4" />}
+            {isExporting ? "Exporting..." : "Export PDF"}
+          </button>
+          <button 
+            onClick={handleSaveScenario}
+            disabled={isSaving}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg border border-border-dark bg-surface-dark text-text-muted hover:text-white hover:border-primary transition-colors text-sm font-medium disabled:opacity-50"
+          >
+            {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+            {isSaving ? "Saving..." : "Save Scenario"}
+          </button>
+        </>
+      }
+    >
           {/* Content Grid */}
-          <div className="w-full max-w-[1200px] px-4 md:px-6" id="break-even-report">
+          <div id="break-even-report">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
               {/* Left Column - Inputs */}
               <div className="lg:col-span-4 flex flex-col gap-6">
                 {/* Monthly Fixed Costs */}
                 <div className="smoke rounded-xl overflow-hidden" data-testid="fixed-costs-card">
                   <div className="p-4 border-b border-border-dark flex justify-between items-center bg-white/[0.04]">
-                    <h3 className="text-white font-bold uppercase tracking-wide text-sm flex items-center gap-2">
+                    <h2 className="text-white font-bold uppercase tracking-wide text-sm flex items-center gap-2">
                       <Wallet className="w-5 h-5 text-primary" />
                       Monthly Fixed Costs
-                    </h3>
+                    </h2>
                     <span className="text-xs text-text-muted bg-black/40 px-2 py-1 rounded border border-border-dark">You enter this</span>
                   </div>
                   <div className="p-6 flex flex-col gap-4">
@@ -225,10 +183,10 @@ const BreakEvenAnalyzer = () => {
                 {/* Unit Economics */}
                 <div className="smoke rounded-xl overflow-hidden" data-testid="unit-economics-card">
                   <div className="p-4 border-b border-border-dark flex justify-between items-center bg-white/[0.04]">
-                    <h3 className="text-white font-bold uppercase tracking-wide text-sm flex items-center gap-2">
+                    <h2 className="text-white font-bold uppercase tracking-wide text-sm flex items-center gap-2">
                       <ShoppingBag className="w-5 h-5 text-primary" />
                       Unit Economics
-                    </h3>
+                    </h2>
                   </div>
                   <div className="p-6 flex flex-col gap-5">
                     <div className="flex flex-col gap-1">
@@ -279,10 +237,10 @@ const BreakEvenAnalyzer = () => {
                 {/* Sales Volume */}
                 <div className="smoke rounded-xl overflow-hidden" data-testid="sales-volume-card">
                   <div className="p-4 border-b border-border-dark flex justify-between items-center bg-white/[0.04]">
-                    <h3 className="text-white font-bold uppercase tracking-wide text-sm flex items-center gap-2">
+                    <h2 className="text-white font-bold uppercase tracking-wide text-sm flex items-center gap-2">
                       <Calendar className="w-5 h-5 text-primary" />
                       Sales Volume
-                    </h3>
+                    </h2>
                   </div>
                   <div className="p-6 flex flex-col gap-5">
                     <div className="flex flex-col gap-1">
@@ -342,7 +300,7 @@ const BreakEvenAnalyzer = () => {
                     <div className="absolute right-0 top-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
                       <Flag className="w-16 h-16 text-primary" />
                     </div>
-                    <h4 className="text-text-muted text-xs uppercase font-bold tracking-wider mb-2">Break-Even Point</h4>
+                    <h3 className="text-text-muted text-xs uppercase font-bold tracking-wider mb-2">Break-Even Point</h3>
                     <div className="text-4xl font-black text-white mb-1 font-mono">{canBreakEven
                         ? <>{breakEvenUnits.toLocaleString()} <span className="text-sm font-medium text-text-muted font-work">units</span></>
                         : "None"}
@@ -354,12 +312,12 @@ const BreakEvenAnalyzer = () => {
                     </p>
                   </div>
                   <div className="smoke p-6 rounded-xl relative overflow-hidden">
-                    <h4 className="text-text-muted text-xs uppercase font-bold tracking-wider mb-2">Projected Sales</h4>
+                    <h3 className="text-text-muted text-xs uppercase font-bold tracking-wider mb-2">Projected Sales</h3>
                     <div className="text-4xl font-black text-white mb-1 font-mono">{projectedSales.toLocaleString()} <span className="text-sm font-medium text-text-muted font-work">units</span></div>
                     <p className="text-sm text-text-muted">Based on {operatingDays} days @ {avgCustomersPerDay} customers</p>
                   </div>
                   <div className="smoke p-6 rounded-xl relative overflow-hidden">
-                    <h4 className="text-text-muted text-xs uppercase font-bold tracking-wider mb-2">Est. Net Profit</h4>
+                    <h3 className="text-text-muted text-xs uppercase font-bold tracking-wider mb-2">Est. Net Profit</h3>
                     <div className={`text-2xl xl:text-3xl font-black mb-1 font-mono ${netProfit >= 0 ? 'text-green-500' : 'text-red-500'}`}>
                       {netProfit > 0 ? '+' : ''}{formatDollars(netProfit)}
                     </div>
@@ -370,7 +328,7 @@ const BreakEvenAnalyzer = () => {
                 {/* Performance Visualizer */}
                 <div className="smoke rounded-xl p-6 md:p-8 flex flex-col gap-8" data-testid="performance-visualizer">
                   <div className="flex justify-between items-end">
-                    <h3 className="text-white text-xl font-bold uppercase tracking-tight">Performance Visualizer</h3>
+                    <h2 className="text-white text-xl font-bold uppercase tracking-tight">Performance Visualizer</h2>
                     <div className="flex gap-4 text-xs">
                       <div className="flex items-center gap-2">
                         <div className="w-3 h-3 rounded-full bg-red-900/50 border border-red-500"></div>
@@ -409,7 +367,7 @@ const BreakEvenAnalyzer = () => {
                   {/* Analysis Grid */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-4">
                     <div>
-                      <h4 className="text-white font-bold mb-2">Reality Check</h4>
+                      <h3 className="text-white font-bold mb-2">Reality Check</h3>
                       <p className="text-text-muted text-sm leading-relaxed" data-testid="reality-check">
                         {!canBreakEven && "At these prices every plate loses money, so selling more makes the loss bigger."}
                         {canBreakEven && platesPerDay === null && "Enter your operating days to see how many plates you need each day."}
@@ -431,7 +389,7 @@ const BreakEvenAnalyzer = () => {
                       )}
                     </div>
                     <div>
-                      <h4 className="text-white font-bold mb-2">Detailed P&L Preview</h4>
+                      <h3 className="text-white font-bold mb-2">Detailed P&L Preview</h3>
                       <ul className="flex flex-col gap-2 text-sm">
                         <li className="flex justify-between items-center border-b border-border-dark pb-1">
                           <span className="text-text-muted">Total Revenue</span>
@@ -475,40 +433,7 @@ const BreakEvenAnalyzer = () => {
               </div>
             </div>
           </div>
-        </main>
-
-        {/* Footer */}
-        <footer className="w-full smoke-bar border-t border-white/10 py-12 px-4">
-          <div className="mx-auto flex max-w-[1200px] flex-col md:flex-row justify-between gap-10">
-            <div className="flex flex-col gap-4 max-w-xs">
-              <div className="flex items-center gap-2 text-white">
-                <Truck className="w-5 h-5 text-primary" />
-                <span className="font-bold text-lg uppercase tracking-tight">Foodtruck Apollo</span>
-              </div>
-              <p className="text-text-muted text-sm">Empowering culinary entrepreneurs to build sustainable, profitable mobile food businesses.</p>
-            </div>
-            <div className="flex gap-16 flex-wrap">
-              <div className="flex flex-col gap-4">
-                <h4 className="text-white font-bold uppercase text-sm tracking-wider">Platform</h4>
-                <Link to="/pricing" className="text-text-muted hover:text-primary text-sm transition-colors">Pricing</Link>
-                <Link to="/paper-trail" className="text-text-muted hover:text-primary text-sm transition-colors">Permit Map</Link>
-              </div>
-              <div className="flex flex-col gap-4">
-                <h4 className="text-white font-bold uppercase text-sm tracking-wider">Resources</h4>
-                <Link to="/scaling-prep" className="text-text-muted hover:text-primary text-sm transition-colors">Cost Calculator</Link>
-              </div>
-              <div className="flex flex-col gap-4">
-                <h4 className="text-white font-bold uppercase text-sm tracking-wider">Company</h4>
-                <SupportLink className="text-text-muted hover:text-primary text-sm transition-colors" />
-              </div>
-            </div>
-          </div>
-          <div className="mx-auto max-w-[1200px] mt-12 pt-8 border-t border-border-dark text-center md:text-left">
-            <p className="text-text-muted text-xs">© {new Date().getFullYear()} Foodtruck Apollo. All rights reserved.</p>
-          </div>
-        </footer>
-      </div>
-    </div>
+    </PageShell>
   );
 };
 

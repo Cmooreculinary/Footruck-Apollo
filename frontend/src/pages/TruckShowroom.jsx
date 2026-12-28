@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import PageShell from "@/components/PageShell";
 import PaintedVehicle from "@/components/PaintedVehicle";
 import { getPaintById, paintLayerFor } from "../config/paintCatalog";
 
@@ -49,31 +49,12 @@ const TruckShowroom = () => {
   );
 
   return (
-    <div className="min-h-screen bg-transparent text-zinc-100">
-
-      {/* Hero Header */}
-      <div
-        className="smoke-bar relative overflow-hidden border-b border-white/10"
-      >
-        <div className="max-w-7xl mx-auto px-6 py-14">
-          <Link
-            to="/paint-shop"
-            className="inline-flex items-center gap-1.5 text-xs text-zinc-500 hover:text-white transition-colors mb-8 group"
-          >
-            <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-0.5 transition-transform" />
-            Back to Paint Shop
-          </Link>
-          <h1 className="text-5xl md:text-6xl font-extrabold tracking-tight text-white leading-none mb-3">
-            Style Ideas
-          </h1>
-          <p className="text-lg text-zinc-400 max-w-xl">
-            30 names and food styles, each with its own truck and color. All free. Pick one to start from, then make it yours in the Paint Shop.
-          </p>
-        </div>
-      </div>
-
+    <PageShell
+      path="/truck-showroom" wide
+      intro="30 names and food styles, each with its own truck and color. All free. Pick one to start from, then make it yours in the Paint Shop."
+    >
       {/* Filter Bar */}
-      <div className="max-w-7xl mx-auto px-6 pt-8 pb-5">
+      <div>
         <div className="flex flex-wrap items-center gap-2 mb-3">
           {FILTERS.map(f => (
             <button
@@ -95,7 +76,7 @@ const TruckShowroom = () => {
       </div>
 
       {/* Truck Grid */}
-      <div className="max-w-7xl mx-auto px-6 pb-12">
+      <div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {filtered.map(truck => {
             const paint = getPaintById(truck.paint);
@@ -122,7 +103,7 @@ const TruckShowroom = () => {
                 {/* Card body */}
                 <div className="p-4 flex flex-col gap-3 flex-1">
                   <div>
-                    <h3 className="text-base font-bold leading-tight text-white">{truck.name}</h3>
+                    <h2 className="text-base font-bold leading-tight text-white">{truck.name}</h2>
                     <p className="text-xs text-zinc-500 mt-0.5">{truck.style}</p>
                     <p className="mt-1.5 flex items-center gap-1.5 text-xs text-zinc-300">
                       <span className="h-3 w-3 rounded-full border border-white/30" style={{ backgroundColor: paint.hex }} aria-hidden="true" />
@@ -142,7 +123,7 @@ const TruckShowroom = () => {
         </div>
       </div>
 
-    </div>
+    </PageShell>
   );
 };
 

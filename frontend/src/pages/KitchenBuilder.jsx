@@ -1,13 +1,14 @@
 import React, { useState, useRef, useEffect } from "react";
-import { Link } from "react-router-dom";
 import { 
-  Truck, Save, ArrowLeft, Search, AlertTriangle, CheckCircle, 
+  Save, Search, AlertTriangle, CheckCircle, 
   Loader2, Trash2, RotateCw, ZoomIn, ZoomOut,
   Flame, Snowflake, Wrench, Droplets, Wind, Coffee, UtensilsCrossed, Zap,
   Download, ChevronUp, ChevronDown, ChevronLeft, ChevronRight
 } from "lucide-react";
 import { toast } from "sonner";
 import SEO from "@/components/SEO";
+import AppHeader from "@/components/AppHeader";
+import { SiteFooter } from "@/components/PageShell";
 import EquipmentPlanDiagram from "@/components/EquipmentPlanDiagram";
 import { useAuth } from "@/contexts/AuthContext";
 import TruckPicker from "@/components/TruckPicker";
@@ -411,57 +412,44 @@ const KitchenBuilder = () => {
   return (
     <div className="min-h-screen bg-transparent text-white font-sans">
       <SEO 
-        title="Kitchen Builder - Equipment Layout"
+        title="Kitchen Builder - Foodtruck Apollo"
         description="Design your food truck kitchen layout. Click or drag commercial equipment, verify fit, and run practical planning checks."
         url="/kitchen-builder"
       />
       
-      {/* Header */}
-      <header className="smoke-bar border-b border-white/10 sticky top-0 z-50">
-        <div className="max-w-[1800px] mx-auto px-4 lg:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <Link to="/dashboard" className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-[#EC5B13] flex items-center justify-center">
-                <Truck className="w-4 h-4 text-white" />
-              </div>
-            </Link>
-            <div>
-              <h1 className="font-heading text-lg font-bold">Kitchen Builder</h1>
-            </div>
-          </div>
-          
-          <div className="flex items-center gap-4">
-            <Link to="/paint-shop" className="text-zinc-500 hover:text-white text-sm font-medium transition-colors flex items-center gap-1">
-              <ArrowLeft className="w-4 h-4" /> Paint Shop
-            </Link>
-            <span className="text-[#EC5B13] text-sm font-bold border-b-2 border-[#EC5B13] pb-1">Kitchen Builder</span>
-            <Link to="/dashboard" className="text-white/60 hover:text-white text-sm font-medium transition-colors">Dashboard</Link>
-          </div>
-          
-          <div className="flex items-center gap-3">
+      <AppHeader
+        title="Kitchen Builder"
+        actions={
+          <>
             <button
+              type="button"
               onClick={() => setShowValidation(!showValidation)}
-              className={`px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-all ${
-                validationIssues.length > 0 
-                  ? "bg-amber-500/20 text-amber-400 border border-amber-500/30" 
+              aria-expanded={showValidation}
+              aria-label={`${validationIssues.length} ${validationIssues.length === 1 ? "issue" : "issues"}`}
+              className={`flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-sm font-medium sm:px-4 ${
+                validationIssues.length > 0
+                  ? "bg-amber-500/20 text-amber-400 border border-amber-500/30"
                   : "bg-green-500/20 text-green-400 border border-green-500/30"
               }`}
             >
-              {validationIssues.length > 0 ? <AlertTriangle className="w-4 h-4" /> : <CheckCircle className="w-4 h-4" />}
-              {validationIssues.length} Issues
+              {validationIssues.length > 0 ? <AlertTriangle className="w-4 h-4" aria-hidden="true" /> : <CheckCircle className="w-4 h-4" aria-hidden="true" />}
+              {validationIssues.length}<span className="hidden sm:inline">{validationIssues.length === 1 ? "Issue" : "Issues"}</span>
             </button>
             <button
+              type="button"
               onClick={handleSave}
               disabled={isSaving || Boolean(loadError)}
-              className="text-[#0D0D0D] px-5 py-2.5 bg-[#EC5B13] rounded-lg text-sm font-bold uppercase tracking-wide hover:bg-[#EC5B13]/90 transition-all flex items-center gap-2 disabled:opacity-50"
+              aria-label={isSaving ? "Saving" : "Save layout"}
+              className="flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#EC5B13] px-3 text-sm font-bold text-[#0D0D0D] hover:bg-[#F2742F] disabled:opacity-50 sm:px-5"
               data-testid="save-layout-btn"
             >
-              {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              {isSaving ? "Saving..." : "Save Layout"}
+              {isSaving ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Save className="w-4 h-4" aria-hidden="true" />}
+              <span className="max-[359px]:hidden">{isSaving ? "Saving..." : "Save"}<span className="hidden sm:inline">{!isSaving && " Layout"}</span></span>
             </button>
-          </div>
-        </div>
-      </header>
+          </>
+        }
+      />
+      <main>
       {(wallet?.pro || truckChoice.trucks.length > 1) && (
         <div className="border-b border-white/5 px-4 lg:px-6 py-2"><TruckPicker {...truckChoice} hasUnsavedWork={unsaved && placedEquipment.length > 0} /></div>
       )}
@@ -476,7 +464,7 @@ const KitchenBuilder = () => {
 
       <div className="flex flex-col lg:flex-row max-w-[1800px] mx-auto">
         {/* Left Panel - Equipment Catalog */}
-        <aside className="order-2 lg:order-none w-full lg:w-[320px] shrink-0 border-r border-white/10 h-[60vh] lg:h-[calc(100vh-73px)] overflow-y-auto custom-scrollbar smoke-bar">
+        <aside className="order-2 lg:order-none w-full lg:w-[320px] shrink-0 border-r border-white/10 h-[60vh] lg:h-[calc(100vh-64px)] overflow-y-auto custom-scrollbar smoke-bar">
           {/* Search */}
           <div className="p-4 border-b border-white/10">
             <div className="relative">
@@ -554,7 +542,7 @@ const KitchenBuilder = () => {
         </aside>
 
         {/* Main Floor Plan Area */}
-        <main className="order-1 lg:order-none w-full lg:w-auto lg:flex-1 min-w-0 h-[460px] sm:h-[420px] lg:h-[calc(100vh-73px)] bg-black/30 relative overflow-hidden">
+        <div className="order-1 lg:order-none w-full lg:w-auto lg:flex-1 min-w-0 h-[460px] sm:h-[420px] lg:h-[calc(100vh-64px)] bg-black/30 relative overflow-hidden">
           {/* Toolbar */}
           <div className="absolute top-4 left-4 right-4 flex flex-wrap items-center justify-between gap-2 z-20">
             <div className="flex items-center gap-2">
@@ -668,6 +656,7 @@ const KitchenBuilder = () => {
                   <div
                     key={item.id}
                     role="button"
+                    data-drawn
                     tabIndex={0}
                     aria-pressed={isSelected}
                     draggable
@@ -718,10 +707,10 @@ const KitchenBuilder = () => {
           {/* Validation Panel */}
           {showValidation && (
             <div className="absolute bottom-4 left-4 right-4 bg-black/80 backdrop-blur-sm border border-white/20 rounded-lg p-4">
-              <h3 className="text-sm font-bold mb-2 flex items-center gap-2">
+              <h2 className="text-sm font-bold mb-2 flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 text-amber-400" />
                 Planning Checks
-              </h3>
+              </h2>
               <p className="text-[10px] text-white/60 mb-2">
                 Fit guidance only. This does not check gas, fire suppression, power, water or vehicle weight. Confirm final equipment, ventilation, fire, and health requirements with local authorities and licensed installers.
               </p>
@@ -737,13 +726,13 @@ const KitchenBuilder = () => {
               </div>
             </div>
           )}
-        </main>
+        </div>
 
         {/* Right Panel - Summary */}
-        <aside className="order-3 lg:order-none w-full lg:w-[280px] shrink-0 border-l border-white/10 lg:h-[calc(100vh-73px)] overflow-y-auto custom-scrollbar smoke-bar p-5">
+        <aside className="order-3 lg:order-none w-full lg:w-[280px] shrink-0 border-l border-white/10 lg:h-[calc(100vh-64px)] overflow-y-auto custom-scrollbar smoke-bar p-5">
           {/* Space Stats */}
           <div className="mb-6">
-            <h3 className="text-xs text-white/60 uppercase tracking-widest font-bold mb-3">Space Utilization</h3>
+            <h2 className="text-xs text-white/60 uppercase tracking-widest font-bold mb-3">Space Utilization</h2>
             <div className="bg-white/5 rounded-lg p-4">
               <div className="flex justify-between items-end mb-2">
                 <span className="text-4xl font-black text-[#EC5B13]">{utilization}%</span>
@@ -760,9 +749,9 @@ const KitchenBuilder = () => {
 
           {/* Equipment List */}
           <div className="mb-6">
-            <h3 className="text-xs text-white/60 uppercase tracking-widest font-bold mb-3">
+            <h2 className="text-xs text-white/60 uppercase tracking-widest font-bold mb-3">
               Equipment ({placedEquipment.length})
-            </h3>
+            </h2>
             <div className="space-y-2 max-h-60 overflow-y-auto">
               {placedEquipment.map(item => {
                 const equipData = equipmentById[item.equipmentId];
@@ -792,7 +781,7 @@ const KitchenBuilder = () => {
 
           {/* Total Cost */}
           <div className="mb-6">
-            <h3 className="text-xs text-white/60 uppercase tracking-widest font-bold mb-3">Estimated Cost</h3>
+            <h2 className="text-xs text-white/60 uppercase tracking-widest font-bold mb-3">Estimated Cost</h2>
             <div className="bg-[#EC5B13]/10 border border-[#EC5B13]/30 rounded-lg p-4">
               <p className="text-3xl font-black text-[#EC5B13]">${totalCost.toLocaleString()}</p>
               <p className="text-xs text-white/60 mt-1">Planning estimate for equipment only. Not a quote.</p>
@@ -812,6 +801,8 @@ const KitchenBuilder = () => {
           </div>
         </aside>
       </div>
+      </main>
+      <SiteFooter />
     </div>
   );
 };
