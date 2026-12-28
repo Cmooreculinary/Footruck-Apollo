@@ -6,18 +6,16 @@ import { useSummary } from "@/components/useSummary";
 import { useAuth } from "@/contexts/AuthContext";
 import { getPaintById, paintLayerFor } from "@/config/paintCatalog";
 import { SECTIONS } from "@/config/tools";
+import { vehicleById } from "@/config/vehicles";
 import { localDate } from "@/lib/permits.mjs";
 import { planSteps } from "@/lib/planSteps.mjs";
-
-// The six first trucks keep their photos at the top of the folder.
-const photoFor = (vehicle) => (/^truck_\d+$/.test(vehicle) ? `/trucks/${vehicle}.webp` : `/trucks/formats/${vehicle}.webp`);
 
 const YourTruck = ({ design }) => {
   const paint = getPaintById(design.paint_id);
   const name = design.name?.trim() || "Your truck";
   return (
     <Link to="/paint-shop" className="smoke flex items-center gap-3 overflow-hidden rounded-2xl p-3" data-testid="home-truck">
-      <PaintedVehicle photo={photoFor(design.vehicle)} layer={paintLayerFor(design.vehicle)} hex={paint.hex} alt={`${name} in ${paint.name}`} className="w-1/2 max-w-[260px] shrink-0 rounded-lg" />
+      <PaintedVehicle photo={vehicleById[design.vehicle].photo} layer={paintLayerFor(design.vehicle)} hex={paint.hex} alt={`${name} in ${paint.name}`} className="w-1/2 max-w-[260px] shrink-0 rounded-lg" />
       <span className="min-w-0">
         <span className="font-heading block break-words text-2xl leading-tight text-white">{name}</span>
         <span className="block text-sm text-zinc-400">{paint.name}</span>
@@ -76,7 +74,7 @@ const Dashboard = () => {
 
         <SavedWhere />
 
-        {summary?.design?.vehicle && <YourTruck design={summary.design} />}
+        {vehicleById[summary?.design?.vehicle] && <YourTruck design={summary.design} />}
 
         <section aria-labelledby="plan-heading">
           <h2 id="plan-heading" className="sr-only">Your steps</h2>

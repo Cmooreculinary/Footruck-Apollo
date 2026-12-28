@@ -4,6 +4,7 @@ import { Check, Coins, Palette, Layers, Type, Upload, Settings, RotateCcw, Save,
 import { toast } from "sonner";
 import api from "../lib/api";
 import { VEHICLE_FIT } from "@/config/vehicleFit";
+import { VEHICLES, vehicleById } from "@/config/vehicles";
 import VehiclePicker from "@/components/VehiclePicker";
 import PaintedVehicle from "@/components/PaintedVehicle";
 import PageShell, { SiteFooter, cardClass, primaryButton } from "@/components/PageShell";
@@ -20,161 +21,8 @@ import {
   paintMask,
 } from "../config/paintCatalog";
 
-// ============================================================================
-// VEHICLE LIBRARY - 6 original chassis + 15 foodservice formats, white on black
-// ============================================================================
-const TRUCK_MODELS = {
-  truck_01: {
-    id: "truck_01",
-    name: "Classic Step Van",
-    description: "Street food, BBQ, comfort food",
-    photo: "/trucks/truck_01.webp",
-    category: "Trucks & Vans",
-  },
-  truck_02: {
-    id: "truck_02", 
-    name: "Modern Step Van",
-    description: "Coffee, juice, health food, desserts",
-    photo: "/trucks/truck_02.webp",
-    category: "Trucks & Vans"
-  },
-  truck_03: {
-    id: "truck_03",
-    name: "Large Box Truck", 
-    description: "High-volume, catering, events",
-    photo: "/trucks/truck_03.webp",
-    category: "Trucks & Vans"
-  },
-  truck_04: {
-    id: "truck_04",
-    name: "Compact Truck",
-    description: "Urban tight spaces, lunch rush", 
-    photo: "/trucks/truck_04.webp",
-    category: "Trucks & Vans"
-  },
-  truck_05: {
-    id: "truck_05",
-    name: "Retro Trailer",
-    description: "Premium, wine, artisan, brunch",
-    photo: "/trucks/truck_05.webp",
-    category: "Trailers"
-  },
-  truck_06: {
-    id: "truck_06",
-    name: "Open-Air Trailer",
-    description: "Farmers markets, festivals",
-    photo: "/trucks/truck_06.webp",
-    category: "Trailers"
-  },
-  concession_trailer: {
-    id: "concession_trailer",
-    name: "Concession Trailer",
-    description: "Fairs, events, towable full kitchen",
-    photo: "/trucks/formats/concession_trailer.webp",
-    category: "Trailers"
-  },
-  euro_street_trailer: {
-    id: "euro_street_trailer",
-    name: "Street-Food Trailer",
-    description: "Markets, crepes, coffee, festivals",
-    photo: "/trucks/formats/euro_street_trailer.webp",
-    category: "Trailers"
-  },
-  taqueria_trailer: {
-    id: "taqueria_trailer",
-    name: "Taqueria Trailer",
-    description: "Tacos, grills, street corners",
-    photo: "/trucks/formats/taqueria_trailer.webp",
-    category: "Trailers"
-  },
-  kei_kitchen_car: {
-    id: "kei_kitchen_car",
-    name: "Kei Kitchen Car",
-    description: "Compact menus, narrow streets",
-    photo: "/trucks/formats/kei_kitchen_car.webp",
-    category: "Trucks & Vans"
-  },
-  electric_kitchen_van: {
-    id: "electric_kitchen_van",
-    name: "Electric Kitchen Van",
-    description: "Quiet city service, short menus",
-    photo: "/trucks/formats/electric_kitchen_van.webp",
-    category: "Trucks & Vans"
-  },
-  three_wheel_micro_truck: {
-    id: "three_wheel_micro_truck",
-    name: "Three-Wheel Micro Truck",
-    description: "Espresso, gelato, small events",
-    photo: "/trucks/formats/three_wheel_micro_truck.webp",
-    category: "Carts & Trikes"
-  },
-  food_trike: {
-    id: "food_trike",
-    name: "Food Trike",
-    description: "Street food, markets, tight streets",
-    photo: "/trucks/formats/food_trike.webp",
-    category: "Carts & Trikes"
-  },
-  food_cart: {
-    id: "food_cart",
-    name: "Mobile Food Cart",
-    description: "Street food, snacks, sidewalks",
-    photo: "/trucks/formats/food_cart.webp",
-    category: "Carts & Trikes"
-  },
-  solar_ecargo_cart: {
-    id: "solar_ecargo_cart",
-    name: "Solar E-Cargo Cart",
-    description: "Coffee, snacks, pedestrian areas",
-    photo: "/trucks/formats/solar_ecargo_cart.webp",
-    category: "Carts & Trikes"
-  },
-  open_kiosk: {
-    id: "open_kiosk",
-    name: "Open Kiosk",
-    description: "Home-style meals, counter service",
-    photo: "/trucks/formats/open_kiosk.webp",
-    category: "Kiosks & Pods"
-  },
-  prefab_kiosk_pod: {
-    id: "prefab_kiosk_pod",
-    name: "Prefab Kiosk Pod",
-    description: "Fixed spots, food parks, walk-up",
-    photo: "/trucks/formats/prefab_kiosk_pod.webp",
-    category: "Kiosks & Pods"
-  },
-  event_pod: {
-    id: "event_pod",
-    name: "Event Pod",
-    description: "Hot climates, premium events",
-    photo: "/trucks/formats/event_pod.webp",
-    category: "Kiosks & Pods"
-  },
-  self_service_pod: {
-    id: "self_service_pod",
-    name: "Self-Service Pod",
-    description: "Grab-and-go, campuses, offices",
-    photo: "/trucks/formats/self_service_pod.webp",
-    category: "Kiosks & Pods"
-  },
-  container_20ft: {
-    id: "container_20ft",
-    name: "20ft Container Kitchen",
-    description: "Food parks, semi-permanent sites",
-    photo: "/trucks/formats/container_20ft.webp",
-    category: "Containers"
-  },
-  container_40ft: {
-    id: "container_40ft",
-    name: "40ft Container Hub",
-    description: "Multi-window, high-volume sites",
-    photo: "/trucks/formats/container_40ft.webp",
-    category: "Containers"
-  }
-};
-
 const PICKER_MODELS = Object.fromEntries(
-  Object.values(TRUCK_MODELS).map((model) => [model.id, { ...model, paintLayer: paintLayerFor(model.id) }]),
+  VEHICLES.map((model) => [model.id, { ...model, paintLayer: paintLayerFor(model.id) }]),
 );
 
 // ============================================================================
@@ -296,7 +144,7 @@ const DraggableElement = ({ canvasRef, x, y, onDrag, children }) => {
 // The photo in the chosen paint, with upgrades drawn over it.
 // ============================================================================
 const TruckCanvas = ({ state, onDragText, onDragLogo }) => {
-  const truckModel = TRUCK_MODELS[state.truckModel] || TRUCK_MODELS.truck_01;
+  const truckModel = vehicleById[state.truckModel] || vehicleById.truck_01;
   const fit = VEHICLE_FIT[truckModel.id];
   const wrapPattern = WRAP_PATTERNS[state.wrapPattern];
   const paint = getPaintById(state.paintId);
@@ -723,7 +571,7 @@ const PaintShop = () => {
         if (current) {
           // Arriving from a style idea: start on that truck and color, still unsaved.
           const { truckModel, paintId } = styleIdea.current || {};
-          if (!loadFailed && TRUCK_MODELS[truckModel]) {
+          if (!loadFailed && vehicleById[truckModel]) {
             const paint = PAINT_CATALOG.find((item) => item.id === paintId);
             updateState({ truckModel, ...(paint && { paintId: paint.id, primaryColor: paint.hex }) });
             styleIdea.current = null;

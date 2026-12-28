@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { VEHICLES } from "../config/vehicles.js";
+import { OLD_KITCHEN_SIZES, VEHICLE_SIZES } from "../config/vehicleSizes.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
 const frontendRoot = join(currentDirectory, "..", "..");
@@ -44,27 +46,25 @@ test("the panel chefs are invented characters with an era no later than the 1980
   assert.equal(eras.every((era) => era <= 1980), true);
 });
 
-test("Paint Shop offers 21 vehicles, each with a real local photo", () => {
-  const paintShop = readSource("src", "pages", "PaintShop.jsx");
-  const block = paintShop.match(/const TRUCK_MODELS = \{([\s\S]*?)\n\};/)?.[1] || "";
-  const ids = [...block.matchAll(/\n\s+id:\s*"([^"]+)"/g)].map((match) => match[1]);
-  const keys = [...block.matchAll(/\n  ([a-z0-9_]+): \{/g)].map((match) => match[1]);
-  const photos = [...block.matchAll(/photo:\s*"([^"]+)"/g)].map((match) => match[1]);
+test("Paint Shop offers 21 vehicles, each with a real local photo and an inside size", () => {
+  const ids = VEHICLES.map((vehicle) => vehicle.id);
+  const photos = VEHICLES.map((vehicle) => vehicle.photo);
 
   assert.equal(ids.length, 21);
-  assert.deepEqual(ids, keys, "Each vehicle id must match its key.");
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(photos.length, ids.length);
   assert.equal(new Set(photos).size, photos.length, "No two vehicles may share a photo.");
+  assert.deepEqual(Object.keys(VEHICLE_SIZES), ids, "Each vehicle needs a size to plan a kitchen with.");
   for (const photo of photos) {
     assert.equal(existsSync(join(frontendRoot, "public", photo)), true, `${photo} must exist.`);
   }
+  for (const [id, size] of [...Object.entries(VEHICLE_SIZES), ...Object.entries(OLD_KITCHEN_SIZES)]) {
+    assert.ok(size.width >= size.depth && size.depth >= 30 && size.width <= 480, `${id} has an unlikely size.`);
+  }
+  for (const { vehicle } of Object.values(OLD_KITCHEN_SIZES)) assert.ok(ids.includes(vehicle));
 });
 
 test("every vehicle can be shown in any paint color", () => {
   const paintShop = readSource("src", "pages", "PaintShop.jsx");
-  const block = paintShop.match(/const TRUCK_MODELS = \{([\s\S]*?)\n\};/)?.[1] || "";
-  const vehicles = [...block.matchAll(/id:\s*"([^"]+)"[\s\S]*?photo:\s*"([^"]+)"/g)];
   const webp = (...parts) => {
     const image = readFileSync(join(frontendRoot, "public", ...parts));
     const chunk = image.toString("ascii", 12, 16);
@@ -75,8 +75,7 @@ test("every vehicle can be shown in any paint color", () => {
     return { alpha: false, size: [image.readUInt16LE(26) & 0x3fff, image.readUInt16LE(28) & 0x3fff] };
   };
 
-  assert.equal(vehicles.length, 21);
-  for (const [, id, photo] of vehicles) {
+  for (const { id, photo } of VEHICLES) {
     const layer = webp("trucks", "paint", `${id}.webp`);
     assert.equal(layer.alpha, true, `${id} paint layer needs transparency.`);
     assert.deepEqual(layer.size, webp(photo).size, `${id} paint layer must match its photo.`);
@@ -194,18 +193,11 @@ test("Trench Design fonts and colors are in place; retired fonts and colors are 
   assert.equal(/e8592f|0b0f17/i.test(app + allCss), false);
 });
 
-test("every chassis has one of the five vehicle categories and none is locked", () => {
-  const paintShop = readSource("src", "pages", "PaintShop.jsx");
-  const block = paintShop.match(/const TRUCK_MODELS = \{([\s\S]*?)\n\};/)?.[1] || "";
-  const entries = [...block.matchAll(/\n  [a-z0-9_]+: \{([\s\S]*?)\n  \}/g)].map((match) => match[1]);
+test("every vehicle has one of the five categories and none is locked", () => {
   const counts = {};
-
-  assert.equal(entries.length, 21);
-  for (const entry of entries) {
-    const category = entry.match(/category:\s*"([^"]+)"/)?.[1];
-    assert.ok(category, "Every vehicle must have a category.");
-    counts[category] = (counts[category] || 0) + 1;
-    assert.equal(/\blocked\b/.test(entry), false);
+  for (const vehicle of VEHICLES) {
+    counts[vehicle.category] = (counts[vehicle.category] || 0) + 1;
+    assert.equal("locked" in vehicle, false);
   }
   assert.deepEqual(counts, {
     "Trucks & Vans": 6,
