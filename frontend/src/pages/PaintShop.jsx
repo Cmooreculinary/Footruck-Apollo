@@ -1,16 +1,21 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
-import { Check, Coins, Palette, Layers, Type, Upload, Settings, RotateCcw, Save, Truck, X } from "lucide-react";
+import { Check, Coins, Palette, Layers, Type, Upload, Settings, RotateCcw, Save, Truck, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { VEHICLE_FIT } from "@/config/vehicleFit";
 import { VEHICLES, vehicleById } from "@/config/vehicles";
 import VehiclePicker from "@/components/VehiclePicker";
 import PaintedVehicle from "@/components/PaintedVehicle";
-import PageShell, { SiteFooter, cardClass, primaryButton } from "@/components/PageShell";
+import PageShell, { SiteFooter, cardClass, fieldClass, primaryButton, secondaryButton } from "@/components/PageShell";
 import AppHeader from "@/components/AppHeader";
 import SEO from "@/components/SEO";
 import TruckPicker from "@/components/TruckPicker";
+import Dialog from "@/components/Dialog";
+import SaveStatus from "@/components/SaveStatus";
+import useSavedWork from "@/hooks/useSavedWork";
+import { LOGO_ACCEPT, prepareLogo } from "@/lib/logoImage";
+import { undoToast } from "@/lib/undoToast";
 import { useWallet } from "@/hooks/useWallet";
 import { useTrucks } from "@/hooks/useTrucks";
 import {
@@ -80,6 +85,8 @@ const LETTERING_FONTS = {
 // ============================================================================
 // DRAGGABLE ELEMENT — For moving text & logos on the canvas
 // ============================================================================
+const LETTER_COLORS = [["#FFFFFF", "White"], ["#000000", "Black"], ["#EC5B13", "Orange"], ["#FFD700", "Gold"], ["#FF0000", "Red"], ["#00FF00", "Green"], ["#0000FF", "Blue"], ["#FF00FF", "Pink"]];
+
 const DraggableElement = ({ canvasRef, x, y, onDrag, children }) => {
   const [dragging, setDragging] = React.useState(false);
   const offsetRef = React.useRef({ ox: 0, oy: 0 });
@@ -179,8 +186,8 @@ const TruckCanvas = ({ state, onDragText, onDragLogo }) => {
         </div>
       )}
       {imgError && (
-        <div className="absolute inset-0 flex items-center justify-center z-20 text-zinc-500 text-sm">
-          Failed to load truck image
+        <div className="absolute inset-0 flex items-center justify-center z-20 text-zinc-400 text-sm">
+          The vehicle photo did not load
         </div>
       )}
 
@@ -315,7 +322,7 @@ const TruckCanvas = ({ state, onDragText, onDragLogo }) => {
           </div>
         </DraggableElement>
       )}
-      {state.businessName.trim() && (
+      {state.sideName && state.businessName.trim() && (
         <DraggableElement
           canvasRef={canvasRef}
           x={state.letteringX || 50}
@@ -377,10 +384,11 @@ const ControlTabs = ({ activeTab, setActiveTab, barRef }) => {
         <button
           key={tab.id}
           onClick={() => setActiveTab(tab.id)}
-          className={`flex-1 min-w-[52px] py-3 px-1 flex flex-col items-center gap-1 transition-colors text-xs font-medium
+          aria-pressed={activeTab === tab.id}
+          className={`flex-1 min-w-[44px] py-3 px-1 flex flex-col items-center gap-1 transition-colors text-xs font-medium
             ${activeTab === tab.id
               ? "text-[#F4793B] border-b-2 border-[#EC5B13] bg-[#EC5B13]/5"
-              : "text-zinc-500 hover:text-zinc-300 hover:bg-white/[0.02]"}`}
+              : "text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.02]"}`}
           data-testid={`tab-${tab.id}`}
         >
           <tab.icon className="w-4 h-4" />
@@ -393,11 +401,11 @@ const ControlTabs = ({ activeTab, setActiveTab, barRef }) => {
 
 // ============================================================================
 // TRUCK UPGRADES
-// Every upgrade can be tried for free. Keeping it costs simulated capital, and
+// Every upgrade can be tried for free. Keeping it costs practice money, and
 // the server refuses to save a design that uses an upgrade the owner lacks.
 // ============================================================================
 const usedUpgrades = (state) => [
-  state.businessName.trim() && "lettering",
+  state.sideName && state.businessName.trim() && "lettering",
   state.logoUrl && "logo",
   state.racingStripeEnabled && "stripe",
   state.awningEnabled && "awning",
@@ -406,32 +414,41 @@ const usedUpgrades = (state) => [
   state.wrapPattern !== "none" && "wrap",
 ].filter(Boolean);
 
+// What each one needs, said before it is bought.
+const NEEDS = {
+  wrap: "Pick a pattern. It covers the bodywork.",
+  lettering: "Paints your business name on the side. You type the name here.",
+  logo: "You need your own picture: JPG, PNG, WebP or SVG.",
+  stripe: "Needs nothing else.",
+  awning: "Needs nothing else.",
+  underglow: "Needs nothing else.",
+  sign: "Your name on the sign is included, so you do not need Truck lettering for it. With no name it says OPEN.",
+};
+
+const money = (value) => value.toLocaleString("en-US");
+
 const UpgradeBar = ({ id, wallet, onBuy, buying }) => {
   const upgrade = wallet?.upgrades.find((item) => item.id === id);
-  if (!upgrade) {
-    return (
-      <p className="rounded-lg bg-white/[0.04] p-3 text-xs text-zinc-400">
-        Try it out. <Link to="/login" className="text-[#F4793B] underline">Sign in</Link> to buy it with your free 10,000 in simulated capital.
-      </p>
-    );
-  }
+  if (!upgrade) return <p className="text-sm text-zinc-400">{NEEDS[id]}</p>;
   if (upgrade.owned) {
     return (
-      <p className="flex items-center gap-1.5 text-xs font-semibold text-green-400" data-testid={`owned-${id}`}>
-        <Check className="h-4 w-4" /> {upgrade.name}: yours
+      <p className="flex items-center gap-1.5 text-sm font-semibold text-green-400" data-testid={`owned-${id}`}>
+        <Check className="h-4 w-4 shrink-0" aria-hidden="true" /> {upgrade.name}: yours
       </p>
     );
   }
   const short = upgrade.cost - wallet.balance;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#EC5B13]/25 bg-[#EC5B13]/[0.07] p-3">
-      <p className="text-xs text-zinc-300">
-        {upgrade.name}: {upgrade.cost.toLocaleString()} capital
-        <span className="block text-zinc-500">{short > 0 ? `You need ${short.toLocaleString()} more.` : "Try it first, then buy it to keep it."}</span>
+    <div className="flex items-center justify-between gap-3 rounded-lg border border-[#EC5B13]/25 bg-[#EC5B13]/[0.07] p-3">
+      <p className="min-w-0 text-sm text-zinc-200">
+        {upgrade.name}: <span className="font-mono">{money(upgrade.cost)}</span>
+        <span className="mt-1 block text-xs text-zinc-300">{NEEDS[id]}</span>
+        <span className="mt-1 block text-xs text-zinc-400">{short > 0 ? `You need ${money(short)} more.` : "Try it for free. Buy it to save it."}</span>
       </p>
       <button
         type="button" disabled={short > 0 || Boolean(buying)} onClick={() => onBuy(upgrade)} data-testid={`buy-${id}`}
-        className="min-h-[44px] rounded-lg bg-[#EC5B13] px-4 text-xs font-bold text-[#0D0D0D] hover:bg-[#F2742F] disabled:opacity-40"
+        aria-label={`Buy ${upgrade.name}`}
+        className="min-h-[44px] shrink-0 rounded-lg bg-[#EC5B13] px-4 text-sm font-bold text-[#0D0D0D] hover:bg-[#F2742F] disabled:opacity-40"
       >
         {buying === id ? "Buying…" : "Buy"}
       </button>
@@ -447,6 +464,130 @@ const Toggle = ({ label, on, onChange }) => (
   </button>
 );
 
+const Extra = ({ title, switchLabel = title, on, onChange, upgrade, children }) => (
+  <div className="space-y-3 rounded-lg bg-white/[0.04] p-4">
+    <div className="flex items-center justify-between gap-2">
+      <h3 className="text-sm font-semibold text-zinc-200">{title}</h3>
+      <Toggle label={switchLabel} on={on} onChange={onChange} />
+    </div>
+    <UpgradeBar {...upgrade} />
+    {on && children && <div className="space-y-3 border-t border-white/10 pt-3">{children}</div>}
+  </div>
+);
+
+const Choices = ({ label, options, value, onChange }) => (
+  <div role="group" aria-label={label} className="flex gap-2">
+    {options.map(([key, name]) => (
+      <button
+        key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)}
+        className={`min-h-[44px] flex-1 rounded-lg border text-sm ${value === key ? "border-[#EC5B13] bg-[#EC5B13]/10 text-[#F4793B]" : "border-white/10 text-zinc-300"}`}
+      >
+        {name}
+      </button>
+    ))}
+  </div>
+);
+
+const ColorField = ({ label, value, onChange }) => (
+  <label className="flex items-center gap-3 text-sm text-zinc-300">
+    {label}
+    <input type="color" value={value} onChange={(event) => onChange(event.target.value)} className="h-11 w-14 cursor-pointer rounded" />
+  </label>
+);
+
+const NameField = ({ id, label, value, onChange, testId }) => (
+  <div>
+    <label htmlFor={id} className="mb-2 block text-sm text-zinc-300">{label}</label>
+    <input
+      id={id} type="text" value={value} maxLength={28} autoComplete="off" data-testid={testId}
+      onChange={(event) => onChange(event.target.value.slice(0, 28))}
+      placeholder="Your business name" className={fieldClass}
+    />
+    <span className="mt-1 block text-xs text-zinc-400">{value.length}/28</span>
+  </div>
+);
+
+const Slider = ({ label, ...input }) => (
+  <label className="block text-sm text-zinc-300">
+    {label}
+    <input type="range" className="mt-1 min-h-[44px] w-full accent-[#EC5B13]" {...input} />
+  </label>
+);
+
+// A saved design as the screen holds it.
+const fromSaved = (design) => {
+  const paint = getPaintById(design.paint_id || getPaintIdByHex(design.primary_color));
+  const prev = DEFAULT_TRUCK;
+  return {
+    ...prev,
+    paintId: paint.id,
+    primaryColor: paint.hex,
+    businessName: design.business_name || "",
+    sideName: Boolean(design.lettering_font),
+    logoUrl: design.logo_url || null,
+    truckModel: design.base_model || prev.truckModel,
+    wrapPattern: design.wrap_id || "none",
+    wrapOpacity: design.wrap_opacity ?? prev.wrapOpacity,
+    letteringFont: design.lettering_font || prev.letteringFont,
+    letteringColor: design.lettering_color || prev.letteringColor,
+    letteringSize: design.lettering_size ?? prev.letteringSize,
+    letteringX: design.lettering_x ?? prev.letteringX,
+    letteringY: design.lettering_y ?? prev.letteringY,
+    letteringOutline: design.lettering_outline || prev.letteringOutline,
+    letterSpacing: design.letter_spacing || prev.letterSpacing,
+    awningEnabled: Boolean(design.awning),
+    awningStyle: design.awning || prev.awningStyle,
+    awningColor: design.awning_color || prev.awningColor,
+    lightsEnabled: design.accessories?.includes("led_underglow") || false,
+    lightsColor: design.lights_color || prev.lightsColor,
+    signageEnabled: design.accessories?.includes("roof_signage") || false,
+    signageIlluminated: design.signage_illuminated ?? prev.signageIlluminated,
+    racingStripeEnabled: design.accessories?.includes("racing_stripe") || false,
+    racingStripeColor: design.racing_stripe_color || prev.racingStripeColor,
+    racingStripeWidth: design.racing_stripe_width || prev.racingStripeWidth,
+    logoX: design.logo_x ?? prev.logoX,
+    logoY: design.logo_y ?? prev.logoY,
+    logoScale: design.logo_scale ?? prev.logoScale,
+    logoRotation: design.logo_rotation ?? prev.logoRotation,
+  };
+};
+
+const toSaved = (state) => {
+  const used = usedUpgrades(state);
+  const has = (id) => used.includes(id);
+  return {
+    paint_id: state.paintId,
+    primary_color: state.primaryColor,
+    accent_color: "#2C2C2C",
+    finish_type: "CATALOG",
+    base_model: state.truckModel,
+    business_name: state.businessName.trim(),
+    lettering_font: has("lettering") ? state.letteringFont : null,
+    lettering_color: state.letteringColor,
+    lettering_size: state.letteringSize,
+    lettering_outline: state.letteringOutline,
+    letter_spacing: state.letterSpacing,
+    lettering_x: state.letteringX,
+    lettering_y: state.letteringY,
+    logo_url: state.logoUrl,
+    logo_x: state.logoX,
+    logo_y: state.logoY,
+    logo_scale: state.logoScale,
+    logo_rotation: state.logoRotation,
+    wrap_id: has("wrap") ? state.wrapPattern : null,
+    wrap_opacity: state.wrapOpacity,
+    awning: has("awning") ? state.awningStyle : null,
+    awning_color: state.awningColor,
+    lights_color: state.lightsColor,
+    signage_illuminated: state.signageIlluminated,
+    racing_stripe_color: state.racingStripeColor,
+    racing_stripe_width: state.racingStripeWidth,
+    accessories: [
+      has("underglow") && "led_underglow", has("sign") && "roof_signage", has("stripe") && "racing_stripe",
+    ].filter(Boolean),
+  };
+};
+
 const DEFAULT_TRUCK = {
   truckModel: "truck_01",
   paintId: 2,
@@ -459,6 +600,7 @@ const DEFAULT_TRUCK = {
   logoScale: 1,
   logoRotation: 0,
   businessName: "",
+  sideName: false,
   letteringFont: "GOTHIC",
   letteringColor: "#FFFFFF",
   letteringSize: 3,
@@ -483,108 +625,64 @@ const DEFAULT_TRUCK = {
 // ============================================================================
 const PaintShop = () => {
   const navigate = useNavigate();
-  // A truck and color picked on the Style Ideas screen. Used once, so a reload shows the saved design again.
+  // A vehicle and color picked on the Style Ideas screen. Used once, so a reload shows the design again.
   const location = useLocation();
   const styleIdea = React.useRef(location.state);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
-  const [loadAttempt, setLoadAttempt] = useState(0);
-  const [isSaving, setIsSaving] = useState(false);
   const [activeTab, setActiveTab] = useState("model");
   const tabsRef = React.useRef(null);
   const panelRef = React.useRef(null);
-  const { wallet, setWallet } = useWallet();
+  const { wallet, setWallet, reload: reloadWallet, error: walletError } = useWallet();
   const truckChoice = useTrucks();
   const { truckId, ready: trucksReady } = truckChoice;
   const [buying, setBuying] = useState("");
-  // The exact design the server holds. Any change makes a new object, so it no longer matches.
-  const [savedState, setSavedState] = useState(null);
+  const [offer, setOffer] = useState(null);
+  const [ideaName, setIdeaName] = useState("");
+  const [readingLogo, setReadingLogo] = useState(false);
 
-  // Truck State - All customization options
-  const [truckState, setTruckState] = useState(DEFAULT_TRUCK);
-  
+  const work = useSavedWork({
+    key: `paint:${trucksReady ? truckId || "first" : "waiting"}`,
+    load: () => (trucksReady ? api.getLatestTruckDesign(truckId) : new Promise(() => {})),
+    fromSaved,
+    initial: DEFAULT_TRUCK,
+    save: async (state) => {
+      const missing = (wallet?.upgrades || []).filter((item) => usedUpgrades(state).includes(item.id) && !item.owned);
+      if (missing.length) {
+        toast.error("Not saved yet", {
+          description: `Buy or switch off: ${missing.map((item) => item.name).join(", ")}.`,
+        });
+        return false;
+      }
+      await api.saveTruckDesign(toSaved(state), truckId);
+      return true;
+    },
+  });
+  const truckState = work.value;
+  const setTruckState = work.setValue;
+
   // Update truck state helper - instant, no debounce
   const updateState = useCallback((updates) => {
     setTruckState(prev => (
       Object.entries(updates).every(([key, value]) => prev[key] === value) ? prev : { ...prev, ...updates }
     ));
-  }, []);
-  
-  // Load saved design on mount
+  }, [setTruckState]);
+
+  // Arriving from a style idea: that vehicle, color and name, still unsaved, with a way back.
   useEffect(() => {
-    if (!trucksReady) return undefined;
-    let current = true;
-    const loadDesign = async () => {
-      setIsLoading(true);
-      setLoadError("");
-      setSavedState(null);
-      let loadFailed = false;
-      try {
-        const savedDesign = await api.getLatestTruckDesign(truckId);
-        if (!current) return;
-        setTruckState(DEFAULT_TRUCK);
-        if (savedDesign) {
-          const savedPaintId = savedDesign.paint_id || getPaintIdByHex(savedDesign.primary_color);
-          const savedPaint = getPaintById(savedPaintId);
-          const prev = DEFAULT_TRUCK;
-          const loaded = {
-            ...prev,
-            paintId: savedPaint.id,
-            primaryColor: savedPaint.hex,
-            businessName: savedDesign.lettering_font ? savedDesign.business_name : "",
-            logoUrl: savedDesign.logo_url || null,
-            truckModel: savedDesign.base_model || prev.truckModel,
-            wrapPattern: savedDesign.wrap_id || "none",
-            wrapOpacity: savedDesign.wrap_opacity ?? prev.wrapOpacity,
-            letteringFont: savedDesign.lettering_font || prev.letteringFont,
-            letteringColor: savedDesign.lettering_color || prev.letteringColor,
-            letteringSize: savedDesign.lettering_size ?? prev.letteringSize,
-            letteringX: savedDesign.lettering_x ?? prev.letteringX,
-            letteringY: savedDesign.lettering_y ?? prev.letteringY,
-            letteringOutline: savedDesign.lettering_outline || prev.letteringOutline,
-            letterSpacing: savedDesign.letter_spacing || prev.letterSpacing,
-            awningEnabled: !!savedDesign.awning,
-            awningStyle: savedDesign.awning || prev.awningStyle,
-            awningColor: savedDesign.awning_color || prev.awningColor,
-            lightsEnabled: savedDesign.accessories?.includes("led_underglow") || false,
-            lightsColor: savedDesign.lights_color || prev.lightsColor,
-            signageEnabled: savedDesign.accessories?.includes("roof_signage") || false,
-            signageIlluminated: savedDesign.signage_illuminated ?? prev.signageIlluminated,
-            racingStripeEnabled: savedDesign.accessories?.includes("racing_stripe") || false,
-            racingStripeColor: savedDesign.racing_stripe_color || prev.racingStripeColor,
-            racingStripeWidth: savedDesign.racing_stripe_width || prev.racingStripeWidth,
-            logoX: savedDesign.logo_x ?? prev.logoX,
-            logoY: savedDesign.logo_y ?? prev.logoY,
-            logoScale: savedDesign.logo_scale ?? prev.logoScale,
-            logoRotation: savedDesign.logo_rotation ?? prev.logoRotation,
-          };
-          setTruckState(loaded);
-          setSavedState(loaded);
-        }
-      } catch (error) {
-        // Signed-out visitors start from the plain truck. Anything else must load before it can be saved over.
-        if (current && error.status !== 401) {
-          setLoadError(error.message);
-          loadFailed = true;
-        }
-      } finally {
-        if (current) {
-          // Arriving from a style idea: start on that truck and color, still unsaved.
-          const { truckModel, paintId } = styleIdea.current || {};
-          if (!loadFailed && vehicleById[truckModel]) {
-            const paint = PAINT_CATALOG.find((item) => item.id === paintId);
-            updateState({ truckModel, ...(paint && { paintId: paint.id, primaryColor: paint.hex }) });
-            styleIdea.current = null;
-            navigate(".", { replace: true, state: null });
-          }
-          setIsLoading(false);
-        }
-      }
-    };
-    
-    loadDesign();
-    return () => { current = false; };
-  }, [truckId, trucksReady, updateState, loadAttempt, navigate]);
+    if (work.status !== "ready" || !styleIdea.current) return;
+    const { truckModel, paintId } = styleIdea.current;
+    const name = String(styleIdea.current.name || "").slice(0, 28);
+    styleIdea.current = null;
+    navigate(".", { replace: true, state: null });
+    if (!vehicleById[truckModel]) return;
+    const before = work.value;
+    const paint = PAINT_CATALOG.find((item) => item.id === paintId);
+    const takeName = Boolean(name) && !before.businessName.trim();
+    updateState({ truckModel, ...(paint && { paintId: paint.id, primaryColor: paint.hex }), ...(takeName && { businessName: name }) });
+    if (takeName) setIdeaName(name);
+    if (before.truckModel !== DEFAULT_TRUCK.truckModel || before.paintId !== DEFAULT_TRUCK.paintId) {
+      undoToast(name ? `Started from ${name}` : "Started from a style idea", () => setTruckState(before));
+    }
+  }, [work.status, work.value, navigate, updateState, setTruckState]);
 
   // After a tab change, bring the top of the new controls back up to the tab bar.
   useEffect(() => {
@@ -593,8 +691,9 @@ const PaintShop = () => {
     if (bar && panel && panel.top < bar.bottom + 12) window.scrollBy(0, panel.top - bar.bottom - 12);
   }, [activeTab]);
 
-  const buyUpgrade = async (upgrade) => {
-    if (!window.confirm(`Spend ${upgrade.cost.toLocaleString()} simulated capital on ${upgrade.name}? This cannot be undone.`)) return;
+  const buyUpgrade = async () => {
+    const upgrade = offer;
+    setOffer(null);
     setBuying(upgrade.id);
     try {
       setWallet(await api.buyUpgrade(upgrade.id));
@@ -606,111 +705,48 @@ const PaintShop = () => {
     }
   };
 
-  const selectedPaint = getPaintById(truckState.paintId);
-  const isSaved = savedState === truckState;
-  // Work that would be lost by switching trucks: anything changed since the last save, or since a fresh start.
-  const unsaved = truckState !== (savedState || DEFAULT_TRUCK);
-  const selectPaint = (paintId) => {
-    const paint = getPaintById(paintId);
-    updateState({ paintId: paint.id, primaryColor: paint.hex });
-  };
-  
-  const saveDesign = async () => {
-    const used = usedUpgrades(truckState);
-    const missing = (wallet?.upgrades || []).filter((item) => used.includes(item.id) && !item.owned);
-    if (missing.length) {
-      toast.error("Not saved yet", {
-        description: `Buy these with your capital, or turn them off: ${missing.map((item) => item.name).join(", ")}.`,
-        duration: 8000,
-      });
-      return;
-    }
-    const has = (id) => used.includes(id);
-    setIsSaving(true);
-    try {
-      await api.saveTruckDesign({
-        paint_id: truckState.paintId,
-        primary_color: truckState.primaryColor,
-        accent_color: "#2C2C2C",
-        finish_type: "CATALOG",
-        base_model: truckState.truckModel,
-        business_name: truckState.businessName.trim(),
-        lettering_font: has("lettering") ? truckState.letteringFont : null,
-        lettering_color: truckState.letteringColor,
-        lettering_size: truckState.letteringSize,
-        lettering_outline: truckState.letteringOutline,
-        letter_spacing: truckState.letterSpacing,
-        lettering_x: truckState.letteringX,
-        lettering_y: truckState.letteringY,
-        logo_url: truckState.logoUrl,
-        logo_x: truckState.logoX,
-        logo_y: truckState.logoY,
-        logo_scale: truckState.logoScale,
-        logo_rotation: truckState.logoRotation,
-        wrap_id: has("wrap") ? truckState.wrapPattern : null,
-        wrap_opacity: truckState.wrapOpacity,
-        awning: has("awning") ? truckState.awningStyle : null,
-        awning_color: truckState.awningColor,
-        lights_color: truckState.lightsColor,
-        signage_illuminated: truckState.signageIlluminated,
-        racing_stripe_color: truckState.racingStripeColor,
-        racing_stripe_width: truckState.racingStripeWidth,
-        accessories: [
-          has("underglow") && "led_underglow", has("sign") && "roof_signage", has("stripe") && "racing_stripe",
-        ].filter(Boolean),
-      }, truckId);
-      setSavedState(truckState);
-      toast.success("Design saved");
-    } catch (error) {
-      toast.error("Design not saved", { description: error.message });
-    } finally {
-      setIsSaving(false);
-    }
-  };
-  
   const resetDesign = () => {
     const before = truckState;
     setTruckState(DEFAULT_TRUCK);
     // One stray tap must not cost someone their design.
-    toast.success("Design reset", {
-      description: "Save to keep it.",
-      action: { label: "Undo", onClick: () => setTruckState(before) },
-      actionButtonStyle: { background: "#EC5B13", color: "#0D0D0D", fontWeight: 600 },
-      duration: 8000,
-    });
+    undoToast("Design reset", () => setTruckState(before));
   };
-  
-  // Handle logo upload
-  const handleLogoUpload = (e) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 2 * 1024 * 1024) {
-        toast.error("Logo must be under 2MB");
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        updateState({ logoUrl: e.target?.result });
-        toast.success("Logo uploaded!");
-      };
-      reader.readAsDataURL(file);
+
+  const handleLogoUpload = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = ""; // The same file can be picked again.
+    if (!file) return;
+    setReadingLogo(true);
+    try {
+      updateState({ logoUrl: await prepareLogo(file) });
+      toast.success("Logo added");
+    } catch (error) {
+      toast.error("Logo not added", { description: error.message });
+    } finally {
+      setReadingLogo(false);
     }
   };
-  
-  if (!isLoading && loadError) {
+
+  const removeLogo = () => {
+    const logoUrl = truckState.logoUrl;
+    updateState({ logoUrl: null });
+    undoToast("Logo removed", () => updateState({ logoUrl }));
+  };
+
+  if (work.status === "failed") {
     return (
       <PageShell title="Paint Shop" path="/paint-shop">
         <div className={cardClass} role="alert" data-testid="design-load-error">
           <p className="font-semibold">Your saved truck design did not load, so nothing was changed.</p>
-          <p className="mt-1 text-zinc-400">{loadError}</p>
-          <button type="button" className={`${primaryButton} mt-4`} onClick={() => setLoadAttempt((count) => count + 1)}>Try again</button>
+          <p className="mt-1 text-zinc-400">{work.error}</p>
+          <button type="button" className={`${primaryButton} mt-4`} onClick={work.retry}>Try again</button>
         </div>
         {truckChoice.trucks.length > 1 && <TruckPicker {...truckChoice} />}
       </PageShell>
     );
   }
 
-  if (isLoading) {
+  if (work.status !== "ready") {
     return (
       <div className="min-h-screen bg-transparent">
         <AppHeader title="Paint Shop" />
@@ -723,6 +759,20 @@ const PaintShop = () => {
       </div>
     );
   }
+
+  const selectedPaint = getPaintById(truckState.paintId);
+  const isSaved = work.saved && !work.dirty;
+  const selectPaint = (paintId) => {
+    const paint = getPaintById(paintId);
+    updateState({ paintId: paint.id, primaryColor: paint.hex });
+  };
+  const upgrade = (id) => ({ id, wallet, onBuy: setOffer, buying });
+  const upgrades = wallet?.upgrades || [];
+  const used = usedUpgrades(truckState);
+  const toBuy = upgrades.filter((item) => used.includes(item.id) && !item.owned);
+  const allCost = upgrades.reduce((sum, item) => sum + item.cost, 0);
+  const firstPurchase = wallet && !wallet.pro && !upgrades.some((item) => item.owned);
+  const hasName = Boolean(truckState.businessName.trim());
 
   return (
     <div className="min-h-screen bg-transparent" data-testid="paint-shop">
@@ -741,14 +791,14 @@ const PaintShop = () => {
               <RotateCcw className="w-4 h-4" aria-hidden="true" />
             </button>
             <button
-              onClick={saveDesign}
-              disabled={isSaving}
-              aria-label={isSaving ? "Saving" : isSaved ? "Saved" : "Save design"}
+              onClick={() => work.save()}
+              disabled={work.saving}
+              aria-label={work.saving ? "Saving" : isSaved ? "Saved" : "Save design"}
               className="flex h-11 items-center justify-center gap-2 whitespace-nowrap px-3 sm:px-5 bg-[#EC5B13] hover:bg-[#F2742F] text-[#0D0D0D] text-sm font-semibold rounded-full transition-colors disabled:opacity-50"
               data-testid="save-design-btn"
             >
               <Save className="w-4 h-4" aria-hidden="true" />
-              <span className="max-[359px]:hidden">{isSaving ? "Saving…" : isSaved ? "Saved" : "Save"}<span className="hidden sm:inline">{!isSaving && !isSaved && " Design"}</span></span>
+              <span className="max-[359px]:hidden">{work.saving ? "Saving…" : isSaved ? "Saved" : "Save"}<span className="hidden sm:inline">{!work.saving && !isSaved && " Design"}</span></span>
             </button>
           </>
         }
@@ -756,7 +806,7 @@ const PaintShop = () => {
       <main>
       
       {(wallet?.pro || truckChoice.trucks.length > 1) && (
-        <div className="max-w-7xl mx-auto px-6 pt-5"><TruckPicker {...truckChoice} hasUnsavedWork={unsaved} /></div>
+        <div className="max-w-7xl mx-auto px-6 pt-5"><TruckPicker {...truckChoice} /></div>
       )}
 
       {/* Phones: the picture sticks under the header while the controls scroll. Large screens: two columns. */}
@@ -773,13 +823,42 @@ const PaintShop = () => {
 
         <div className="smoke rounded-2xl p-3 sm:p-5">
           <ControlTabs activeTab={activeTab} setActiveTab={setActiveTab} barRef={tabsRef} />
-          {wallet && (
-            <p className="mb-4 flex items-center gap-2 text-sm text-zinc-300" data-testid="capital-balance">
-              <Coins className="h-4 w-4 text-[#F4793B]" />
-              {wallet.pro ? "Pro: every upgrade is included" : `${wallet.balance.toLocaleString()} simulated capital left`}
-            </p>
-          )}
-          
+          <div className="mb-4 space-y-2">
+            {wallet && (
+              <div data-testid="capital-balance">
+                <p className="flex items-center gap-2 text-sm font-semibold text-white">
+                  <Coins className="h-4 w-4 shrink-0 text-[#F4793B]" aria-hidden="true" />
+                  {wallet.pro ? "Pro: every upgrade is included" : <span><span className="font-mono">{money(wallet.balance)}</span> left to spend</span>}
+                </p>
+                {!wallet.pro && <p className="text-xs text-zinc-400">Practice money. Nothing is charged.</p>}
+                {firstPurchase && (
+                  <p className="mt-1 text-xs text-zinc-300" data-testid="all-upgrades-cost">
+                    All {upgrades.length} upgrades cost {money(allCost)} together. You start with {money(wallet.starting_capital)}, so choose.
+                  </p>
+                )}
+              </div>
+            )}
+            {walletError && (
+              <p role="alert" className="text-sm text-amber-300">
+                Upgrade prices did not load. <button type="button" className="font-semibold underline" onClick={reloadWallet}>Try again</button>
+              </p>
+            )}
+            {toBuy.length > 0 && (
+              <p className="rounded-lg border border-amber-400/30 bg-amber-400/10 p-2 text-xs text-amber-200" data-testid="to-buy">
+                To save, buy or switch off: {toBuy.map((item) => `${item.name} (${money(item.cost)})`).join(", ")}.
+              </p>
+            )}
+            <SaveStatus work={work} />
+            {ideaName && truckState.businessName === ideaName && !truckState.sideName && !truckState.signageEnabled && (
+              <div className="rounded-lg border border-white/10 p-3 text-sm text-zinc-200" data-testid="idea-name">
+                <p>The name "{ideaName}" came with your idea. It shows on the vehicle with Truck lettering or a Roof sign.</p>
+                <button type="button" className={`${secondaryButton} mt-2`} onClick={() => { updateState({ sideName: true }); setActiveTab("lettering"); }}>
+                  Try it on the side
+                </button>
+              </div>
+            )}
+          </div>
+
           <div className="space-y-6" ref={panelRef}>
 
             {/* MODEL TAB */}
@@ -795,13 +874,8 @@ const PaintShop = () => {
             {/* PAINT TAB */}
             {activeTab === "paint" && (
               <div data-testid="paint-color-section">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <p className="text-sm font-semibold text-white">30-Color Standard Pack</p>
-                  <span className="rounded-full border border-white/10 px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-zinc-500">
-                    Included
-                  </span>
-                </div>
-                <div className="grid grid-cols-6 gap-1 sm:gap-2">
+                <p className="mb-3 text-sm font-semibold text-white">{PAINT_CATALOG.length} colors, all free</p>
+                <div className="grid grid-cols-5 gap-1 min-[390px]:grid-cols-6 sm:gap-2">
                   {PAINT_CATALOG.map((paint) => {
                     const isSelected = truckState.paintId === paint.id;
                     return (
@@ -829,370 +903,180 @@ const PaintShop = () => {
                 <p className="mt-3 text-sm text-zinc-300">#{selectedPaint.id} · {selectedPaint.name}</p>
               </div>
             )}
-            
+
             {/* WRAPS TAB */}
             {activeTab === "wraps" && (
               <>
-                <UpgradeBar id="wrap" wallet={wallet} onBuy={buyUpgrade} buying={buying} />
-                <div>
-                  <label className="block text-sm text-zinc-400 mb-2">Wrap Pattern</label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {Object.entries(WRAP_PATTERNS).map(([key, pattern]) => (
-                      <button
-                        key={key}
-                        onClick={() => updateState({ wrapPattern: key })}
-                        className={`p-3 rounded-lg border text-center transition-all
-                          ${truckState.wrapPattern === key 
-                            ? "border-[#EC5B13] bg-[#EC5B13]/10" 
-                            : "border-white/10 hover:border-white/15"}`}
-                      >
-                        <div 
-                          className="w-full h-8 rounded mb-2 bg-zinc-700"
-                          style={{ 
-                            background: pattern.css || "#374151",
-                            backgroundSize: pattern.size || "auto"
-                          }}
-                        />
-                        <span className="text-xs text-zinc-300">{pattern.name}</span>
-                      </button>
-                    ))}
-                  </div>
+                <UpgradeBar {...upgrade("wrap")} />
+                <div role="group" aria-label="Wrap pattern" className="grid grid-cols-3 gap-2">
+                  {Object.entries(WRAP_PATTERNS).map(([key, pattern]) => (
+                    <button
+                      key={key} type="button" aria-pressed={truckState.wrapPattern === key}
+                      onClick={() => updateState({ wrapPattern: key })}
+                      className={`rounded-lg border p-2 text-center ${truckState.wrapPattern === key ? "border-[#EC5B13] bg-[#EC5B13]/10" : "border-white/10"}`}
+                    >
+                      <span className="mb-2 block h-8 w-full rounded bg-zinc-700" style={{ background: pattern.css || "#374151", backgroundSize: pattern.size || "auto" }} />
+                      <span className="text-xs text-zinc-300">{pattern.name}</span>
+                    </button>
+                  ))}
                 </div>
-                
                 {truckState.wrapPattern !== "none" && (
-                  <div>
-                    <label className="block text-sm text-zinc-400 mb-2">
-                      Wrap Opacity: {Math.round(truckState.wrapOpacity * 100)}%
-                    </label>
-                    <input
-                      type="range"
-                      min="0"
-                      max="1"
-                      step="0.05"
-                      value={truckState.wrapOpacity}
-                      onChange={(e) => updateState({ wrapOpacity: parseFloat(e.target.value) })}
-                      className="min-h-[44px] w-full accent-[#EC5B13]"
-                    />
-                  </div>
+                  <Slider
+                    label={`Wrap strength: ${Math.round(truckState.wrapOpacity * 100)}%`}
+                    min="0" max="1" step="0.05" value={truckState.wrapOpacity}
+                    onChange={(e) => updateState({ wrapOpacity: parseFloat(e.target.value) })}
+                  />
                 )}
               </>
             )}
-            
+
             {/* LETTERING TAB */}
             {activeTab === "lettering" && (
               <>
-                <UpgradeBar id="lettering" wallet={wallet} onBuy={buyUpgrade} buying={buying} />
-                <div>
-                  <label className="block text-sm text-zinc-400 mb-2">Business Name</label>
-                  <input
-                    type="text"
-                    value={truckState.businessName}
-                    onChange={(e) => updateState({ businessName: e.target.value.slice(0, 28) })}
-                    placeholder="Enter your business name"
-                    className="w-full px-4 py-3 bg-white/[0.06] border border-white/10 rounded-lg text-white focus:border-[#EC5B13] focus:outline-none"
-                    maxLength={28}
-                    data-testid="business-name-input"
-                  />
-                  <div className="flex justify-between mt-1">
-                    <span className="text-xs text-zinc-500">{truckState.businessName.length}/28</span>
-                    {truckState.businessName && <span className="text-xs text-[#EC5B13]">Drag text on the preview to reposition</span>}
-                  </div>
+                <NameField
+                  id="business-name" label="Business name" testId="business-name-input" value={truckState.businessName}
+                  onChange={(businessName) => updateState({
+                    businessName,
+                    // Typing a first name puts it on the side, unless it is there for the roof sign.
+                    ...(!hasName && businessName.trim() && !truckState.signageEnabled && { sideName: true }),
+                  })}
+                />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm text-zinc-200">Name on the side</span>
+                  <Toggle label="Name on the side" on={truckState.sideName} onChange={(sideName) => updateState({ sideName })} />
                 </div>
-                
-                <div>
-                  <label className="block text-sm text-zinc-400 mb-2">Font Style</label>
-                  <div className="grid grid-cols-5 gap-2">
-                    {Object.entries(LETTERING_FONTS).map(([key, font]) => (
-                      <button
-                        key={key}
-                        onClick={() => updateState({ letteringFont: key })}
-                        className={`p-2 rounded-lg border text-center
-                          ${truckState.letteringFont === key 
-                            ? "border-[#EC5B13] bg-[#EC5B13]/10" 
-                            : "border-white/10 hover:border-white/15"}`}
-                      >
-                        <span 
-                          className="text-sm text-zinc-300"
+                <UpgradeBar {...upgrade("lettering")} />
+                {truckState.sideName && (
+                  <>
+                    {hasName && <p className="text-xs text-zinc-400">Drag the name on the picture to move it.</p>}
+                    <div role="group" aria-label="Lettering style" className="grid grid-cols-3 gap-2">
+                      {Object.entries(LETTERING_FONTS).map(([key, font]) => (
+                        <button
+                          key={key} type="button" aria-pressed={truckState.letteringFont === key}
+                          onClick={() => updateState({ letteringFont: key })}
+                          className={`rounded-lg border p-2 text-center text-sm text-zinc-200 ${truckState.letteringFont === key ? "border-[#EC5B13] bg-[#EC5B13]/10" : "border-white/10"}`}
                           style={{ fontFamily: font.fontFamily }}
                         >
                           {font.name}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                
-                <div>
-                  <label className="block text-sm text-zinc-400 mb-2">Text Color</label>
-                  <div className="flex flex-wrap gap-2">
-                    {["#FFFFFF", "#000000", "#EC5B13", "#FFD700", "#FF0000", "#00FF00", "#0000FF", "#FF00FF"].map(hex => (
-                      <button
-                        key={hex}
-                        onClick={() => updateState({ letteringColor: hex })}
-                        className={`w-8 h-8 rounded-full border-2 transition-all
-                          ${truckState.letteringColor === hex ? "border-[#EC5B13] scale-110" : "border-white/10"}`}
-                        style={{ backgroundColor: hex }}
-                      />
-                    ))}
-                  </div>
-                </div>
-                
-                <div>
-                  <label className="block text-sm text-zinc-400 mb-2">
-                    Text Size: {["XS", "S", "M", "L", "XL"][truckState.letteringSize - 1]}
-                  </label>
-                  <input
-                    type="range"
-                    min="1"
-                    max="5"
-                    value={truckState.letteringSize}
-                    onChange={(e) => updateState({ letteringSize: parseInt(e.target.value) })}
-                    className="min-h-[44px] w-full accent-[#EC5B13]"
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-sm text-zinc-400 mb-2">Text Outline</label>
-                  <div className="flex gap-2">
-                    {[["none", "None"], ["thin", "Thin"], ["bold", "Bold"]].map(([value, label]) => (
-                      <button
-                        key={value}
-                        onClick={() => updateState({ letteringOutline: value })}
-                        className={`flex-1 py-2 rounded-lg border text-sm
-                          ${truckState.letteringOutline === value 
-                            ? "border-[#EC5B13] bg-[#EC5B13]/10 text-[#F4793B]" 
-                            : "border-white/10 text-zinc-400 hover:border-white/15"}`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </>
-            )}
-            
-            {/* LOGO TAB */}
-            {activeTab === "logo" && (
-              <>
-                <UpgradeBar id="logo" wallet={wallet} onBuy={buyUpgrade} buying={buying} />
-                <div>
-                  <label className="block text-sm text-zinc-400 mb-2">Upload Logo</label>
-                  {!truckState.logoUrl ? (
-                    <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed border-white/10 rounded-lg cursor-pointer hover:border-[#EC5B13] transition-colors">
-                      <Upload className="w-8 h-8 text-zinc-500 mb-2" />
-                      <span className="text-sm text-zinc-500">PNG, SVG, WebP (max 2MB)</span>
-                      <input
-                        type="file"
-                        accept=".png,.svg,.webp"
-                        onChange={handleLogoUpload}
-                        className="hidden"
-                      />
-                    </label>
-                  ) : (
-                    <div className="relative">
-                      <img 
-                        src={truckState.logoUrl} 
-                        alt="Logo preview" 
-                        className="w-full h-32 object-contain bg-white/[0.06] rounded-lg"
-                      />
-                      <button
-                        onClick={() => updateState({ logoUrl: null })}
-                        className="absolute top-2 right-2 p-1 bg-red-600 rounded-full"
-                      >
-                        <X className="w-4 h-4 text-white" />
-                      </button>
+                        </button>
+                      ))}
                     </div>
-                  )}
-                </div>
-                
-                {truckState.logoUrl && (
-                  <>
                     <div>
-                      <label className="block text-sm text-zinc-400 mb-2">
-                        Scale: {truckState.logoScale.toFixed(1)}x
-                      </label>
-                      <input
-                        type="range"
-                        min="0.5"
-                        max="2"
-                        step="0.1"
-                        value={truckState.logoScale}
-                        onChange={(e) => updateState({ logoScale: parseFloat(e.target.value) })}
-                        className="min-h-[44px] w-full accent-[#EC5B13]"
-                      />
+                      <p className="mb-2 text-sm text-zinc-300">Text color</p>
+                      <div role="group" aria-label="Text color" className="flex flex-wrap gap-2">
+                        {LETTER_COLORS.map(([hex, name]) => (
+                          <button
+                            key={hex} type="button" aria-label={name} aria-pressed={truckState.letteringColor === hex}
+                            onClick={() => updateState({ letteringColor: hex })}
+                            className={`h-11 w-11 rounded-full border-2 ${truckState.letteringColor === hex ? "border-[#EC5B13] ring-2 ring-[#EC5B13]" : "border-white/30"}`}
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
+                      </div>
                     </div>
-                    
+                    <Slider
+                      label={`Text size: ${["XS", "S", "M", "L", "XL"][truckState.letteringSize - 1]}`}
+                      min="1" max="5" value={truckState.letteringSize}
+                      onChange={(e) => updateState({ letteringSize: parseInt(e.target.value, 10) })}
+                    />
                     <div>
-                      <label className="block text-sm text-zinc-400 mb-2">
-                        Rotation: {truckState.logoRotation}°
-                      </label>
-                      <input
-                        type="range"
-                        min="-45"
-                        max="45"
-                        value={truckState.logoRotation}
-                        onChange={(e) => updateState({ logoRotation: parseInt(e.target.value) })}
-                        className="min-h-[44px] w-full accent-[#EC5B13]"
-                      />
-                    </div>
-                    
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-sm text-zinc-400 mb-2">
-                          Position X: {truckState.logoX}%
-                        </label>
-                        <input
-                          type="range"
-                          min="10"
-                          max="90"
-                          value={truckState.logoX}
-                          onChange={(e) => updateState({ logoX: parseInt(e.target.value) })}
-                          className="min-h-[44px] w-full accent-[#EC5B13]"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-sm text-zinc-400 mb-2">
-                          Position Y: {truckState.logoY}%
-                        </label>
-                        <input
-                          type="range"
-                          min="10"
-                          max="90"
-                          value={truckState.logoY}
-                          onChange={(e) => updateState({ logoY: parseInt(e.target.value) })}
-                          className="min-h-[44px] w-full accent-[#EC5B13]"
-                        />
-                      </div>
+                      <p className="mb-2 text-sm text-zinc-300">Text outline</p>
+                      <Choices label="Text outline" options={[["none", "None"], ["thin", "Thin"], ["bold", "Bold"]]} value={truckState.letteringOutline} onChange={(letteringOutline) => updateState({ letteringOutline })} />
                     </div>
                   </>
                 )}
               </>
             )}
-            
+
+            {/* LOGO TAB */}
+            {activeTab === "logo" && (
+              <>
+                <UpgradeBar {...upgrade("logo")} />
+                {truckState.logoUrl && (
+                  <img src={truckState.logoUrl} alt="Your logo" className="h-32 w-full rounded-lg bg-white/[0.06] object-contain" />
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <label className={`${truckState.logoUrl ? secondaryButton : "flex h-32 w-full flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-white/20 text-sm text-zinc-200"} relative cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-[#EC5B13]`}>
+                    <Upload className={truckState.logoUrl ? "h-4 w-4" : "h-8 w-8 text-zinc-400"} aria-hidden="true" />
+                    <span>{readingLogo ? "Opening…" : truckState.logoUrl ? "Change picture" : "Choose your logo"}</span>
+                    {!truckState.logoUrl && <span className="text-xs text-zinc-400">JPG, PNG, WebP or SVG</span>}
+                    <input type="file" accept={LOGO_ACCEPT} onChange={handleLogoUpload} disabled={readingLogo} className="sr-only" data-testid="logo-input" />
+                  </label>
+                  {truckState.logoUrl && (
+                    <button type="button" className={secondaryButton} onClick={removeLogo} data-testid="remove-logo">
+                      <Trash2 className="h-4 w-4" aria-hidden="true" /> Remove logo
+                    </button>
+                  )}
+                </div>
+                {truckState.logoUrl && (
+                  <>
+                    <Slider label={`Size: ${truckState.logoScale.toFixed(1)}x`} min="0.5" max="2" step="0.1" value={truckState.logoScale} onChange={(e) => updateState({ logoScale: parseFloat(e.target.value) })} />
+                    <Slider label={`Tilt: ${truckState.logoRotation}°`} min="-45" max="45" value={truckState.logoRotation} onChange={(e) => updateState({ logoRotation: parseInt(e.target.value, 10) })} />
+                    <div className="grid grid-cols-2 gap-4">
+                      <Slider label={`Left to right: ${truckState.logoX}%`} min="10" max="90" value={truckState.logoX} onChange={(e) => updateState({ logoX: parseInt(e.target.value, 10) })} />
+                      <Slider label={`Top to bottom: ${truckState.logoY}%`} min="10" max="90" value={truckState.logoY} onChange={(e) => updateState({ logoY: parseInt(e.target.value, 10) })} />
+                    </div>
+                  </>
+                )}
+              </>
+            )}
+
             {/* EXTRAS TAB */}
             {activeTab === "extras" && (
               <>
-                {/* Awning */}
-                <div className="p-4 bg-white/[0.04] rounded-lg">
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-sm text-zinc-300">Awning / Canopy</span>
-                    <Toggle label="Awning" on={truckState.awningEnabled} onChange={(awningEnabled) => updateState({ awningEnabled })} />
-                  </div>
-                  <UpgradeBar id="awning" wallet={wallet} onBuy={buyUpgrade} buying={buying} />
-                  {truckState.awningEnabled && (
-                    <div className="space-y-3 pt-3 border-t border-white/10">
-                      <div className="flex gap-2">
-                        {["solid", "striped", "scalloped"].map(style => (
-                          <button
-                            key={style}
-                            onClick={() => updateState({ awningStyle: style })}
-                            className={`flex-1 py-1 text-xs rounded border
-                              ${truckState.awningStyle === style ? "border-[#EC5B13] text-[#EC5B13]" : "border-white/10 text-zinc-400"}`}
-                          >
-                            {style.charAt(0).toUpperCase() + style.slice(1)}
-                          </button>
-                        ))}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs text-zinc-500">Color:</span>
-                        <input
-                          type="color"
-                          value={truckState.awningColor}
-                          onChange={(e) => updateState({ awningColor: e.target.value })}
-                          className="h-11 w-11 rounded cursor-pointer"
-                        />
-                      </div>
+                <Extra title="Awning" on={truckState.awningEnabled} onChange={(awningEnabled) => updateState({ awningEnabled })} upgrade={upgrade("awning")}>
+                  <Choices label="Awning style" options={[["solid", "Solid"], ["striped", "Striped"], ["scalloped", "Scalloped"]]} value={truckState.awningStyle} onChange={(awningStyle) => updateState({ awningStyle })} />
+                  <ColorField label="Awning color" value={truckState.awningColor} onChange={(awningColor) => updateState({ awningColor })} />
+                </Extra>
+                <Extra title="LED underglow" on={truckState.lightsEnabled} onChange={(lightsEnabled) => updateState({ lightsEnabled })} upgrade={upgrade("underglow")}>
+                  <ColorField label="Light color" value={truckState.lightsColor} onChange={(lightsColor) => updateState({ lightsColor })} />
+                </Extra>
+                <Extra title="Roof sign" on={truckState.signageEnabled} onChange={(signageEnabled) => updateState({ signageEnabled })} upgrade={upgrade("sign")}>
+                  <NameField id="sign-name" label="Name on the sign" testId="sign-name-input" value={truckState.businessName} onChange={(businessName) => updateState({ businessName })} />
+                  {truckState.sideName && hasName && (
+                    <div className="text-xs text-zinc-300" data-testid="sign-side-note">
+                      <p>This name is also on the side, which uses Truck lettering.</p>
+                      <button type="button" className={`${secondaryButton} mt-2`} onClick={() => updateState({ sideName: false })}>Show it on the sign only</button>
                     </div>
                   )}
-                </div>
-                
-                {/* LED Lights */}
-                <div className="p-4 bg-white/[0.04] rounded-lg">
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-sm text-zinc-300">LED Underglow</span>
-                    <Toggle label="LED underglow" on={truckState.lightsEnabled} onChange={(lightsEnabled) => updateState({ lightsEnabled })} />
-                  </div>
-                  <UpgradeBar id="underglow" wallet={wallet} onBuy={buyUpgrade} buying={buying} />
-                  {truckState.lightsEnabled && (
-                    <div className="flex items-center gap-2 pt-3 border-t border-white/10">
-                      <span className="text-xs text-zinc-500">Color:</span>
-                      <input
-                        type="color"
-                        value={truckState.lightsColor}
-                        onChange={(e) => updateState({ lightsColor: e.target.value })}
-                        className="h-11 w-11 rounded cursor-pointer"
-                      />
-                    </div>
-                  )}
-                </div>
-                
-                {/* Roof Signage */}
-                <div className="p-4 bg-white/[0.04] rounded-lg">
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-sm text-zinc-300">Roof Signage</span>
-                    <Toggle label="Roof sign" on={truckState.signageEnabled} onChange={(signageEnabled) => updateState({ signageEnabled })} />
-                  </div>
-                  <UpgradeBar id="sign" wallet={wallet} onBuy={buyUpgrade} buying={buying} />
-                  {truckState.signageEnabled && (
-                    <div className="flex items-center gap-4 pt-3 border-t border-white/10">
-                      <label className="flex min-h-[44px] items-center gap-2 text-xs text-zinc-400">
-                        <input
-                          type="checkbox"
-                          checked={truckState.signageIlluminated}
-                          onChange={(e) => updateState({ signageIlluminated: e.target.checked })}
-                          className="accent-[#EC5B13]"
-                        />
-                        Illuminated
-                      </label>
-                    </div>
-                  )}
-                </div>
-                
-                {/* Racing Stripe */}
-                <div className="p-4 bg-white/[0.04] rounded-lg">
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-sm text-zinc-300">Racing Stripe</span>
-                    <Toggle label="Racing stripe" on={truckState.racingStripeEnabled} onChange={(racingStripeEnabled) => updateState({ racingStripeEnabled })} />
-                  </div>
-                  <UpgradeBar id="stripe" wallet={wallet} onBuy={buyUpgrade} buying={buying} />
-                  {truckState.racingStripeEnabled && (
-                    <div className="space-y-3 pt-3 border-t border-white/10">
-                      <div className="flex gap-2">
-                        {["thin", "medium", "bold"].map(width => (
-                          <button
-                            key={width}
-                            onClick={() => updateState({ racingStripeWidth: width })}
-                            className={`flex-1 py-1 text-xs rounded border
-                              ${truckState.racingStripeWidth === width ? "border-[#EC5B13] text-[#EC5B13]" : "border-white/10 text-zinc-400"}`}
-                          >
-                            {width.charAt(0).toUpperCase() + width.slice(1)}
-                          </button>
-                        ))}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs text-zinc-500">Color:</span>
-                        <input
-                          type="color"
-                          value={truckState.racingStripeColor}
-                          onChange={(e) => updateState({ racingStripeColor: e.target.value })}
-                          className="h-11 w-11 rounded cursor-pointer"
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
+                  <label className="flex min-h-[44px] items-center gap-3 text-sm text-zinc-300">
+                    <input type="checkbox" checked={truckState.signageIlluminated} onChange={(e) => updateState({ signageIlluminated: e.target.checked })} className="h-5 w-5 accent-[#EC5B13]" />
+                    Lit up
+                  </label>
+                </Extra>
+                <Extra title="Racing stripe" on={truckState.racingStripeEnabled} onChange={(racingStripeEnabled) => updateState({ racingStripeEnabled })} upgrade={upgrade("stripe")}>
+                  <Choices label="Stripe width" options={[["thin", "Thin"], ["medium", "Medium"], ["bold", "Bold"]]} value={truckState.racingStripeWidth} onChange={(racingStripeWidth) => updateState({ racingStripeWidth })} />
+                  <ColorField label="Stripe color" value={truckState.racingStripeColor} onChange={(racingStripeColor) => updateState({ racingStripeColor })} />
+                </Extra>
               </>
             )}
-            
+
           </div>
         </div>
-        
+
       </div>
 
       <div className="max-w-7xl mx-auto px-6 pb-8">
-        <Link to="/truck-showroom" className="inline-flex min-h-[44px] items-center text-sm font-semibold text-[#F4793B] underline">Need a starting point? Browse 30 style ideas</Link>
+        <Link to="/truck-showroom" className="inline-flex min-h-[44px] items-center text-sm font-semibold text-[#F4793B] underline">Need a starting point? See the Style Ideas</Link>
       </div>
       </main>
+      <Dialog
+        open={Boolean(offer)} onClose={() => setOffer(null)} title={offer ? `Buy ${offer.name}?` : ""}
+        actions={(
+          <>
+            <button type="button" className={secondaryButton} onClick={() => setOffer(null)}>Not now</button>
+            <button type="button" className={primaryButton} onClick={buyUpgrade} data-autofocus data-testid="confirm-buy">Buy it</button>
+          </>
+        )}
+      >
+        {offer && wallet && (
+          <div className="space-y-2 text-sm text-zinc-300">
+            <p>{NEEDS[offer.id]}</p>
+            <p>It costs {money(offer.cost)} practice money. You will have {money(wallet.balance - offer.cost)} left.</p>
+            <p>You cannot give it back.</p>
+          </div>
+        )}
+      </Dialog>
       <SiteFooter />
     </div>
   );
