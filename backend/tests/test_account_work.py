@@ -65,6 +65,7 @@ def test_any_field_of_a_permit_can_be_edited(client):
     assert client.patch(f"/api/permits/{permit['id']}?status=complete").json()["status"] == "complete"
     assert client.patch(f"/api/permits/{permit['id']}", json={"status": "lost"}).status_code == 422
     assert client.patch("/api/permits/missing", json={"notes": "x"}).status_code == 404
+    assert client.patch(f"/api/permits/{permit['id']}", json={"name": "  "}).status_code == 422
 
 
 def test_payroll_keeps_one_plan_for_each_location(client):
@@ -107,6 +108,24 @@ def test_a_kitchen_layout_keeps_a_custom_inside_size(client):
     assert client.post("/api/kitchen-layouts", json={**body, "interior": {"width": 0, "depth": 9}}).status_code == 422
 
 
+def test_a_kitchen_piece_can_hang_under_the_truck_or_be_set_aside(client):
+    def piece(place):
+        return {"id": f"tank-{place}", "equipmentId": "water_tank_fresh", "x": 0, "y": 0, "rotation": 0, "place": place}
+    pieces = [piece("outside"), piece("aside"), piece(None)]
+    assert client.post("/api/kitchen-layouts", json={"truck_model": "truck_01", "equipment": pieces}).status_code == 200
+    assert client.get("/api/kitchen-layouts/latest").json()["equipment"] == pieces
+    assert client.post("/api/kitchen-layouts", json={"truck_model": "truck_01", "equipment": [piece("roof")]}).status_code == 422
+
+
+def test_break_even_keeps_what_a_plate_costs(client):
+    costs = {"food": 3.6, "packaging": 0.4, "card_fee_percent": 2.9}
+    client.post("/api/break-even", json={**BREAK_EVEN, "plate_costs": costs})
+    assert client.get("/api/break-even/latest").json()["plate_costs"] == costs
+    assert client.post("/api/break-even", json={**BREAK_EVEN, "plate_costs": {"food": -1}}).status_code == 422
+    client.post("/api/break-even", json=BREAK_EVEN)
+    assert client.get("/api/break-even/latest").json()["plate_costs"] is None
+
+
 def test_the_summary_says_where_each_tool_stands(client):
     empty = client.get("/api/summary").json()
     assert set(empty.values()) == {None} and len(empty) == 12
@@ -139,7 +158,7 @@ def test_the_summary_says_where_each_tool_stands(client):
         "break_even": {"break_even_units": 1, "operating_days": 20, "net_profit": 119},
         "payroll": {"weekly_cents": 1500, "people": 1},
         "permits": {"total": 3, "approved": 1, "due_dates": ["2027-02-01", "2027-03-01"]},
-        "checklist": {"done": 2, "launch_date": "2027-04-01"},
+        "checklist": {"done": ["costs", "spot"], "launch_date": "2027-04-01"},
         "training": {"done": 1},
         "practice": {"answered": 1, "right": 0},
     }

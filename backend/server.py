@@ -298,6 +298,13 @@ class BudgetLine(BaseModel):
     amount: Optional[float] = Field(default=None, ge=0, le=100_000_000, allow_inf_nan=False)
 
 
+class PlateCosts(BaseModel):
+    """What one plate costs, when the owner split it up. avg_cost_per_plate stays the total."""
+    food: Optional[float] = Field(default=None, ge=0, le=1_000_000, allow_inf_nan=False)
+    packaging: Optional[float] = Field(default=None, ge=0, le=1_000_000, allow_inf_nan=False)
+    card_fee_percent: Optional[float] = Field(default=None, ge=0, le=100, allow_inf_nan=False)
+
+
 class BreakEvenScenario(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
@@ -311,6 +318,7 @@ class BreakEvenScenario(BaseModel):
     projected_sales: int
     net_profit: float
     fixed_costs: Optional[List[BudgetLine]] = None
+    plate_costs: Optional[PlateCosts] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class BreakEvenScenarioCreate(BaseModel):
@@ -324,6 +332,7 @@ class BreakEvenScenarioCreate(BaseModel):
     projected_sales: int
     net_profit: float
     fixed_costs: Optional[List[BudgetLine]] = Field(default=None, max_length=60)
+    plate_costs: Optional[PlateCosts] = None
 
 
 class Permit(BaseModel):
@@ -346,7 +355,7 @@ class PermitCreate(BaseModel):
 
 class PermitUpdate(BaseModel):
     """Only the fields that are sent change. A due date sent as null is cleared."""
-    name: Optional[str] = None
+    name: Optional[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]] = None
     category: Optional[Literal["federal", "state", "health", "fire", "city", "county"]] = None
     status: Optional[Literal["pending", "in_progress", "complete"]] = None
     due_date: Optional[str] = None
@@ -360,6 +369,8 @@ class PlacedEquipment(BaseModel):
     x: float
     y: float
     rotation: int = 0
+    # "outside": hung under the truck. "aside": kept, but it does not fit the truck right now.
+    place: Optional[Literal["outside", "aside"]] = None
 
 
 class InteriorSize(BaseModel):
@@ -1844,9 +1855,9 @@ async def newest_per_name(collection: str, query: Dict[str, Any], field: str) ->
     return list(newest.values())
 
 
-async def delete_named(collection: str, owner: Dict[str, str], field: str, value: Any) -> None:
+async def delete_named(collection: str, owner: Dict[str, str], field: str, value: Any, keep: Optional[str] = None) -> None:
     for record in await db[collection].find(owner).to_list(None):
-        if name_key(record.get(field)) == name_key(value):
+        if name_key(record.get(field)) == name_key(value) and record["id"] != keep:
             await db[collection].delete_one({"id": record["id"], **owner})
 
 
@@ -1856,8 +1867,8 @@ async def create_break_even_scenario(input: BreakEvenScenarioCreate, request: Re
     scenario_obj = BreakEvenScenario(**input.model_dump())
     owner = owner_query(await get_current_user(request))
     document = {**serialize_doc(scenario_obj.model_dump()), **owner}
-    await delete_named("break_even_scenarios", owner, "name", scenario_obj.name)
     await db.break_even_scenarios.insert_one(document)
+    await delete_named("break_even_scenarios", owner, "name", scenario_obj.name, keep=scenario_obj.id)
     await db.break_even_scenarios.keep_newest(owner, KEPT_SCENARIOS)
     return scenario_obj
 
@@ -2012,9 +2023,9 @@ async def create_payroll_plan(input: PayrollPlanCreate, request: Request):
     is_new = not any(name_key(old["location"]) == name_key(plan.location) for old in saved)
     if is_new and len(saved) >= MAX_SAVED_ITEMS:
         raise HTTPException(status_code=409, detail=f"You can keep {MAX_SAVED_ITEMS} payroll plans. Delete one to add another.")
-    # One plan for each truck or location.
-    await delete_named("payroll_plans", current, "location", plan.location)
+    # One plan for each truck or location. The new one is stored before the old one goes.
     await db.payroll_plans.insert_one({**serialize_doc(plan.model_dump()), **owner})
+    await delete_named("payroll_plans", current, "location", plan.location, keep=plan.id)
     return plan
 
 
@@ -2213,7 +2224,7 @@ async def read_summary(request: Request, truck_id: Optional[str] = None):
             "due_dates": sorted(p["due_date"] for p in permits if p["status"] != "complete" and p.get("due_date")),
         } if permits else None,
         "checklist": checklist and {
-            "done": len(set(checklist.get("done") or [])), "launch_date": checklist.get("launch_date"),
+            "done": checklist.get("done") or [], "launch_date": checklist.get("launch_date"),
         },
         "training": {"done": sum(bool(item.get("completed")) for item in training)} if training else None,
         "practice": {

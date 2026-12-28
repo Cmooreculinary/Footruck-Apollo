@@ -95,6 +95,7 @@ const realDate = (value, field) => {
 };
 
 const money = number({ ge: 0, le: 100_000_000 });
+const plateMoney = number({ ge: 0, le: 1_000_000 });
 const DESIGN = shape({
   primary_color: text(), accent_color: text(), finish_type: text(), texture_type: maybe(text()), business_name: text(),
   base_model: maybe(text()), paint_id: maybe(int({ ge: 1, le: 30 })), split_pattern: maybe(text()), wrap_id: maybe(text()),
@@ -119,18 +120,19 @@ const BREAK_EVEN = shape({
   name: or("Untitled Scenario", text()), fixed_expenses: number(), avg_menu_price: number(), avg_cost_per_plate: number(),
   operating_days: int(), avg_customers_per_day: int(), break_even_units: maybe(int()), projected_sales: int(),
   net_profit: number(), fixed_costs: maybe(list(shape({ label: text({ max: 120 }), amount: maybe(money) }), { max: 60 })),
+  plate_costs: maybe(shape({ food: maybe(plateMoney), packaging: maybe(plateMoney), card_fee_percent: maybe(number({ ge: 0, le: 100 })) })),
 });
 const CATEGORIES = oneOf("federal", "state", "health", "fire", "city", "county");
 const STATUSES = oneOf("pending", "in_progress", "complete");
 const PERMIT = shape({
   name: text(), category: CATEGORIES, status: or("pending", STATUSES), due_date: maybe(text()), notes: or("", text()),
 });
-const PERMIT_CHANGES = { name: text(), category: CATEGORIES, status: STATUSES, due_date: text(), notes: text() };
+const PERMIT_CHANGES = { name: text({ strip: true, min: 1, max: 200 }), category: CATEGORIES, status: STATUSES, due_date: text(), notes: text() };
 const KITCHEN = shape({
   interior: maybe(shape({ width: number({ ge: 12, le: 1200 }), depth: number({ ge: 12, le: 1200 }) })),
   truck_model: text({ min: 1, max: 80 }),
   equipment: list(shape({
-    id: text({ max: 120 }), equipmentId: text({ max: 80 }), x: number(), y: number(), rotation: or(0, int()),
+    id: text({ max: 120 }), equipmentId: text({ max: 80 }), x: number(), y: number(), rotation: or(0, int()), place: maybe(oneOf("outside", "aside")),
   }), { max: 200 }),
   estimated_cost: maybe(number({ ge: 0 })),
 });
@@ -218,7 +220,7 @@ export const summarize = (data) => {
       approved: permits.filter((permit) => permit.status === "complete").length,
       due_dates: permits.filter((permit) => permit.status !== "complete" && permit.due_date).map((permit) => permit.due_date).sort(),
     } : null,
-    checklist: checklist ? { done: new Set(checklist.done).size, launch_date: checklist.launch_date } : null,
+    checklist: checklist ? { done: checklist.done, launch_date: checklist.launch_date } : null,
     training: training.length ? { done: training.filter((item) => item.completed).length } : null,
     practice: practice.length ? { answered: practice.length, right: practice.filter((item) => item.is_correct).length } : null,
   };

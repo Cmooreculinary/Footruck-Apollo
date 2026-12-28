@@ -22,7 +22,7 @@ const DOCUMENTS = {
         "Google supplies letter styles, so it can see your internet address when a page loads.",
       ]],
       ["What we do not do", ["We do not sell your information, show ads, or use advertising trackers."]],
-      ["Cookies", ["One cookie keeps you signed in. Your browser also remembers which truck you last opened. Neither one follows you to other websites."]],
+      ["Cookies", ["One cookie keeps you signed in. Your browser also keeps the truck you last opened, and changes you have not saved yet so a reload does not lose them. None of this follows you to other websites."]],
       ["Your choices", [
         "On the Account page you can download everything we hold about you, or delete your account and everything in it.",
         "Deleting is final. Backup copies can last for a short time before they are erased. Stripe keeps its own payment records, as the law requires of it.",

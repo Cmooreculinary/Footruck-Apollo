@@ -38,7 +38,7 @@ def test_kitchen_layout_is_restored_with_truck_and_positions(signed_in):
     assert signed_in.post("/api/kitchen-layouts", json=LAYOUT).status_code == 200
     saved = signed_in.get("/api/kitchen-layouts/latest").json()
     assert saved["truck_model"] == "trailer"
-    assert saved["equipment"] == LAYOUT["equipment"]
+    assert saved["equipment"] == [{**item, "place": None} for item in LAYOUT["equipment"]]
     assert signed_in.get("/api/scaled-batches").json() == []
 
 

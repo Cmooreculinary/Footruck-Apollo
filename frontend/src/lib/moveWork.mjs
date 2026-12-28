@@ -21,7 +21,7 @@ const only = (record, keys) => Object.fromEntries(keys.map((key) => [key, record
 
 const BREAK_EVEN_FIELDS = [
   "name", "fixed_expenses", "avg_menu_price", "avg_cost_per_plate", "operating_days", "avg_customers_per_day",
-  "break_even_units", "projected_sales", "net_profit", "fixed_costs",
+  "break_even_units", "projected_sales", "net_profit", "fixed_costs", "plate_costs",
 ];
 const PERMIT_FIELDS = ["name", "category", "status", "due_date", "notes"];
 const PRACTICE_FIELDS = ["scenario_id", "selected_answer", "is_correct", "progress_percent", "revenue", "satisfaction"];

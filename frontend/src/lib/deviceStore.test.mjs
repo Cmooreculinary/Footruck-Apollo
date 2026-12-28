@@ -121,6 +121,7 @@ test("payroll, permits, batches, checklist, training and practice behave like th
   assert.equal((await api.updatePermit(permit.id, { due_date: null })).due_date, null);
   assert.equal((await api.updatePermitStatus(permit.id, "complete")).status, "complete");
   await assert.rejects(api.updatePermit(permit.id, { status: "lost" }), status(422));
+  await assert.rejects(api.updatePermit(permit.id, { name: "  " }), status(422));
   await api.deletePermit(permit.id);
   await assert.rejects(api.deletePermit(permit.id), status(404));
 
@@ -148,6 +149,24 @@ test("payroll, permits, batches, checklist, training and practice behave like th
   assert.deepEqual(await api.getSimulationProgress(), []);
 });
 
+test("a kitchen keeps its inside size, and pieces under the truck or set aside", async () => {
+  const { api } = signedOut();
+  const piece = (place) => ({ id: `tank-${place}`, equipmentId: "water_tank_fresh", x: 0, y: 0, rotation: 0, place });
+  const layout = { truck_model: "truck_01", interior: { width: 168, depth: 84 }, equipment: [piece("outside"), piece("aside"), piece(null)] };
+  await api.saveKitchenLayout(layout);
+  const saved = await api.getLatestKitchenLayout();
+  assert.deepEqual([saved.interior, saved.equipment], [layout.interior, layout.equipment]);
+  await assert.rejects(api.saveKitchenLayout({ ...layout, equipment: [piece("roof")] }), status(422));
+});
+
+test("break-even keeps what a plate costs", async () => {
+  const { api } = signedOut();
+  const costs = { food: 3.6, packaging: 0.4, card_fee_percent: 2.9 };
+  await api.saveBreakEvenScenario({ ...BREAK_EVEN, plate_costs: costs });
+  assert.deepEqual((await api.getLatestBreakEven()).plate_costs, costs);
+  await assert.rejects(api.saveBreakEvenScenario({ ...BREAK_EVEN, plate_costs: { food: -1 } }), status(422));
+});
+
 test("the summary has the server's shape, with null for what is missing", async () => {
   const { api } = signedOut();
   const empty = await api.getSummary();
@@ -157,7 +176,9 @@ test("the summary has the server's shape, with null for what is missing", async 
   await api.saveCustomerProfile({ archetypes: ["family"], age_range: [20, 40], income_level: 3 });
   await api.saveDish({ narrative: "", primary_component: "", x_factor: "", flavor_profiles: [] });
   await api.saveKitchenLayout({ truck_model: "van", equipment: [{ id: "a", equipmentId: "g", x: 0, y: 0 }], estimated_cost: 900 });
+  await api.saveLaunchChecklist({ done: ["costs"], launch_date: "2027-04-01" });
   const summary = await api.getSummary();
+  assert.deepEqual(summary.checklist, { done: ["costs"], launch_date: "2027-04-01" });
   assert.deepEqual(summary.recipes, { count: 1, name: "Birria", cost_per_serving: 2.5 });
   assert.deepEqual(summary.customers, { groups: ["family"] });
   assert.deepEqual(summary.dish, { name: "" });
