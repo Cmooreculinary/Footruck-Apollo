@@ -1,3 +1,6 @@
+import { DAY_ORDER } from "./dayOne.mjs";
+import { formatDate } from "./permits.mjs";
+
 // Steps to work through before opening day. Each id is saved, so do not rename one.
 export const LAUNCH_PHASES = [
   {
@@ -41,3 +44,80 @@ export const launchProgress = (done) => {
 /** Whole days from today to the opening date. Both dates are YYYY-MM-DD. Null when no date is set. */
 export const daysUntil = (date, today) =>
   date ? Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000) : null;
+
+// The crew reminder list. The ids are saved with people's ticks.
+export const TRAINING_TOPICS = [
+  { id: 1, title: "Cold storage temperature checks", description: "Show each crew member how, when and where to check and log cold storage temperatures." },
+  { id: 2, title: "Cleaning and sanitizing", description: "Show each crew member your cleaning schedule and how to mix sanitizer from the product label." },
+  { id: 3, title: "Greeting customers", description: "Agree on how the window greets people and takes an order." },
+  { id: 4, title: "Unhappy customers", description: "Agree on who decides about remakes and refunds." },
+];
+
+const permitLine = (permits, today) => {
+  if (!permits?.total) return "No permits listed yet";
+  const open = permits.due_dates || [];
+  const late = open.filter((date) => date < today).length;
+  const next = open.find((date) => date >= today);
+  const approved = `${permits.approved} of ${permits.total} permits approved`;
+  if (late) return `${approved}. ${late} past due`;
+  return next ? `${approved}. Next date: ${formatDate(next)}` : approved;
+};
+
+const breakEvenLine = (result) => {
+  if (!result) return "Not worked out yet";
+  const { break_even_units: units, operating_days: days } = result;
+  if (units === null || units === undefined) return "Your price does not cover the plate cost yet";
+  return days > 0 ? `${Math.ceil(units / days)} plates a day cover your costs` : `${units} plates a month cover your costs`;
+};
+
+/** What each tool already shows, by the page a step links to. `summary` is apiClient.getSummary(). */
+export const toolProgress = (summary, today) => {
+  if (!summary) return {};
+  const { practice } = summary;
+  return {
+    "/paper-trail": permitLine(summary.permits, today),
+    "/break-even": breakEvenLine(summary.break_even),
+    "/crew-quarters": `${Math.min(summary.training?.done || 0, TRAINING_TOPICS.length)} of ${TRAINING_TOPICS.length} topics done`,
+    "/day-one": practice?.answered
+      ? `${practice.answered} of ${DAY_ORDER.length} questions answered, ${practice.right} best moves`
+      : "Not practiced yet",
+  };
+};
+
+/**
+ * Keeps the checklist saved, one save after another, always sending the newest state.
+ * `put(plan)` stores it. A failed save hands back the last stored plan, so the screen can show it.
+ */
+export const createChecklistSaver = (put) => {
+  let stored;
+  let wanted;
+  let queue = Promise.resolve();
+  return {
+    settled: () => queue,
+    loaded(plan) {
+      stored = plan;
+      wanted = plan;
+    },
+    /** Resolves to null, or to { error, plan } when the change could not be saved. */
+    change(next) {
+      wanted = next;
+      queue = queue.then(async () => {
+        if (wanted === stored) return null;
+        const sending = wanted;
+        try {
+          await put(sending);
+          stored = sending;
+          return null;
+        } catch (error) {
+          wanted = stored;
+          return { error, plan: stored };
+        }
+      });
+      return queue;
+    },
+    /** The page is closing: send what is still waiting without queuing behind anything. */
+    leave() {
+      if (wanted !== stored) Promise.resolve(put(wanted)).catch(() => {});
+    },
+  };
+};

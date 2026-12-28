@@ -1,12 +1,13 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Check } from "lucide-react";
 import { toast } from "sonner";
-import PageShell, { cardClass, fieldClass, primaryButton } from "@/components/PageShell";
+import PageShell, { cardClass, fieldClass, secondaryButton } from "@/components/PageShell";
 import { useAuth } from "@/contexts/AuthContext";
+import { toolByPath } from "@/config/tools";
 import { apiClient } from "@/lib/api";
-import { LAUNCH_PHASES, daysUntil, launchProgress } from "@/lib/launchChecklist.mjs";
-import { localDate } from "@/lib/permits.mjs";
+import { LAUNCH_PHASES, createChecklistSaver, daysUntil, launchProgress, toolProgress } from "@/lib/launchChecklist.mjs";
+import { dateProblem, localDate } from "@/lib/permits.mjs";
 
 const countdown = (days) => {
   if (days === null) return "Pick an opening date when you have one.";
@@ -15,56 +16,133 @@ const countdown = (days) => {
   return days === 1 ? "1 day to go" : `${days} days to go`;
 };
 
-const LaunchChecklist = () => {
-  const { user, loading: checkingSession } = useAuth();
-  const [plan, setPlan] = useState(null);
-  const [loadError, setLoadError] = useState("");
-  const saves = useRef(Promise.resolve());
+// One saver for the whole app, so a save still on its way is finished before the list is read again.
+// keepalive lets a tick made just before the page closes still arrive.
+const saver = createChecklistSaver((plan) => apiClient.request("/api/launch-checklist", { method: "PUT", body: JSON.stringify(plan), keepalive: true }));
+
+// An opening date may be up to a year back.
+const earliestOpening = (today) => `${Number(today.slice(0, 4)) - 1}${today.slice(4)}`;
+
+/** Saves once the date is whole and sensible, not on every key. */
+const OpeningDate = ({ value, onSave }) => {
+  const [text, setText] = useState(value);
+  const [error, setError] = useState("");
+  const pending = useRef(null);
+  const timer = useRef(null);
+  const save = useRef(onSave);
+  save.current = onSave;
+  const today = localDate();
+
+  useEffect(() => setText(value), [value]);
+
+  const commit = useCallback(() => {
+    clearTimeout(timer.current);
+    if (pending.current === null) return;
+    const next = pending.current;
+    pending.current = null;
+    save.current(next);
+  }, []);
 
   useEffect(() => {
-    if (!user) return;
-    apiClient.getLaunchChecklist().then(setPlan).catch((error) => setLoadError(error.message));
-  }, [user]);
+    const leaving = () => { commit(); saver.leave(); };
+    window.addEventListener("pagehide", leaving);
+    return () => {
+      window.removeEventListener("pagehide", leaving);
+      commit();
+    };
+  }, [commit]);
 
-  // Saves run one after another, so a quick second tap can never be overwritten by the first.
-  const save = (next) => {
-    setPlan(next);
-    saves.current = saves.current
-      .then(() => apiClient.saveLaunchChecklist(next))
-      .catch(async (error) => {
-        toast.error("Not saved", { description: error.message });
-        // Show what is really saved, not what we hoped was saved.
-        await apiClient.getLaunchChecklist().then(setPlan).catch(() => {});
-      });
+  const change = (event) => {
+    const next = event.target.value;
+    setText(next);
+    setError("");
+    clearTimeout(timer.current);
+    pending.current = null;
+    if (event.target.validity.badInput || dateProblem(next, today, earliestOpening(today))) return;
+    pending.current = next;
+    timer.current = setTimeout(commit, 600);
   };
-  const toggle = (id) => save({ ...plan, done: plan.done.includes(id) ? plan.done.filter((item) => item !== id) : [...plan.done, id] });
 
-  const progress = plan && launchProgress(plan.done);
   return (
-    <PageShell title="Launch Checklist" path="/launch-checklist" intro="Work through these before you open. You check them off yourself, and nothing here is an approval." wide>
-      {!checkingSession && !user && (
-        <section className={cardClass}>
-          <p className="mb-4 text-zinc-300">Sign in to keep your checklist.</p>
-          <Link to="/login" className={primaryButton}>Sign in</Link>
-        </section>
+    <div>
+      <label className="block text-sm text-zinc-300">
+        Opening date
+        <input
+          type="date" className={`${fieldClass} mt-1`} value={text} min={earliestOpening(today)} onChange={change}
+          onBlur={() => { setError(dateProblem(text, today, earliestOpening(today))); commit(); }}
+          aria-invalid={Boolean(error)} data-testid="launch-date"
+        />
+      </label>
+      {error && <p role="alert" className="mt-1 max-w-xs text-sm text-red-300">{error} Not saved.</p>}
+    </div>
+  );
+};
+
+const LaunchChecklist = () => {
+  const { user, loading } = useAuth();
+  const userId = user?.user_id;
+  const [plan, setPlan] = useState(null);
+  const [summary, setSummary] = useState(null);
+  const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const latest = useRef(null);
+  latest.current = plan;
+
+  useEffect(() => {
+    if (loading) return undefined;
+    let current = true;
+    setLoadError("");
+    saver.settled()
+      .then(() => apiClient.getLaunchChecklist())
+      .then((saved) => {
+        if (!current) return;
+        saver.loaded(saved);
+        setPlan(saved);
+      })
+      .catch((error) => { if (current) setLoadError(error.message); });
+    // The lines beside the steps are extra: the list works without them.
+    apiClient.getSummary().then((result) => { if (current) setSummary(result); }).catch(() => {});
+    return () => { current = false; };
+  }, [loading, userId, attempt]);
+
+  const save = async (changes) => {
+    const next = { ...latest.current, ...changes };
+    latest.current = next;
+    setPlan(next);
+    const failed = await saver.change(next);
+    if (!failed) return;
+    setPlan(failed.plan);
+    toast.error("Not saved, so it was put back", { description: failed.error.message });
+  };
+  const toggle = (id) => {
+    const { done } = latest.current;
+    save({ done: done.includes(id) ? done.filter((item) => item !== id) : [...done, id] });
+  };
+
+  const today = localDate();
+  const progress = plan && launchProgress(plan.done);
+  const shows = toolProgress(summary, today);
+
+  return (
+    <PageShell path="/launch-checklist" intro="Work through these before you open. You check them off yourself, and nothing here is an approval." wide>
+      {loadError && (
+        <div className={cardClass}>
+          <p role="alert" className="mb-3 text-red-300">Your checklist could not be loaded. {loadError}</p>
+          <button type="button" className={secondaryButton} onClick={() => setAttempt((count) => count + 1)}>Try again</button>
+        </div>
       )}
-      {loadError && <p role="alert" className="text-red-400">{loadError}</p>}
+      {!plan && !loadError && <p role="status" className="text-zinc-400">Loading your checklist…</p>}
       {plan && (
         <>
           <section className={`${cardClass} grid items-end gap-5 sm:grid-cols-[1fr_auto]`}>
             <div>
-              <div className="flex items-baseline justify-between gap-4">
-                <h2 className="font-heading text-2xl">{progress.done} of {progress.total} done</h2>
-                <span className="text-sm text-zinc-300" data-testid="launch-countdown">{countdown(daysUntil(plan.launch_date, localDate()))}</span>
-              </div>
+              <h2 className="font-heading text-3xl">{progress.done} of {progress.total} done</h2>
+              <p className="text-sm text-zinc-300">{progress.total - progress.done} left. <span data-testid="launch-countdown">{countdown(daysUntil(plan.launch_date, today))}</span></p>
               <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-black/40" role="progressbar" aria-label="Launch steps done" aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={progress.done}>
                 <div className="h-full rounded-full bg-[#EC5B13] transition-all" style={{ width: `${(progress.done / progress.total) * 100}%` }} />
               </div>
             </div>
-            <label className="text-sm text-zinc-300">
-              Opening date
-              <input type="date" className={`${fieldClass} mt-1`} value={plan.launch_date || ""} onChange={(event) => save({ ...plan, launch_date: event.target.value || null })} data-testid="launch-date" />
-            </label>
+            <OpeningDate value={plan.launch_date || ""} onSave={(date) => save({ launch_date: date || null })} />
           </section>
           <div className="grid gap-5 lg:grid-cols-3">
             {LAUNCH_PHASES.map((phase) => {
@@ -82,10 +160,15 @@ const LaunchChecklist = () => {
                     {phase.items.map((item) => (
                       <li key={item.id} className="border-t border-white/10 py-1">
                         <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm">
-                          <input type="checkbox" className="h-5 w-5 shrink-0 accent-[#EC5B13]" checked={plan.done.includes(item.id)} onChange={() => toggle(item.id)} data-testid={`step-${item.id}`} />
+                          <input type="checkbox" className="h-6 w-6 shrink-0 accent-[#EC5B13]" checked={plan.done.includes(item.id)} onChange={() => toggle(item.id)} data-testid={`step-${item.id}`} />
                           <span className={plan.done.includes(item.id) ? "text-zinc-400 line-through" : "text-zinc-100"}>{item.label}</span>
                         </label>
-                        {item.to && <Link to={item.to} className="ml-8 inline-block text-sm text-[#F4793B] underline">Open the tool<span className="sr-only"> for: {item.label}</span></Link>}
+                        {item.to && (
+                          <div className="ml-9">
+                            {shows[item.to] && <p className="text-sm text-zinc-300" data-testid={`shows-${item.id}`}>{shows[item.to]}</p>}
+                            <Link to={item.to} className="inline-flex items-center text-sm font-semibold text-[#F4793B] underline">Open {toolByPath(item.to).name}</Link>
+                          </div>
+                        )}
                       </li>
                     ))}
                   </ul>
