@@ -100,13 +100,13 @@ export const DAY_SCENARIOS = {
   },
   9: {
     title: "The generator is almost out of gas",
-    setup: "The fuel light comes on in the middle of lunch. The gas can is in the truck.",
+    setup: "The fuel light comes on in the middle of lunch. You brought a can of gas.",
     choices: [
       { id: "A", text: "Top it up while it runs. It only takes a minute.", result: "risky", outcome: "Gas on a hot running engine is how trucks burn down." },
       { id: "B", text: "Tell the line you need a short break, shut it off, let it cool, then fill it outside, away from people.", result: "best", outcome: "Off and cool first, then fuel. Ten slow minutes beat a fire." },
       { id: "C", text: "Bring it in under the awning so it is easier to reach.", result: "risky", outcome: "Its exhaust holds carbon monoxide. You cannot smell it, and it can kill. Keep the exhaust well away from the truck and people." },
     ],
-    lesson: "Fill the generator before you open, and know how many hours a full tank lasts.",
+    lesson: "Fill the generator before you open, and know how many hours a full tank lasts. Keep spare gas in a proper can, outside the kitchen and away from flames.",
   },
   10: {
     title: "Half a pot of chili is left",
