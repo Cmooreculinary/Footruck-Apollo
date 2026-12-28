@@ -73,20 +73,28 @@ function Editor({ list, setList, open, setOpen }) {
     return next;
   }, [setList]);
 
+  const fetched = useRef(null); // by a "save as" just now, so opening what it saved need not wait again
   const work = useSavedWork({
     key: `break-even:${open}`,
-    load: async () => (await refresh()).find((item) => nameKey(item.name) === open) ?? null,
+    load: async () => {
+      const all = fetched.current ?? await refresh();
+      fetched.current = null;
+      return all.find((item) => nameKey(item.name) === open) ?? null;
+    },
     save: (value, name, { base }) => {
       const key = nameKey(name);
       return apiClient.saveBreakEvenScenario(toScenario(value, name), {
         base: baseFor({ base, same: key === open, replacing: list.some((item) => nameKey(item.name) === key) }),
       });
     },
-    afterSave: async (_record, name) => {
+    afterSave: async (record, name) => {
       const key = nameKey(name);
-      // Saved over another version: what was unsaved there goes too, but only now that the save has worked.
-      if (key !== open) drafts.remove(draftOwner, `break-even:${key}`);
-      await refresh().catch(() => {});
+      const all = await refresh().catch(() => null);
+      // After the last wait: typing may have gone on until now.
+      if (key !== open) {
+        fetched.current = all;
+        drafts.follow(draftOwner, `break-even:${open}`, `break-even:${key}`, record.created_at);
+      }
       setOpen(key);
     },
     onOther: (_value, name) => setOpen(nameKey(name)),

@@ -62,6 +62,16 @@ export const createDrafts = (getStorage = () => globalThis.localStorage, delay =
       else pending.set(storageKey, { value, onError, base, timer: setTimeout(() => commit(storageKey), delay) });
     },
     remove: (owner, key) => discard(keyFor(owner, key)),
+    /**
+     * What was open as `from` is now saved as `to`. Anything typed while that save was on its way goes
+     * along, on top of it. If nothing was, nothing unsaved is left at `to` either: it was replaced.
+     */
+    follow(owner, from, to, base) {
+      const typed = this.read(owner, from);
+      discard(keyFor(owner, from));
+      if (typed === undefined) discard(keyFor(owner, to));
+      else this.write(owner, to, typed, undefined, base);
+    },
     flush,
     /** The keys of what this person has not saved yet. */
     unsaved(owner) {

@@ -116,9 +116,14 @@ function Editor({ plans, setPlans, open, setOpen }) {
   }, [setPlans]);
 
   const current = plans.find((item) => nameKey(item.location) === open && open !== NEW);
+  const fetched = useRef(null); // by a save under another name just now, so opening it need not wait again
   const work = useSavedWork({
     key: `payroll:${open || "new"}`,
-    load: async () => (await refresh()).find((plan) => nameKey(plan.location) === open && open !== NEW) ?? null,
+    load: async () => {
+      const all = fetched.current ?? await refresh();
+      fetched.current = null;
+      return all.find((plan) => nameKey(plan.location) === open && open !== NEW) ?? null;
+    },
     save: async (value, _options, { base }) => {
       const key = nameKey(value.location);
       const saved = await apiClient.savePayrollPlan(
@@ -132,9 +137,12 @@ function Editor({ plans, setPlans, open, setOpen }) {
     initial: () => blankPlan(plans.length ? "" : "Main truck"),
     afterSave: async (saved) => {
       const key = nameKey(saved.location);
-      // Saved over another plan: what was unsaved there goes too, but only now that the save has worked.
-      if (key !== open) drafts.remove(draftOwner, `payroll:${key}`);
-      await refresh().catch(() => {});
+      const all = await refresh().catch(() => null);
+      // After the last wait: typing may have gone on until now.
+      if (key !== open) {
+        fetched.current = all;
+        drafts.follow(draftOwner, `payroll:${open || "new"}`, `payroll:${key}`, saved.created_at);
+      }
       if (key !== open && current) toast(`${current.location} is still saved too`, { description: "Delete it if you only meant to rename it." });
       setOpen(key);
     },

@@ -63,3 +63,20 @@ test("same compares saved data, not key order", () => {
   assert.equal(same([1, 2], [2, 1]), false);
   assert.equal(same("", null), false);
 });
+
+test("what was typed during a save under another name goes along with it", () => {
+  const { drafts } = make();
+  drafts.write("device", "break-even:summer", { price: 14 }, undefined, "version of summer");
+  drafts.write("device", "break-even:winter", { price: 99 }, undefined, "older winter");
+  drafts.follow("device", "break-even:summer", "break-even:winter", "newest winter");
+  assert.equal(drafts.read("device", "break-even:summer"), undefined);
+  assert.deepEqual(drafts.read("device", "break-even:winter"), { price: 14 });
+  assert.equal(drafts.base("device", "break-even:winter"), "newest winter");
+});
+
+test("saving over another one leaves nothing unsaved there", () => {
+  const { drafts } = make();
+  drafts.write("device", "payroll:north", { rate: 29 });
+  drafts.follow("device", "payroll:new", "payroll:north", "newest north");
+  assert.deepEqual(drafts.unsaved("device"), []);
+});
