@@ -4,6 +4,7 @@
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="theme-color" content="#0D0D0D" />
+        <meta name="color-scheme" content="dark" />
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <link rel="manifest" href="/manifest.webmanifest" />
@@ -23,11 +24,34 @@
         <link rel="preload" href="/assets/dm-sans-latin-DZLx6dj7.woff2" as="font" type="font/woff2" crossorigin />
 
         <title>Foodtruck Apollo | Blue Collar Apps Co.</title>
-      <script type="module" crossorigin src="/assets/index-BJZcXcjQ.js"></script>
-      <link rel="stylesheet" crossorigin href="/assets/index-Cjkv298W.css">
+
+        <!-- What shows until the app has started: dark at once, and a word after a second. -->
+        <style>body{background:#0f151c}#boot{text-align:center;color:#d4d4d8;opacity:0;margin:0;padding:38vh 1.5rem 0;font:600 1rem/1.6 DM Sans,system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Noto Sans,Ubuntu,Cantarell,Helvetica Neue,sans-serif;animation:0s 1s forwards boot}#boot button{color:#0d0d0d;min-height:48px;font:inherit;background:#ec5b13;border:0;border-radius:12px;margin-top:1rem;padding:0 1.5rem;font-weight:700}@keyframes boot{to{opacity:1}}</style>
+        <script>
+            // A weak signal can drop a file, and for a minute after an update the page and its files can be
+            // from two versions. Try again three times, then say so. Without this the page stays blank.
+            // Only for the app's own files: people block other companies' scripts on purpose.
+            (function () {
+                var key = "apollo.again", failed = false;
+                addEventListener("error", function (event) {
+                    var file = event.target, name = file && (file.tagName === "SCRIPT" ? file.src : file.rel === "stylesheet" && file.href);
+                    if (failed || !name || name.indexOf(location.origin + "/") !== 0) return;
+                    failed = true;
+                    var count = 3;
+                    try { count = Number(sessionStorage.getItem(key)) || 0; sessionStorage.setItem(key, count + 1); } catch (e) { /* no storage: only say it */ }
+                    if (count < 3) return setTimeout(function () { location.reload(); }, [1000, 4000, 10000][count]);
+                    try { sessionStorage.removeItem(key); } catch (e) { /* as above */ }
+                    var boot = document.getElementById("boot");
+                    if (boot) boot.innerHTML = 'The app did not load. Your signal may be weak.<br />Your saved work is safe.<br /><button type="button" onclick="location.reload()">Try again</button>';
+                }, true);
+                addEventListener("load", function () { if (!failed) try { sessionStorage.removeItem(key); } catch (e) { /* as above */ } });
+            })();
+        </script>
+      <script type="module" crossorigin src="/assets/index-CPB9q8Jm.js"></script>
+      <link rel="stylesheet" crossorigin href="/assets/index-AbWc06Ns.css">
     </head>
     <body>
-        <noscript>You need to enable JavaScript to run this app.</noscript>
-        <div id="root"></div>
+        <noscript><style>#boot{display:none}</style>This app needs JavaScript. Turn it on in your browser's settings, then load this page again.</noscript>
+        <div id="root"><p id="boot" role="status">Loading Foodtruck Apollo…</p></div>
     </body>
 </html>
