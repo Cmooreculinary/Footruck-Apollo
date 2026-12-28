@@ -13,6 +13,8 @@ endpoints.
 - `backend/Dockerfile`, `backend/fly.toml`: Fly.io backend deployment
 - `.github/workflows/`: manual deploys (`fly-backend.yml`, `cloudflare.yml`)
 - `docs/equipment-sources.md`: where every equipment size and price in `frontend/src/config/equipment.js` comes from
+- `frontend/src/fonts/`: the app's own copies of its fonts, with their licenses. No page asks Google for fonts.
+- `frontend/src/config/legal.js`: set `LEGAL_DRAFT` to `false` once a lawyer has approved the privacy policy and terms
 
 Historical mockups, generated reports, and retired design assets are kept
 outside this application repository.

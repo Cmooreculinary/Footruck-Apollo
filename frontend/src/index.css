@@ -59,6 +59,10 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="
 textarea {
     min-height: 44px;
 }
+/* The calendar button inside a date box is a stop of its own for the Tab key: the box keeps its outline. */
+input[type="date"]:focus-within {
+    outline: 2px solid #EC5B13;
+}
 
 code {
     font-family: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
