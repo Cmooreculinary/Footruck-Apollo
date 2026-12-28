@@ -1,5 +1,5 @@
 // The shopping list: [{ id, quantity }]. Saved as the scaled batch named "Equipment Build".
-import { EQUIPMENT, equipmentById } from "../../config/equipment.js";
+import { equipmentById, missingMusts as missingFrom } from "../../config/equipment.js";
 
 export const EQUIPMENT_BUILD = "Equipment Build";
 export const MAX_QUANTITY = 99;
@@ -20,7 +20,7 @@ export const fromBatch = (batch) => {
 export const rowsOf = (list) => list.map(({ id, quantity }) => ({ item: equipmentById(id), quantity })).filter((row) => row.item);
 export const totalOf = (list) => rowsOf(list).reduce((sum, { item, quantity }) => sum + item.price * quantity, 0);
 export const piecesOf = (list) => rowsOf(list).reduce((sum, { quantity }) => sum + quantity, 0);
-export const missingMusts = (list) => EQUIPMENT.filter((item) => item.must && !list.some((entry) => entry.id === item.id));
+export const missingMusts = (list) => missingFrom(list.map((entry) => entry.id));
 
 export const toBatch = (list) => ({
   recipe_name: EQUIPMENT_BUILD,

@@ -34,10 +34,13 @@ const KitchenOutfitter = () => {
   const [openId, setOpenId] = useState(null);
 
   const matches = searchEquipment(query).filter((item) => !level || item.tier === level);
+  // While searching, the category with the closest match comes first.
+  const closest = (id) => (query.trim() ? matches.findIndex((item) => item.cat === id) : 0);
   const groups = EQUIPMENT_CATEGORIES
     .filter(({ id }) => category === "all" || category === id)
     .map((group) => ({ ...group, items: matches.filter((item) => item.cat === group.id) }))
-    .filter((group) => group.items.length);
+    .filter((group) => group.items.length)
+    .sort((a, b) => closest(a.id) - closest(b.id));
   const found = groups.reduce((sum, group) => sum + group.items.length, 0);
   const choices = [{ id: "all", name: "Everything" }, ...EQUIPMENT_CATEGORIES]
     .map(({ id, name }) => ({ id, name, count: id === "all" ? matches.length : matches.filter((item) => item.cat === id).length }));

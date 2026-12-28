@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { EQUIPMENT, EQUIPMENT_CATEGORIES, PLACEABLE, equipmentById, searchEquipment, sizeText } from "../config/equipment.js";
+import { EQUIPMENT, EQUIPMENT_CATEGORIES, PLACEABLE, equipmentById, missingMusts, searchEquipment, sizeText } from "../config/equipment.js";
 
 const names = (items) => items.map((item) => item.name);
 
@@ -35,7 +35,7 @@ test("every piece says what it is for, and its price sits inside the listings it
     assert.ok(item.what?.length > 10, `${item.id} needs a line on what it is for.`);
     assert.ok(categories.has(item.cat), `${item.id} has no category.`);
     assert.ok(["low", "mid", "top"].includes(item.tier), `${item.id} has no price level.`);
-    assert.ok(item.low * 0.97 <= item.price && item.price <= item.high * 1.03, `${item.id} costs ${item.price}, outside ${item.low} to ${item.high}.`);
+    assert.ok(item.low <= item.price && item.price <= item.high, `${item.id} costs ${item.price}, outside ${item.low} to ${item.high}.`);
     assert.ok(sources.includes(`| ${item.id} |`), `${item.id} is missing from docs/equipment-sources.md.`);
     if (item.photo) assert.ok(existsSync(fileURLToPath(new URL(`../../public${item.photo}`, import.meta.url))), `${item.photo} must exist.`);
   }
@@ -52,10 +52,14 @@ test("pieces drawn on the floor plan have a real size", () => {
   assert.equal(sizeText(equipmentById("griddle_24")), "24 × 30 × 17 in");
 });
 
-test("the things needed almost everywhere are marked", () => {
-  assert.deepEqual(names(EQUIPMENT.filter((item) => item.must)), [
-    "Hand Sink", "3-Compartment Sink", "Class K Fire Extinguisher", "Thermometers: 2 probes, 2 for fridges",
+test("the things needed almost everywhere are asked for once, whatever size you pick", () => {
+  assert.deepEqual(names(missingMusts([])), [
+    "Hand Sink", "3-Compartment Sink", "Fresh Water Tank, 30 gal", "Waste Water Tank, 42 gal", "Water Heater, 6 gal", "Water Pump, 12 volt",
+    "Class K Fire Extinguisher", "Thermometers: 2 probes, 2 for fridges",
   ]);
+  const left = names(missingMusts(["pl-5", "waste_tank_75", "pl-1", "gone"]));
+  assert.equal(left.some((name) => /Tank|3-Compartment/.test(name)), false);
+  assert.equal(left.length, 5);
 });
 
 test("there is a big enough waste tank for the usual fresh tank", () => {
@@ -73,6 +77,13 @@ test("everyday words find equipment", () => {
   assert.ok(first("sink").includes("3-Compartment Sink"));
   assert.ok(first('36" griddle').includes('36" Flat-Top Griddle'));
   assert.ok(first("credit card").includes("Card Reader and Register"));
+  assert.equal(first("light")[0], "LED Ceiling Light, 2 × 4 ft", "The name counts more than the category.");
+  assert.equal(first("gas")[0], "Gas Generator, 7,500 watts");
+  assert.ok(first("gas").every((name) => !/Tank/.test(name)), "gas is not the plural of ga(l).");
+  assert.ok(first("ac").includes("Mini-Split A/C") && !first("ac").includes('Wire Shelving, 36"'), "ac is not the middle of rack.");
+  for (const word of ["handwash", "hot box", "menu board", "flattop", "knives", "bread truck", "genny"]) assert.ok(first(word).length, word);
+  assert.ok(first("refridgerator").includes("Under-Counter Fridge, 1 door"));
+  assert.ok(first("griddel").includes('36" Flat-Top Griddle'));
   assert.deepEqual(first("spaceship"), []);
   assert.equal(searchEquipment("  ").length, EQUIPMENT.length);
 });

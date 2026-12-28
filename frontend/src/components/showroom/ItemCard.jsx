@@ -11,8 +11,11 @@ export const Price = ({ item, large = false }) => (
   </span>
 );
 
-export const MustBadge = () => (
-  <span className="inline-block rounded-md bg-amber-300 px-2 py-1 text-xs font-bold text-[#0D0D0D]">Needed almost everywhere</span>
+/** `must` is true, or what the piece is one kind of: "a fresh water tank". */
+export const MustBadge = ({ must }) => (
+  <span className="inline-block rounded-md bg-amber-300 px-2 py-1 text-xs font-bold text-[#0D0D0D]">
+    {must === true ? "Needed almost everywhere" : `You need ${must} almost everywhere`}
+  </span>
 );
 
 /** `listed`: on the list. `swaps`: adding it takes another truck or trailer off. */
@@ -27,7 +30,7 @@ const ItemCard = ({ item, listed, swaps, disabled, onOpen, onAdd, onRemove }) =>
           <span className="mt-1 block"><Price item={item} /></span>
         </span>
       </button>
-      {item.must && <p><MustBadge /></p>}
+      {item.must && <p><MustBadge must={item.must} /></p>}
       <p className="text-sm text-zinc-300">{item.what}</p>
       <ItemWords item={item} />
       <div className="mt-auto flex flex-wrap items-center gap-2">

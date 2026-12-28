@@ -40,8 +40,8 @@ test("undo puts things back where they were and keeps what was added since", () 
 });
 
 test("what is missing, price ranges and trade words", () => {
-  assert.equal(missingMusts([]).length, 4);
-  assert.equal(missingMusts([{ id: "sink_hand", quantity: 1 }]).length, 3);
+  assert.equal(missingMusts([]).length, 8);
+  assert.equal(missingMusts([{ id: "sink_hand", quantity: 1 }]).length, 7);
   assert.equal(rangeText({ price: 550, low: 549, high: 549 }), "");
   assert.equal(rangeText({ price: 1100, low: 820, high: 1410 }), "most run $820 to $1,410");
   assert.deepEqual(termsFor(equipmentById("fire_ext")), ["Class K"]);
