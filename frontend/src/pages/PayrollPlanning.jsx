@@ -104,6 +104,7 @@ function Editor({ plans, setPlans, open, setOpen }) {
   const { draftOwner } = useAuth();
   const [dialog, setDialog] = useState(null);
   const [tried, setTried] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const last = useRef(null);
   const addedId = useRef(null);
   const form = useRef(null);
@@ -131,6 +132,8 @@ function Editor({ plans, setPlans, open, setOpen }) {
     initial: () => blankPlan(plans.length ? "" : "Main truck"),
     afterSave: async (saved) => {
       const key = nameKey(saved.location);
+      // Saved over another plan: what was unsaved there goes too, but only now that the save has worked.
+      if (key !== open) drafts.remove(draftOwner, `payroll:${key}`);
       await refresh().catch(() => {});
       if (key !== open && current) toast(`${current.location} is still saved too`, { description: "Delete it if you only meant to rename it." });
       setOpen(key);
@@ -186,13 +189,11 @@ function Editor({ plans, setPlans, open, setOpen }) {
 
   const saveNow = () => {
     setDialog(null);
-    const key = nameKey(work.value.location);
-    if (key !== open) drafts.remove(draftOwner, `payroll:${key}`);
     work.save();
   };
   const submit = (event) => {
     event.preventDefault();
-    if (!ready || work.saving) return;
+    if (!ready || busy) return;
     setTried(true);
     if (!plan.location.trim() || Object.keys(read.problems).length) {
       toast.error("Not saved yet", { description: "Fix the boxes marked in red." });
@@ -224,15 +225,22 @@ function Editor({ plans, setPlans, open, setOpen }) {
     }
   };
   const copy = () => startNew({ location: `${plan.location.trim()} copy`.slice(0, 120), crew: plan.crew.map((member) => ({ ...member, id: newId() })) });
+  const busy = work.saving || removing; // the plan on screen stays there meanwhile
   const remove = async () => {
+    setRemoving(true);
     try {
       await apiClient.deletePayrollPlan(current.id);
+      const { location, crew_schedule } = current;
+      // Its unsaved changes go with it, and come back with it.
+      const draftKey = `payroll:${nameKey(location)}`;
+      const unsaved = drafts.read(draftOwner, draftKey);
+      drafts.remove(draftOwner, draftKey);
       const next = await refresh();
       setOpen(nameKey(next[0]?.location));
-      const { location, crew_schedule } = current;
       undoToast(`Deleted ${location}`, async () => {
         try {
-          await apiClient.savePayrollPlan({ location, crew_schedule });
+          const back = await apiClient.savePayrollPlan({ location, crew_schedule });
+          if (unsaved) drafts.write(draftOwner, draftKey, unsaved, undefined, back.created_at);
           await refresh();
           setOpen(nameKey(location));
         } catch (error) {
@@ -241,6 +249,8 @@ function Editor({ plans, setPlans, open, setOpen }) {
       });
     } catch (error) {
       toast.error("Not deleted", { description: error.message });
+    } finally {
+      setRemoving(false);
     }
   };
 
@@ -250,14 +260,14 @@ function Editor({ plans, setPlans, open, setOpen }) {
         {plans.length > 0 && (
           <section className={cardClass}>
             <label htmlFor="plan-picker" className="mb-1 block text-sm font-medium text-zinc-200">Plan for which truck or location?</label>
-            <select id="plan-picker" className={`${fieldClass} max-w-sm`} value={open} onChange={(event) => setOpen(event.target.value)} data-testid="plan-picker">
+            <select id="plan-picker" className={`${fieldClass} max-w-sm`} value={open} disabled={busy} onChange={(event) => setOpen(event.target.value)} data-testid="plan-picker">
               {plans.map((item) => <option key={item.id} value={nameKey(item.location)}>{item.location}</option>)}
               {open === NEW && <option value={NEW}>New plan (not saved)</option>}
             </select>
             <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" className={secondaryButton} disabled={open === NEW} onClick={() => startNew()}><FilePlus2 className="h-4 w-4" aria-hidden="true" /> New</button>
-              <button type="button" className={secondaryButton} disabled={!ready} onClick={copy}><Copy className="h-4 w-4" aria-hidden="true" /> Copy</button>
-              {current && <button type="button" className={secondaryButton} onClick={remove}><Trash2 className="h-4 w-4" aria-hidden="true" /> Delete</button>}
+              <button type="button" className={secondaryButton} disabled={open === NEW || busy} onClick={() => startNew()}><FilePlus2 className="h-4 w-4" aria-hidden="true" /> New</button>
+              <button type="button" className={secondaryButton} disabled={!ready || busy} onClick={copy}><Copy className="h-4 w-4" aria-hidden="true" /> Copy</button>
+              {current && <button type="button" className={secondaryButton} disabled={busy} onClick={remove}><Trash2 className="h-4 w-4" aria-hidden="true" /> Delete</button>}
             </div>
           </section>
         )}
@@ -350,7 +360,7 @@ function Editor({ plans, setPlans, open, setOpen }) {
         </section>
 
         <div className="flex flex-wrap gap-3">
-          <button type="submit" className={primaryButton} disabled={!ready || work.saving} data-testid="save-payroll-btn">
+          <button type="submit" className={primaryButton} disabled={!ready || busy} data-testid="save-payroll-btn">
             <Save className="h-4 w-4" aria-hidden="true" /> {work.saving ? "Saving…" : "Save plan"}
           </button>
           <button type="button" className={secondaryButton} disabled={!plan.crew.length} onClick={() => window.print()} data-testid="export-report-btn">

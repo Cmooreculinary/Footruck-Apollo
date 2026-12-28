@@ -157,6 +157,9 @@ const RecipeBuilder = () => {
   const [attempt, setAttempt] = useState(0);
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  // While the server works on the recipe on screen, it stays on screen. Typing may go on.
+  const busy = saving || removing;
   const [clash, setClash] = useState(null);
   const [conflict, setConflict] = useState(null);
   const [askExample, setAskExample] = useState(false);
@@ -202,10 +205,10 @@ const RecipeBuilder = () => {
   // A link can ask for one recipe.
   const asked = params.get("recipe");
   useEffect(() => {
-    if (!asked || !loaded) return;
+    if (!asked || !loaded || busy) return;
     if (library.some((item) => item.id === asked)) open(asked);
     setParams({}, { replace: true });
-  }, [asked, loaded]);
+  }, [asked, loaded, busy]);
 
   // The recipe that was open is gone and nothing unsaved is left of it.
   const gone = loaded && draft.ready && !record && openId !== "new" && openId !== "example" && !draft.dirty;
@@ -269,13 +272,23 @@ const RecipeBuilder = () => {
     setConflict(null);
     try {
       const saved = await apiClient.saveRecipe(data, { replace, base: overwrite || asNew ? undefined : draft.base });
-      const unchanged = same(latest.current, sent);
       const rest = newestRecipes(await apiClient.getRecipes().catch(() => [saved, ...library.filter((item) => item.id !== saved.id)]));
+      // Compared after the last wait: people go on typing while a slow save is on its way.
+      const typed = latest.current;
+      const unchanged = same(typed, sent);
       setLibrary(rest);
-      if (!unchanged && saved.id === openId) draft.rebase(saved.created_at);
-      else if (!unchanged) drafts.write(draftOwner, `recipe:${saved.id}`, { ...latest.current, name: saved.name }, undefined, saved.created_at);
-      if (unchanged || saved.id !== openId) draft.clear();
-      open(saved.id);
+      if (saved.id === openId) {
+        if (unchanged) draft.clear();
+        else draft.rebase(saved.created_at);
+      } else {
+        // It has a place of its own now. What was typed meanwhile goes along, still unsaved. What was
+        // unsaved on a recipe that this one replaced is gone with it.
+        if (unchanged) drafts.remove(draftOwner, `recipe:${saved.id}`);
+        else drafts.write(draftOwner, `recipe:${saved.id}`, { ...typed, name: typed.name === sent.name ? saved.name : typed.name }, undefined, saved.created_at);
+        draft.clear();
+      }
+      if (unchanged) open(saved.id);
+      else pointer.setValue(saved.id);
       savedToast({ first: !library.length, path: "/recipe-builder", navigate });
     } catch (error) {
       if (error.status === 409 && /already have a recipe/.test(error.message)) setClash({ name: data.name, options });
@@ -288,6 +301,7 @@ const RecipeBuilder = () => {
 
   const remove = async () => {
     setDeleting(false);
+    setRemoving(true);
     try {
       await apiClient.deleteRecipe(record.id);
       draft.clear();
@@ -296,6 +310,8 @@ const RecipeBuilder = () => {
       toast.success("Recipe deleted");
     } catch (error) {
       toast.error("Not deleted", { description: error.message });
+    } finally {
+      setRemoving(false);
     }
   };
 
@@ -349,7 +365,7 @@ const RecipeBuilder = () => {
               {(library.length > 0 || openId === "new") && (
                 <div className="min-w-0 flex-1 basis-48">
                   <label htmlFor="recipe-library" className="mb-1.5 block text-sm font-medium text-zinc-200">Open a recipe</label>
-                  <select id="recipe-library" className={fieldClass} value={openId} onChange={(event) => open(event.target.value)} data-testid="recipe-library">
+                  <select id="recipe-library" className={fieldClass} value={openId} disabled={busy} onChange={(event) => open(event.target.value)} data-testid="recipe-library">
                     {hasUnsavedNew && <option value="new">New recipe (not saved)</option>}
                     {openId === "example" && <option value="example">Example recipe</option>}
                     {!record && openId !== "new" && openId !== "example" && <option value={openId}>{form.name || "Unsaved recipe"}</option>}
@@ -357,12 +373,12 @@ const RecipeBuilder = () => {
                   </select>
                 </div>
               )}
-              <button type="button" onClick={startNew} className={secondaryButton} data-testid="new-recipe-btn">
+              <button type="button" onClick={startNew} disabled={busy} className={secondaryButton} data-testid="new-recipe-btn">
                 <Plus className="h-4 w-4" aria-hidden="true" /> New recipe
               </button>
-              {record && <button type="button" onClick={copy} className={secondaryButton} data-testid="copy-recipe-btn"><Copy className="h-4 w-4" aria-hidden="true" /> Copy</button>}
+              {record && <button type="button" onClick={copy} disabled={busy} className={secondaryButton} data-testid="copy-recipe-btn"><Copy className="h-4 w-4" aria-hidden="true" /> Copy</button>}
               {record && (
-                <button type="button" onClick={() => setDeleting(true)} aria-label="Delete this recipe" className={`${secondaryButton} !px-3`} data-testid="delete-recipe-btn">
+                <button type="button" onClick={() => setDeleting(true)} disabled={busy} aria-label="Delete this recipe" className={`${secondaryButton} !px-3`} data-testid="delete-recipe-btn">
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </button>
               )}
@@ -509,7 +525,7 @@ const RecipeBuilder = () => {
               </p>
               <div className="flex gap-2">
                 <button type="button" onClick={exportPdf} className={`${secondaryButton} !px-3`}><Download className="h-4 w-4" aria-hidden="true" /> <span className="max-[359px]:sr-only">PDF</span></button>
-                <button type="button" onClick={() => (openId === "example" && !draft.dirty ? setAskExample(true) : save())} disabled={saving || (clean && !staleCost)} className={`${primaryButton} !px-4`} data-testid="save-recipe-btn">
+                <button type="button" onClick={() => (openId === "example" && !draft.dirty ? setAskExample(true) : save())} disabled={busy || (clean && !staleCost)} className={`${primaryButton} !px-4`} data-testid="save-recipe-btn">
                   {saving ? "Saving…" : clean && !staleCost ? "Saved" : "Save recipe"}
                 </button>
               </div>

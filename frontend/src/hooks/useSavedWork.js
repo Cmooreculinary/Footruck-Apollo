@@ -135,8 +135,11 @@ export default function useSavedWork({ key, load, save, fromSaved = (record) => 
         const next = { ...now, base, value: unchanged ? base : now.value, version: record?.created_at, newest: record?.created_at, saved: true, restored: false, error: "" };
         update(next);
         keep(next);
-      } else if (same(drafts.read(started.owner, started.key), sent)) {
-        drafts.remove(started.owner, started.key);
+      } else {
+        // Another one is on screen by now. What was typed there after this save began stays, on top of it.
+        const left = drafts.read(started.owner, started.key);
+        if (same(left, sent)) drafts.remove(started.owner, started.key);
+        else if (left !== undefined) drafts.write(started.owner, started.key, left, undefined, record?.created_at);
       }
       savedToast({ first: !started.saved, path: location.pathname, navigate });
       await tool.current.afterSave?.(record, options);

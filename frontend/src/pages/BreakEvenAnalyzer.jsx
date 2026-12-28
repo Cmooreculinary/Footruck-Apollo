@@ -83,8 +83,11 @@ function Editor({ list, setList, open, setOpen }) {
       });
     },
     afterSave: async (_record, name) => {
+      const key = nameKey(name);
+      // Saved over another version: what was unsaved there goes too, but only now that the save has worked.
+      if (key !== open) drafts.remove(draftOwner, `break-even:${key}`);
       await refresh().catch(() => {});
-      setOpen(nameKey(name));
+      setOpen(key);
     },
     onOther: (_value, name) => setOpen(nameKey(name)),
     fromSaved: fromScenario,
@@ -203,8 +206,6 @@ function Editor({ list, setList, open, setOpen }) {
   // ---- versions ----
   const saveAs = (name) => {
     setDialog(null);
-    const key = nameKey(name);
-    if (key !== open) drafts.remove(draftOwner, `break-even:${key}`);
     work.save(name);
   };
   const missingPrice = () => {
@@ -224,16 +225,24 @@ function Editor({ list, setList, open, setOpen }) {
   };
   const askName = () => { if (!missingPrice()) setDialog({ type: "name", name: "" }); };
 
+  const [removing, setRemoving] = useState(false);
+  const busy = work.saving || removing; // the version on screen stays there meanwhile
   const remove = async (record) => {
+    setRemoving(true);
     try {
       await apiClient.deleteBreakEvenScenario(record.id);
+      // Its unsaved changes go with it, and come back with it.
+      const draftKey = `break-even:${nameKey(record.name)}`;
+      const unsaved = drafts.read(draftOwner, draftKey);
+      drafts.remove(draftOwner, draftKey);
       const next = await refresh();
       const wasOpen = nameKey(record.name) === open;
       if (wasOpen) setOpen(nameKey(next[0]?.name));
       const { id, created_at, ...fields } = record;
       undoToast(`Deleted ${record.name}`, async () => {
         try {
-          await apiClient.saveBreakEvenScenario(fields);
+          const back = await apiClient.saveBreakEvenScenario(fields);
+          if (unsaved) drafts.write(draftOwner, draftKey, unsaved, undefined, back.created_at);
           await refresh();
           if (wasOpen) setOpen(nameKey(record.name));
         } catch (error) {
@@ -242,6 +251,8 @@ function Editor({ list, setList, open, setOpen }) {
       });
     } catch (error) {
       toast.error("Not deleted", { description: error.message });
+    } finally {
+      setRemoving(false);
     }
   };
 
@@ -317,10 +328,10 @@ function Editor({ list, setList, open, setOpen }) {
               const isOpen = nameKey(item.name) === open;
               return (
                 <li key={item.id} className={`flex max-w-full items-center rounded-xl border ${isOpen ? "border-[#EC5B13]" : "border-white/15"}`}>
-                  <button type="button" aria-pressed={isOpen} onClick={() => setOpen(nameKey(item.name))} className="min-h-[44px] min-w-0 break-words px-4 text-left text-sm font-semibold">
+                  <button type="button" aria-pressed={isOpen} disabled={busy} onClick={() => setOpen(nameKey(item.name))} className="min-h-[44px] min-w-0 break-words px-4 text-left text-sm font-semibold disabled:opacity-60">
                     {item.name}{isOpen && <span className="ml-2 text-xs font-normal text-zinc-400">open</span>}
                   </button>
-                  <button type="button" aria-label={`Delete ${item.name}`} onClick={() => remove(item)} className="flex h-11 w-11 shrink-0 items-center justify-center text-zinc-400 hover:text-white">
+                  <button type="button" aria-label={`Delete ${item.name}`} disabled={busy} onClick={() => remove(item)} className="flex h-11 w-11 shrink-0 items-center justify-center text-zinc-400 hover:text-white disabled:opacity-60">
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </li>
@@ -421,10 +432,10 @@ function Editor({ list, setList, open, setOpen }) {
               {notCounted(value).map((item) => <li key={item}>{item}</li>)}
             </ul>
             <div className="mt-5 flex flex-wrap gap-3">
-              <button type="button" className={primaryButton} disabled={!ready || work.saving} onClick={() => save(currentName ?? FIRST_NAME)} data-testid="save-plan-btn">
+              <button type="button" className={primaryButton} disabled={!ready || busy} onClick={() => save(currentName ?? FIRST_NAME)} data-testid="save-plan-btn">
                 <Save className="h-4 w-4" aria-hidden="true" /> {currentName ? `Save ${currentName.length > 18 ? "this version" : currentName}` : "Save"}
               </button>
-              <button type="button" className={secondaryButton} disabled={!ready || work.saving} onClick={askName}>Save as new</button>
+              <button type="button" className={secondaryButton} disabled={!ready || busy} onClick={askName}>Save as new</button>
               <button type="button" className={secondaryButton} disabled={exporting || !ready} onClick={exportPdf} data-testid="export-pdf-btn">
                 <FileDown className="h-4 w-4" aria-hidden="true" /> {exporting ? "Making PDF…" : "Download PDF"}
               </button>

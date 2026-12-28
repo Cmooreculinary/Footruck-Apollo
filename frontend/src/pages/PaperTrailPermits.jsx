@@ -10,6 +10,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import useDraft from "@/hooks/useDraft";
 import useOnReturn from "@/hooks/useOnReturn";
 import { apiClient } from "@/lib/api";
+import { drafts } from "@/lib/drafts.mjs";
 import { notSavedToast } from "@/lib/savedToast";
 import { undoToast } from "@/lib/undoToast";
 import { CATEGORIES, COMMON_REQUIREMENTS, DUE_LABELS, STATUSES, dateProblem, dueState, formatDate, localDate, sortPermits, summarizePermits } from "@/lib/permits.mjs";
@@ -78,7 +79,10 @@ const EditPermit = ({ permit, focusDate, onClose, onSave }) => {
       {helpFor(permit.name) && <p className="mb-4 text-sm text-zinc-300">{helpFor(permit.name)}</p>}
       <form id="edit-permit" onSubmit={submit} className="space-y-4" noValidate>
         <SaveStatus work={draft} />
-        <PermitFields form={form} setForm={setForm} error={error} focusDate={focusDate} />
+        {/* The pop-up closes once it is saved, so nothing may be typed into it meanwhile. */}
+        <fieldset disabled={busy} className="min-w-0 space-y-4 disabled:opacity-60">
+          <PermitFields form={form} setForm={setForm} error={error} focusDate={focusDate} />
+        </fieldset>
       </form>
     </Dialog>
   );
@@ -91,6 +95,7 @@ const PaperTrailPermits = () => {
   const [status, setStatus] = useState("loading");
   const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState("");
+  const [adding, setAdding] = useState(false); // the form's own permit is on its way
   const [filter, setFilter] = useState("all");
   const [editing, setEditing] = useState(null); // { id, focusDate }
   const [duplicate, setDuplicate] = useState(null); // { name, go }
@@ -161,7 +166,11 @@ const PaperTrailPermits = () => {
     const problem = dateProblem(form.due_date);
     setDateError(problem);
     if (problem) return;
-    askIfTaken(form.name, null, () => add(toRecord(form), { after: draft.clear }));
+    askIfTaken(form.name, null, async () => {
+      setAdding(true);
+      await add(toRecord(form), { after: draft.clear });
+      setAdding(false);
+    });
   };
 
   const update = (id, changes) => apiClient.updatePermit(id, changes).then((saved) => {
@@ -198,6 +207,7 @@ const PaperTrailPermits = () => {
 
   const remove = (permit) => run(permit.id, async () => {
     await apiClient.deletePermit(permit.id);
+    drafts.remove(draftOwner, `permit:${permit.id}`);
     setPermits((current) => current.filter((item) => item.id !== permit.id));
     undoToast(`Removed ${permit.name}`, () => restore(toRecord(fieldsOf(permit))));
   }, "Not removed");
@@ -293,7 +303,10 @@ const PaperTrailPermits = () => {
                 <form onSubmit={submitNew} className={`${cardClass} space-y-4`} data-testid="permit-form" noValidate>
                   <h2 className="font-heading text-2xl">Add a permit or inspection</h2>
                   <SaveStatus work={draft} />
-                  <PermitFields form={draft.value} setForm={draft.setValue} error={dateError} />
+                  {/* Its boxes are emptied once it is added, so nothing may be typed into them meanwhile. */}
+                  <fieldset disabled={adding} className="min-w-0 space-y-4 disabled:opacity-60">
+                    <PermitFields form={draft.value} setForm={draft.setValue} error={dateError} />
+                  </fieldset>
                   <button type="submit" disabled={Boolean(busy) || !draft.value.name.trim()} className={primaryButton} data-testid="new-permit-btn">
                     <Plus className="h-5 w-5" aria-hidden="true" /> Add to my list
                   </button>
