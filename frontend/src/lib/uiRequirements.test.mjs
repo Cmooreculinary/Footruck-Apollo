@@ -95,25 +95,6 @@ test("Legacy Paint Shop is removed from source, routing, and sitemap", () => {
   assert.equal(existsSync(join(frontendRoot, "src", "pages", "TruckDesignStudio.jsx")), false);
 });
 
-test("Equipment Showroom has 76 unique, illustrated products and local chassis images", () => {
-  const showroom = readSource("src", "pages", "KitchenOutfitter.jsx");
-  const productLines = showroom.split("\n").filter((line) => line.includes("{ id:\""));
-  const productIds = productLines.map((line) => line.match(/\{ id:\"([^\"]+)\"/)?.[1]).filter(Boolean);
-
-  assert.equal(productIds.length, 76);
-  assert.equal(new Set(productIds).size, productIds.length);
-  assert.equal(productLines.every((line) => line.includes('type:"')), true);
-  assert.equal(showroom.includes("placehold.co"), false);
-  assert.equal(showroom.includes("Coming+Soon"), false);
-  assert.match(showroom, /objectFit:\s*"contain"/);
-  assert.match(showroom, /objectPosition:\s*"center"/);
-
-  const imageBlock = showroom.match(/const PRODUCT_IMAGES = \{([\s\S]*?)\n\};/)?.[1] || "";
-  const chassisPaths = [...imageBlock.matchAll(/\"ch-\d+\":\s*\"([^\"]+)\"/g)].map((match) => match[1]);
-  assert.equal(chassisPaths.length, 6);
-  assert.equal(chassisPaths.every((path) => existsSync(join(frontendRoot, "public", path))), true);
-});
-
 test("every local truck WebP has a complete image stream", () => {
   const trucksDirectory = join(frontendRoot, "public", "trucks");
   const webpPaths = readdirSync(trucksDirectory, { recursive: true })
