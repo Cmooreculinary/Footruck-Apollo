@@ -55,11 +55,11 @@ test("pieces drawn on the floor plan have a real size", () => {
 test("the things needed almost everywhere are asked for once, whatever size you pick", () => {
   assert.deepEqual(names(missingMusts([])), [
     "Hand Sink", "3-Compartment Sink", "Fresh Water Tank, 30 gal", "Waste Water Tank, 42 gal", "Water Heater, 6 gal", "Water Pump, 12 volt",
-    "Class K Fire Extinguisher", "Thermometers: 2 probes, 2 for fridges",
+    "Class K Fire Extinguisher", "ABC Fire Extinguisher, 5 lb", "Propane and Carbon Monoxide Alarm", "Thermometers: 2 probes, 2 for fridges",
   ]);
   const left = names(missingMusts(["pl-5", "waste_tank_75", "pl-1", "gone"]));
   assert.equal(left.some((name) => /Tank|3-Compartment/.test(name)), false);
-  assert.equal(left.length, 5);
+  assert.equal(left.length, 7);
 });
 
 test("there is a big enough waste tank for the usual fresh tank", () => {
@@ -79,9 +79,9 @@ test("everyday words find equipment", () => {
   assert.ok(first("credit card").includes("Card Reader and Register"));
   assert.equal(first("light")[0], "LED Ceiling Light, 2 × 4 ft", "The name counts more than the category.");
   assert.equal(first("gas")[0], "Gas Generator, 7,500 watts");
-  assert.ok(first("gas").every((name) => !/Tank/.test(name)), "gas is not the plural of ga(l).");
+  assert.ok(first("gas").every((name) => !/Water Tank/.test(name)), "gas is not the plural of ga(l).");
   assert.ok(first("ac").includes("Mini-Split A/C") && !first("ac").includes('Wire Shelving, 36"'), "ac is not the middle of rack.");
-  for (const word of ["handwash", "hot box", "menu board", "flattop", "knives", "bread truck", "genny"]) assert.ok(first(word).length, word);
+  for (const word of ["handwash", "hot box", "menu board", "flattop", "knives", "bread truck", "genny", "propane", "rice cooker", "reach in", "smoker", "trompo", "slushie", "garbage", "tent", "extension cord", "first aid", "shelves", "dishwasher"]) assert.ok(first(word).length, word);
   assert.ok(first("refridgerator").includes("Under-Counter Fridge, 1 door"));
   assert.ok(first("griddel").includes('36" Flat-Top Griddle'));
   assert.deepEqual(first("spaceship"), []);
