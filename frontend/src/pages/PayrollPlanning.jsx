@@ -18,7 +18,8 @@ const OPEN_KEY = "apollo.payroll.open";
 const nameKey = (name) => String(name ?? "").trim().toLowerCase();
 const rememberedOpen = () => { try { return localStorage.getItem(OPEN_KEY); } catch { return null; } };
 const newId = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-const blankPlan = () => ({ location: "", crew: [] });
+// The first plan starts with a name, so it can be saved as it is. Later ones ask which truck they are for.
+const blankPlan = (location = "") => ({ location, crew: [] });
 const person = () => ({ id: newId(), name: "", rate: "", hours: DAYS.map(() => "") });
 
 // `errorId` points at a message shown elsewhere, for boxes too narrow to hold one.
@@ -96,7 +97,7 @@ function Editor({ plans, setPlans, open, setOpen }) {
       return saved;
     },
     fromSaved: restorePayrollDraft,
-    initial: blankPlan,
+    initial: () => blankPlan(plans.length ? "" : "Main truck"),
   });
   const ready = work.status === "ready";
   if (ready) last.current = { value: work.value, key: open };
@@ -230,7 +231,7 @@ function Editor({ plans, setPlans, open, setOpen }) {
       </div>
 
       <form ref={form} onSubmit={submit} noValidate className="space-y-6 print:hidden" key={last.current.key}>
-        <TextBox id="location" label="Truck or location" placeholder="Main truck" maxLength={120} className="max-w-sm" value={plan.location} error={locationError} onChange={(location) => change(() => ({ location }))} />
+        <TextBox id="location" label="Truck or location" placeholder="e.g. Downtown truck" maxLength={120} className="max-w-sm" value={plan.location} error={locationError} onChange={(location) => change(() => ({ location }))} />
 
         <section className={`${cardClass} sm:flex sm:items-start sm:gap-10`} data-testid="labor-cost-card" aria-label="Week total">
           <div>
