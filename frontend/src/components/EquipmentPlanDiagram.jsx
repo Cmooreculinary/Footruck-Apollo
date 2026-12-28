@@ -2,183 +2,61 @@ import React from "react";
 
 const FIRE = "#EC5B13";
 const STEEL = "#CBD5E1";
-const DARK_STEEL = "#64748B";
+const DIM = "#94A3B8";
+const WATER = "#38BDF8";
 const INK = "#111827";
 
-const idIncludes = (equipment, ...needles) => needles.some((needle) => equipment.id.includes(needle));
+const box = (x, y, width, height, stroke = STEEL, fill = INK) => (
+  <rect x={x} y={y} width={width} height={height} rx="6" fill={fill} stroke={stroke} strokeWidth="4" />
+);
+const rows = (ys, x1 = 18, x2 = 82) => ys.map((y) => <path key={y} d={`M${x1} ${y} H${x2}`} stroke={DIM} strokeWidth="3" />);
+const rings = (columns) => Array.from({ length: columns * 2 }, (_, i) => (
+  <circle key={i} cx={(100 / columns) * ((i % columns) + 0.5)} cy={i < columns ? 30 : 70} r="11" fill="none" stroke={FIRE} strokeWidth="5" />
+));
+const bowls = (count) => Array.from({ length: count }, (_, i) => (
+  <rect key={i} x={14 + (72 / count) * i + 2} y="30" width={72 / count - 4} height="46" rx="7" fill="#0D0D0D" stroke={WATER} strokeWidth="4" />
+));
 
-const EquipmentPlanDiagram = ({ equipment, className = "" }) => {
-  const id = equipment.id;
-  let diagram;
-
-  if (idIncludes(equipment, "griddle", "charbroiler", "range")) {
-    const isRange = id.includes("range");
-    const burnerCount = id.includes("2burner") ? 2 : id.includes("6burner") ? 6 : 4;
-    diagram = isRange ? (
-      <g>
-        {Array.from({ length: burnerCount }, (_, index) => {
-          const columns = burnerCount > 4 ? 3 : 2;
-          const x = 28 + (index % columns) * (columns === 3 ? 22 : 44);
-          const y = 31 + Math.floor(index / columns) * 38;
-          return <circle key={index} cx={x} cy={y} r="11" fill="none" stroke={FIRE} strokeWidth="4"/>;
-        })}
-      </g>
-    ) : (
-      <g>
-        <rect x="12" y="18" width="76" height="64" rx="5" fill={INK} stroke={STEEL} strokeWidth="3"/>
-        {id.includes("charbroiler")
-          ? Array.from({ length: 7 }, (_, index) => <path key={index} d={`M${20 + index * 10} 25 V75`} stroke={DARK_STEEL} strokeWidth="3"/>)
-          : Array.from({ length: 4 }, (_, index) => <path key={index} d={`M18 ${30 + index * 13} H82`} stroke={DARK_STEEL} strokeWidth="2"/>)}
-        <rect x="12" y="78" width="76" height="8" rx="3" fill={FIRE}/>
-      </g>
-    );
-  } else if (id.includes("fryer")) {
-    const wells = id.includes("double") ? 2 : 1;
-    diagram = (
-      <g>
-        {Array.from({ length: wells }, (_, index) => {
-          const width = wells === 2 ? 34 : 62;
-          const x = wells === 2 ? 13 + index * 40 : 19;
-          return (
-            <g key={index}>
-              <rect x={x} y="18" width={width} height="64" rx="6" fill={INK} stroke={STEEL} strokeWidth="3"/>
-              <path d={`M${x + 8} 30 H${x + width - 8} V66 H${x + 8} Z`} fill="none" stroke={FIRE} strokeWidth="3"/>
-              <path d={`M${x + width / 2} 10 V31`} stroke={DARK_STEEL} strokeWidth="5" strokeLinecap="round"/>
-            </g>
-          );
-        })}
-      </g>
-    );
-  } else if (idIncludes(equipment, "convection", "pizza_deck", "microwave")) {
-    diagram = (
-      <g>
-        <rect x="15" y="14" width="70" height="72" rx="7" fill={INK} stroke={STEEL} strokeWidth="3"/>
-        <rect x="22" y="25" width="56" height="43" rx="4" fill="#0D0D0D" stroke={FIRE} strokeWidth="3"/>
-        {[34, 48, 62].map((y) => <path key={y} d={`M27 ${y} H73`} stroke={DARK_STEEL} strokeWidth="2"/>)}
-        <circle cx="30" cy="77" r="4" fill={FIRE}/>
-        <circle cx="44" cy="77" r="4" fill={DARK_STEEL}/>
-      </g>
-    );
-  } else if (idIncludes(equipment, "fridge", "freezer", "prep", "display_case", "ice_")) {
-    const prepTop = id.includes("prep");
-    diagram = (
-      <g>
-        <rect x="10" y="16" width="80" height="68" rx="6" fill={INK} stroke="#38BDF8" strokeWidth="3"/>
-        {prepTop
-          ? Array.from({ length: 6 }, (_, index) => <rect key={index} x={15 + index * 12} y="22" width="9" height="20" rx="2" fill="#38BDF8" opacity="0.45"/>)
-          : <path d="M50 18 V82" stroke={DARK_STEEL} strokeWidth="3"/>}
-        <path d="M17 51 H83" stroke={DARK_STEEL} strokeWidth="3"/>
-        <circle cx="77" cy="66" r="5" fill="#38BDF8"/>
-      </g>
-    );
-  } else if (idIncludes(equipment, "table", "shelf", "rack")) {
-    diagram = (
-      <g>
-        <rect x="9" y="22" width="82" height="56" rx="4" fill={INK} stroke={STEEL} strokeWidth="4"/>
-        <path d="M18 33 H82 M18 50 H82 M18 67 H82" stroke={DARK_STEEL} strokeWidth="3"/>
-        <circle cx="18" cy="78" r="5" fill={FIRE}/>
-        <circle cx="82" cy="78" r="5" fill={FIRE}/>
-      </g>
-    );
-  } else if (id.includes("sink")) {
-    const basins = id.includes("3comp") ? 3 : 1;
-    diagram = (
-      <g>
-        <rect x="7" y="20" width="86" height="66" rx="5" fill={INK} stroke={STEEL} strokeWidth="3"/>
-        {Array.from({ length: basins }, (_, index) => {
-          const width = basins === 3 ? 23 : 54;
-          const x = basins === 3 ? 12 + index * 27 : 23;
-          return <rect key={index} x={x} y="32" width={width} height="42" rx="7" fill="#0D0D0D" stroke="#38BDF8" strokeWidth="3"/>;
-        })}
-        <path d="M50 8 V25 Q50 31 44 31" fill="none" stroke="#38BDF8" strokeWidth="5" strokeLinecap="round"/>
-      </g>
-    );
-  } else if (idIncludes(equipment, "water_heater", "water_tank")) {
-    diagram = (
-      <g>
-        <rect x="18" y="14" width="64" height="72" rx="18" fill={INK} stroke="#38BDF8" strokeWidth="4"/>
-        <path d="M28 32 H72 M28 50 H72 M28 68 H72" stroke={DARK_STEEL} strokeWidth="3"/>
-        <circle cx="50" cy="50" r="10" fill={id.includes("heater") ? FIRE : "#38BDF8"} opacity="0.75"/>
-      </g>
-    );
-  } else if (id.includes("hood")) {
-    diagram = (
-      <g>
-        <path d="M8 76 L18 20 H82 L92 76 Z" fill={INK} stroke={STEEL} strokeWidth="4"/>
-        {[28, 43, 58, 73].map((x) => <path key={x} d={`M${x} 30 L${x - 5} 66`} stroke={FIRE} strokeWidth="4"/>)}
-      </g>
-    );
-  } else if (id.includes("fire_ext")) {
-    diagram = (
-      <g>
-        <circle cx="50" cy="56" r="25" fill="#7F1D1D" stroke="#FCA5A5" strokeWidth="4"/>
-        <path d="M50 31 V14 H66" fill="none" stroke={STEEL} strokeWidth="6" strokeLinecap="round"/>
-        <path d="M37 44 H63 V70 H37 Z" fill={FIRE}/>
-      </g>
-    );
-  } else if (idIncludes(equipment, "espresso", "coffee", "tea", "fountain", "smoothie", "soft_serve")) {
-    diagram = (
-      <g>
-        <rect x="15" y="17" width="70" height="65" rx="8" fill={INK} stroke={STEEL} strokeWidth="3"/>
-        <circle cx="37" cy="38" r="10" fill={FIRE} opacity="0.65"/>
-        <circle cx="63" cy="38" r="10" fill={FIRE} opacity="0.65"/>
-        <path d="M31 52 V68 M50 52 V68 M69 52 V68" stroke="#38BDF8" strokeWidth="4" strokeLinecap="round"/>
-        <rect x="24" y="70" width="52" height="8" rx="3" fill={DARK_STEEL}/>
-      </g>
-    );
-  } else if (idIncludes(equipment, "heat_lamp", "warming", "hot_cabinet", "steam_table")) {
-    diagram = (
-      <g>
-        <rect x="10" y="23" width="80" height="60" rx="6" fill={INK} stroke={STEEL} strokeWidth="3"/>
-        {[25, 50, 75].map((x) => <circle key={x} cx={x} cy="43" r="10" fill={FIRE} opacity="0.7"/>)}
-        <path d="M20 66 H80" stroke={DARK_STEEL} strokeWidth="6"/>
-      </g>
-    );
-  } else if (id.includes("pos_terminal")) {
-    diagram = (
-      <g>
-        <rect x="20" y="12" width="60" height="52" rx="5" fill={INK} stroke={FIRE} strokeWidth="4"/>
-        <rect x="28" y="20" width="44" height="35" rx="3" fill={FIRE} opacity="0.2"/>
-        <path d="M50 64 V82 M34 84 H66" stroke={STEEL} strokeWidth="6" strokeLinecap="round"/>
-      </g>
-    );
-  } else if (id.includes("ticket_rail")) {
-    diagram = (
-      <g>
-        <rect x="8" y="18" width="84" height="14" rx="5" fill={STEEL}/>
-        {[18, 35, 52, 69].map((x) => (
-          <g key={x}>
-            <circle cx={x + 6} cy="25" r="4" fill={FIRE}/>
-            <rect x={x} y="34" width="14" height="48" rx="2" fill="#F8FAFC"/>
-            <path d={`M${x + 3} 45 H${x + 11} M${x + 3} 54 H${x + 11} M${x + 3} 63 H${x + 11}`} stroke={DARK_STEEL} strokeWidth="2"/>
-          </g>
-        ))}
-      </g>
-    );
-  } else {
-    diagram = (
-      <g>
-        <rect x="12" y="16" width="76" height="68" rx="8" fill={INK} stroke={STEEL} strokeWidth="3"/>
-        <circle cx="50" cy="50" r="20" fill={FIRE} opacity="0.28"/>
-        <path d="M34 50 H66 M50 34 V66" stroke={FIRE} strokeWidth="5" strokeLinecap="round"/>
-      </g>
-    );
-  }
-
-  return (
-    <svg
-      viewBox="0 0 100 100"
-      preserveAspectRatio="none"
-      className={className}
-      role="img"
-      aria-label={`${equipment.name} top-down equipment diagram`}
-    >
-      <title>{equipment.name}</title>
-      <rect width="100" height="100" rx="7" fill="#1E1E1E"/>
-      {diagram}
-      {equipment.required && <circle cx="91" cy="9" r="5" fill={FIRE}/>}
-    </svg>
-  );
+// One top-down drawing for each `art` name on the equipment list.
+const DRAWINGS = {
+  griddle: <>{box(10, 16, 80, 68)}{rows([30, 43, 56, 69])}<rect x="10" y="78" width="80" height="8" fill={FIRE} /></>,
+  charbroiler: <>{box(10, 16, 80, 68)}{[22, 34, 46, 58, 70, 80].map((x) => <path key={x} d={`M${x} 24 V76`} stroke={FIRE} strokeWidth="4" />)}</>,
+  burners2: <>{box(8, 8, 84, 84)}<circle cx="50" cy="30" r="14" fill="none" stroke={FIRE} strokeWidth="5" /><circle cx="50" cy="70" r="14" fill="none" stroke={FIRE} strokeWidth="5" /></>,
+  burners4: <>{box(8, 8, 84, 84)}{rings(2)}</>,
+  burners6: <>{box(5, 8, 90, 84)}{rings(3)}</>,
+  fryer: <>{box(16, 12, 68, 76)}<rect x="28" y="26" width="44" height="46" fill="none" stroke={FIRE} strokeWidth="4" /></>,
+  fryer2: <>{box(8, 12, 40, 76)}{box(52, 12, 40, 76)}{[16, 60].map((x) => <rect key={x} x={x} y="28" width="24" height="42" fill="none" stroke={FIRE} strokeWidth="4" />)}</>,
+  oven: <>{box(12, 12, 76, 76)}<rect x="22" y="24" width="56" height="44" rx="4" fill="#0D0D0D" stroke={FIRE} strokeWidth="4" />{rows([38, 52], 27, 73)}</>,
+  sink1: <>{box(10, 14, 80, 72)}{bowls(1)}</>,
+  sink3: <>{box(6, 18, 88, 68)}{bowls(3)}</>,
+  tank: <>{box(8, 20, 84, 60, WATER)}{rows([50], 20, 80)}</>,
+  heater: <>{box(20, 14, 60, 72, WATER)}<circle cx="50" cy="50" r="12" fill={FIRE} /></>,
+  hood: <><path d="M6 82 L18 18 H82 L94 82 Z" fill="none" stroke={STEEL} strokeWidth="4" />{[30, 46, 62, 76].map((x) => <path key={x} d={`M${x} 30 L${x - 6} 70`} stroke={FIRE} strokeWidth="4" />)}</>,
+  table: <>{box(8, 18, 84, 64)}{rows([40, 60])}</>,
+  shelving: <>{box(8, 18, 84, 64)}{rows([34, 50, 66])}</>,
+  extinguisher: <><circle cx="50" cy="56" r="28" fill="#7F1D1D" stroke="#FCA5A5" strokeWidth="5" /><path d="M50 30 V14 H68" fill="none" stroke={STEEL} strokeWidth="7" /></>,
+  drinks: <>{box(14, 14, 72, 72)}<circle cx="36" cy="40" r="10" fill={FIRE} /><circle cx="64" cy="40" r="10" fill={FIRE} />{rows([68], 26, 74)}</>,
+  cold: <>{box(10, 14, 80, 72, WATER)}<path d="M50 16 V84" stroke={DIM} strokeWidth="3" /><circle cx="74" cy="64" r="6" fill={WATER} /></>,
+  prep: <>{box(8, 14, 84, 72, WATER)}{[16, 30, 44, 58, 72].map((x) => <rect key={x} x={x} y="22" width="10" height="22" fill={WATER} />)}{rows([58])}</>,
+  hot: <>{box(10, 20, 80, 60)}{[28, 50, 72].map((x) => <circle key={x} cx={x} cy="50" r="9" fill={FIRE} />)}</>,
+  round: <><circle cx="50" cy="50" r="42" fill={INK} stroke={STEEL} strokeWidth="4" /><circle cx="50" cy="50" r="24" fill="none" stroke={DIM} strokeWidth="4" /><circle cx="50" cy="50" r="7" fill={FIRE} /></>,
+  other: <>{box(12, 16, 76, 68)}<circle cx="50" cy="50" r="16" fill={FIRE} opacity="0.6" /></>,
 };
+const ALIKE = {
+  wok: "burners2", potburner: "burners2", pizza: "oven", conveyor: "oven", woodoven: "oven", broiler: "oven", microwave: "oven", mopsink: "sink1",
+  stand: "table", shelf: "shelving", rail: "shelving", rack: "shelving", espresso: "drinks", coffee: "drinks", tea: "drinks",
+  fountain: "drinks", blender: "drinks", softserve: "drinks", fridge: "cold", fridge2: "cold", freezer: "cold",
+  cooler: "cold", ice: "cold", icebin: "cold", chiller: "cold", display: "cold", chefbase: "cold", steam: "hot",
+  cabinet: "hot", drawer: "hot", lamp: "hot", roller: "hot", reachin: "cold", slush: "drinks", panini: "oven", waffle: "oven",
+  ricecooker: "round", gyro: "round", mixer: "round", processor: "round", trashcan: "table",
+};
+
+/** A small picture of a piece seen from above. `bare` leaves out the backing, for use on the floor plan. */
+const EquipmentPlanDiagram = ({ equipment, className = "", bare = false }) => (
+  <svg viewBox="0 0 100 100" preserveAspectRatio="none" className={className} aria-hidden="true" focusable="false">
+    {!bare && <rect width="100" height="100" rx="8" fill="#1E1E1E" />}
+    {DRAWINGS[ALIKE[equipment.art] || equipment.art] || DRAWINGS.other}
+  </svg>
+);
 
 export default EquipmentPlanDiagram;

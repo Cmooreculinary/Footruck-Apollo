@@ -1,69 +1,68 @@
-import React, { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
-import { X, BookOpen, Calculator, Printer, Clock, SlidersHorizontal, Info, BarChart2, Loader2, Save } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Printer, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import SEO from "@/components/SEO";
+import PageShell, { cardClass, fieldClass, primaryButton, secondaryButton } from "@/components/PageShell";
+import NumberField from "@/components/NumberField";
+import useDraft from "@/hooks/useDraft";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api";
-import { formatDollars } from "@/lib/breakEven.mjs";
-import { formatMinutes, formatQty, newestRecipes, scaleRecipe } from "@/lib/recipeMath.mjs";
+import { undoToast } from "@/lib/undoToast";
+import { formatBuy, formatCost, formatMinutes, formatQty, isRoundedUp, newestRecipes, scaleRecipe } from "@/lib/recipeMath.mjs";
 
 // The server keeps this many, and stores showroom builds in the same place under this name.
 const KEPT_BATCHES = 20;
 const EQUIPMENT_BUILD = "Equipment Build";
 const sameName = (first, second) => first.trim().toLowerCase() === second.trim().toLowerCase();
+const savedOn = (batch) => batch.ingredients?.[0]?.saved_on || batch.created_at;
 
 const ScalingPrepCalculator = () => {
-  const { loading: checkingSession, user } = useAuth();
-  const [recipes, setRecipes] = useState([]);
+  const { loading: checking, draftOwner } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const [recipes, setRecipes] = useState(null);
   const [batches, setBatches] = useState([]);
-  const [selectedId, setSelectedId] = useState("");
-  const [targetServings, setTargetServings] = useState("");
-  const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
+  const busy = useRef(false);
+  const choice = useDraft("scaling", { recipeId: "", servings: null });
 
   useEffect(() => {
-    if (checkingSession) return undefined;
-    if (!user) {
-      setRecipes([]);
-      setBatches([]);
-      setIsLoading(false);
-      return undefined;
-    }
+    if (checking) return undefined;
     let current = true;
-    setIsLoading(true);
+    setRecipes(null);
+    setLoadError("");
     Promise.all([apiClient.getRecipes(), apiClient.getScaledBatches()])
       .then(([saved, savedBatches]) => {
         if (!current) return;
         setBatches(savedBatches.filter((batch) => batch.recipe_name !== EQUIPMENT_BUILD));
-        const library = newestRecipes(saved);
-        setRecipes(library);
-        setSelectedId(library[0]?.id || "");
-        setTargetServings(library[0]?.batch_yield || "");
-        setLoadError("");
+        setRecipes(newestRecipes(saved));
       })
-      .catch((error) => { if (current) setLoadError(error.message); })
-      .finally(() => { if (current) setIsLoading(false); });
+      .catch((error) => { if (current) setLoadError(error.message); });
     return () => { current = false; };
-  }, [checkingSession, user]);
+  }, [checking, draftOwner, attempt]);
 
-  const recipe = recipes.find((item) => item.id === selectedId);
-  const scaled = scaleRecipe(recipe, targetServings);
+  const ready = Boolean(recipes) && choice.ready;
+  const find = (id) => recipes?.find((item) => item.id === id);
+  const recipe = ready ? find(params.get("recipe")) || find(choice.value.recipeId) || recipes[0] : undefined;
+  // Until the owner types a number, a recipe shows its own batch size.
+  const servings = recipe && (choice.value.recipeId === recipe.id ? choice.value.servings : recipe.batch_yield);
+  const whole = Number.isInteger(servings) && servings >= 1 && servings <= 100000;
+  const scaled = recipe && whole ? scaleRecipe(recipe, servings) : null;
+  const times = recipe && [recipe.prep_time && `${formatMinutes(recipe.prep_time)} to prep`, recipe.cook_time && `${formatMinutes(recipe.cook_time)} to cook`]
+    .filter(Boolean).join(" and ");
   const unpriced = scaled?.ingredients.filter((item) => !item.priced).map((item) => item.name) || [];
+  const alreadySaved = scaled && batches[0] && sameName(batches[0].recipe_name, recipe.name)
+    && batches[0].target_servings === scaled.targetServings && batches[0].total_batch_cost === Number(scaled.totalCost.toFixed(2));
 
-  const handleSelectRecipe = (id) => {
-    setSelectedId(id);
-    setTargetServings(recipes.find((item) => item.id === id)?.batch_yield || "");
+  const choose = (recipeId, count) => {
+    choice.setValue({ recipeId, servings: count });
+    if (params.has("recipe")) setParams({}, { replace: true });
   };
 
-  const openBatch = (batch) => {
-    setSelectedId(recipes.find((item) => sameName(item.name, batch.recipe_name)).id);
-    setTargetServings(batch.target_servings);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
-
-  const handleSaveBatch = async () => {
+  const saveBatch = async () => {
+    if (busy.current) return;
+    busy.current = true;
     setIsSaving(true);
     try {
       const saved = await apiClient.saveScaledBatch({
@@ -75,219 +74,183 @@ const ScalingPrepCalculator = () => {
         ingredients: scaled.ingredients,
       });
       setBatches((current) => [saved, ...current].slice(0, KEPT_BATCHES));
-      toast.success("Batch saved", { description: `${recipe.name} for ${scaled.targetServings} servings.` });
+      toast.success(apiClient.mode === "account" ? "Saved in your account" : "Saved on this device");
     } catch (error) {
-      toast.error("Failed to save", { description: error.message });
+      toast.error("Not saved", { description: error.message });
     } finally {
+      busy.current = false;
       setIsSaving(false);
     }
   };
 
+  const deleteBatch = async (batch) => {
+    try {
+      await apiClient.deleteScaledBatch(batch.id);
+      setBatches((current) => current.filter((item) => item.id !== batch.id));
+      undoToast(`Deleted ${batch.recipe_name}, ${batch.target_servings} servings`, async () => {
+        const { id, created_at, ...fields } = batch;
+        // Keep the day it was first saved.
+        const ingredients = batch.ingredients.map((item, index) => (index ? item : { ...item, saved_on: savedOn(batch) }));
+        try {
+          const back = await apiClient.saveScaledBatch({ ...fields, ingredients });
+          setBatches((current) => [back, ...current].sort((a, b) => String(savedOn(b)).localeCompare(String(savedOn(a)))));
+        } catch (error) {
+          toast.error("Could not bring it back", { description: error.message });
+        }
+      });
+    } catch (error) {
+      toast.error("Not deleted", { description: error.message });
+    }
+  };
+
   return (
-    <div className="bg-transparent font-display text-slate-100 min-h-screen print:bg-white print:text-black">
-      <SEO 
-        title="Scaling & Prep Calculator"
-        description="Scale your saved recipes to any number of servings. See ingredient quantities, how much to buy, and cost per serving."
-        url="/scaling-prep"
-      />
-      <div className="flex min-h-screen">
-        {/* Sidebar */}
-        <aside className="hidden lg:flex w-52 smoke-bar border-r border-white/10 flex-col shrink-0 print:hidden">
-          <div className="p-5 border-b border-border-col flex items-center gap-3">
-            <X className="w-6 h-6 text-primary" />
-            <h2 className="text-white font-header text-lg font-bold uppercase tracking-wide">Menu &amp; Recipes</h2>
-          </div>
-          <div className="p-4">
-            <p className="text-[9px] text-slate-500 uppercase tracking-widest font-bold mb-3 px-2">Kitchen Ops</p>
-            <nav className="space-y-1">
-              <Link to="/recipe-builder" className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-slate-400 hover:text-slate-200 text-sm">
-                <BookOpen className="w-5 h-5" /> Recipe Builder
-              </Link>
-              <span className="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-primary/20 text-[#F4793B] font-semibold text-sm">
-                <Calculator className="w-5 h-5" /> Prep Calculator
-              </span>
-            </nav>
-          </div>
-        </aside>
+    <PageShell path="/scaling-prep" wide intro="Pick a recipe, say how many servings, and get your shopping list and cost.">
+      {loadError && (
+        <div role="alert" className={cardClass}>
+          <p className="text-red-300">Your recipes could not be loaded. {loadError}</p>
+          <button type="button" className={`${secondaryButton} mt-3`} onClick={() => setAttempt((count) => count + 1)}>Try again</button>
+        </div>
+      )}
+      {!loadError && !ready && <p role="status" className="text-zinc-400">Loading your recipes…</p>}
+      {ready && recipes.length === 0 && (
+        <div className={cardClass} data-testid="no-recipes">
+          <p className="font-bold">No saved recipes yet</p>
+          <p className="mt-1 text-zinc-400">Save a recipe first, then come back to scale it.</p>
+          <Link to="/recipe-builder" className={`${primaryButton} mt-3`}>Write a recipe</Link>
+        </div>
+      )}
 
-        {/* Main */}
-        <div className="flex-1 min-w-0 flex flex-col">
-          <header className="px-4 md:px-8 py-4 smoke-bar border-b border-white/10 print:hidden">
-            <nav className="flex items-center gap-6 md:gap-8 text-sm">
-              <Link to="/dashboard" className="text-slate-400 hover:text-slate-200">Dashboard</Link>
-              <Link to="/recipe-builder" className="text-slate-400 hover:text-slate-200">Recipes</Link>
-              <span className="text-primary font-bold border-b-2 border-primary pb-1">Scaling</span>
-            </nav>
-          </header>
-
-          <main className="flex-1 p-4 md:p-8">
-            <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 mb-8">
-              <div>
-                <h1 className="text-3xl md:text-4xl font-bold text-white print:text-black">Scaling & Prep Calculator</h1>
-                <p className="text-slate-400 mt-1 print:hidden">Pick a saved recipe, enter the servings you need, and get the shopping quantities and cost.</p>
+      {recipe && (
+        <>
+          <section className={`${cardClass} print:hidden`} data-testid="scaling-parameters">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="min-w-0">
+                <label htmlFor="recipe-select" className="mb-1.5 block text-sm font-medium text-zinc-200">Saved recipe</label>
+                <select id="recipe-select" value={recipe.id} onChange={(event) => choose(event.target.value, find(event.target.value).batch_yield)}
+                  className={fieldClass} data-testid="recipe-select">
+                  {recipes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
               </div>
-              <div className="flex flex-wrap gap-3 print:hidden">
-                <button 
-                  onClick={() => window.print()}
-                  disabled={!scaled}
-                  className="flex items-center gap-2 px-4 py-2.5 border border-border-col rounded-lg text-sm font-semibold hover:bg-surface transition-colors disabled:opacity-50"
-                  data-testid="print-prep-sheet-btn"
-                >
-                  <Printer className="w-4 h-4" /> Print Prep Sheet
-                </button>
-                <button 
-                  onClick={handleSaveBatch}
-                  disabled={!scaled || isSaving}
-                  className="flex items-center gap-2 px-4 py-2.5 bg-primary rounded-lg text-sm font-bold text-[#0D0D0D] hover:bg-primary/90 disabled:opacity-50" 
-                  data-testid="save-batch-btn"
-                >
-                  {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                  {isSaving ? "Saving..." : "Save Batch"}
-                </button>
-              </div>
+              <NumberField key={recipe.id} id="servings" label="Servings you need" whole min={1} max={100000} required value={servings}
+                hint={`The recipe as written makes ${recipe.batch_yield}.`} onChange={(count) => choose(recipe.id, count)} data-testid="servings-input" />
             </div>
+          </section>
 
-            {isLoading && <p role="status" className="text-slate-400">Loading your recipes…</p>}
-            {loadError && <p role="alert" className="text-red-400">Your recipes could not be loaded. {loadError}</p>}
-            {!isLoading && !loadError && recipes.length === 0 && (
-              <div className="smoke rounded-xl p-6" data-testid="no-recipes">
-                <p className="font-bold mb-1">{user ? "No saved recipes yet" : "Sign in to scale your recipes"}</p>
-                <p className="text-slate-400 text-sm">
-                  {user
-                    ? <>Save a recipe in the <Link to="/recipe-builder" className="text-primary underline">Recipe Builder</Link>, then come back to scale it.</>
-                    : <><Link to="/login" className="text-primary underline">Sign in</Link> to load the recipes you have saved.</>}
-                </p>
-              </div>
-            )}
+          {!scaled && (
+            <p role="status" className="text-[#F4793B] print:hidden">
+              {whole ? <>This recipe has a number that needs fixing. <Link className="underline" to={`/recipe-builder?recipe=${encodeURIComponent(recipe.id)}`}>Open it</Link></>
+                : "Enter how many servings you need to see the list."}
+            </p>
+          )}
 
-            {recipe && (
-              <>
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-                  <div className="lg:col-span-2 smoke rounded-xl p-6 print:border-0 print:bg-white print:p-0" data-testid="scaling-parameters">
-                    <div className="flex items-center gap-2 mb-5 print:hidden">
-                      <SlidersHorizontal className="w-5 h-5 text-primary" />
-                      <h2 className="font-bold text-lg">Scaling Parameters</h2>
-                    </div>
-                    <p className="hidden print:block text-lg font-bold">{recipe.name}: {scaled?.targetServings} servings</p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 print:hidden">
-                      <label className="block">
-                        <span className="block text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-2">Saved recipe</span>
-                        <select 
-                          value={selectedId}
-                          onChange={(e) => handleSelectRecipe(e.target.value)}
-                          className="w-full bg-black/40 border border-border-col rounded-lg px-3 py-3 text-slate-200 focus:outline-none focus:border-primary"
-                          data-testid="recipe-select"
-                        >
-                          {recipes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                        </select>
-                      </label>
-                      <label className="block">
-                        <span className="block text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-2">Target servings</span>
-                        <input 
-                          type="number"
-                          min="1"
-                          value={targetServings}
-                          onChange={(e) => setTargetServings(e.target.value)}
-                          className="w-full bg-black/40 border border-border-col rounded-lg px-3 py-3 text-slate-200 focus:outline-none focus:border-primary text-lg font-bold"
-                          data-testid="servings-input"
-                        />
-                      </label>
-                    </div>
-                  </div>
-                  <div className="smoke rounded-xl p-6 print:border-0 print:bg-white print:p-0">
-                    <div className="flex items-center gap-2 mb-3">
-                      <Clock className="w-5 h-5 text-primary" />
-                      <h2 className="font-bold">Time for the original batch</h2>
-                    </div>
-                    <p className="text-sm">Prep {formatMinutes(recipe.prep_time)} · Cook {formatMinutes(recipe.cook_time)}</p>
-                    <p className="text-xs text-slate-400 mt-2">Time does not grow in step with servings. Plan bigger batches around your equipment and crew.</p>
-                  </div>
-                </div>
-
-                {!scaled && <p role="status" className="text-primary">Enter at least 1 serving to see quantities.</p>}
-                {scaled && (
-                  <div className="smoke rounded-xl overflow-hidden mb-6 print:border-black print:bg-white" data-testid="ingredient-matrix">
-                    <div className="flex flex-wrap items-center justify-between gap-2 px-4 md:px-6 py-4 border-b border-border-col">
-                      <h2 className="font-bold uppercase tracking-wide text-sm flex items-center gap-2">
-                        <BarChart2 className="w-5 h-5 text-primary" /> Ingredients
-                      </h2>
-                      <p className="text-xs text-slate-400">Base: {scaled.baseServings} servings · Target: {scaled.targetServings} servings</p>
-                    </div>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-sm">
-                        <thead className="bg-black/40 print:bg-white">
-                          <tr className="text-[10px] uppercase tracking-widest text-slate-400">
-                            <th className="text-left px-4 md:px-6 py-3 font-bold">Ingredient</th>
-                            <th className="px-3 py-3 font-bold text-right">Original</th>
-                            <th className="px-3 py-3 font-bold text-right text-primary">Recipe needs</th>
-                            <th className="px-3 py-3 font-bold text-right">Buy with waste</th>
-                            <th className="px-4 md:px-6 py-3 font-bold text-right">Cost</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border-col/50">
-                          {scaled.ingredients.map((item, index) => (
-                            <tr key={index}>
-                              <td className="px-4 md:px-6 py-4 font-bold text-slate-200 print:text-black">{item.name}</td>
-                              <td className="px-3 py-4 text-slate-400 text-right whitespace-nowrap">{formatQty(item.original)} {item.unit}</td>
-                              <td className="px-3 py-4 text-primary font-bold text-right whitespace-nowrap">{formatQty(item.target)} {item.unit}</td>
-                              <td className="px-3 py-4 text-slate-200 text-right whitespace-nowrap print:text-black">{formatQty(item.buy)} {item.unit}</td>
-                              <td className="px-4 md:px-6 py-4 text-slate-400 text-right">{item.priced ? formatDollars(item.cost) : "No price"}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 px-4 md:px-6 py-4 border-t border-border-col bg-black/40 print:bg-white">
-                      <p className="text-xs text-slate-400 flex items-start gap-2">
-                        <Info className="w-4 h-4 shrink-0" />
-                        <span>
-                          Every quantity is multiplied by {formatQty(scaled.factor)}. Cost includes {formatQty(scaled.wastePercent)}% waste.
-                          {unpriced.length > 0 && ` Cost is too low: no price entered for ${unpriced.join(", ")}.`}
-                        </span>
-                      </p>
-                      <div className="flex gap-8 md:text-right">
-                        <div>
-                          <p className="text-[10px] text-slate-400 uppercase font-bold tracking-widest">Total Batch Cost</p>
-                          <p className="text-xl font-header font-bold text-white print:text-black" data-testid="batch-cost">{formatDollars(scaled.totalCost)}</p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] text-slate-400 uppercase font-bold tracking-widest">Cost Per Serving</p>
-                          <p className="text-xl font-header font-bold text-primary">{formatDollars(scaled.costPerServing)}</p>
-                        </div>
+          {scaled && (
+            <>
+              <section className="print:hidden" data-testid="ingredient-matrix">
+                <h2 className="font-heading text-2xl">Shopping list</h2>
+                <ul className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {scaled.ingredients.map((item, index) => (
+                    <li key={index} className="smoke rounded-xl p-4" data-testid="shop-card">
+                      <h3 className="font-bold [overflow-wrap:anywhere]">{item.name}</h3>
+                      <div className="mt-2 flex flex-wrap items-end justify-between gap-2">
+                        <p className="text-xs text-zinc-400">Buy<span className="block font-mono text-2xl font-bold text-white" data-testid="buy">{formatBuy(item.buy, item.unit, { shopping: true })}</span></p>
+                        <p className="text-right text-xs text-zinc-400">Cost<span className="block font-mono text-2xl font-bold text-[#F4793B]" data-testid="cost">{item.priced ? formatCost(item.cost) : "No price"}</span></p>
                       </div>
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-
-            {batches.length > 0 && (
-              <section className="smoke rounded-xl p-6 print:hidden" data-testid="saved-batches">
-                <h2 className="font-bold text-lg">Saved batches</h2>
-                <p className="text-xs text-slate-400 mt-1">Costs are from the day you saved. Opening a batch works it out again with the recipe as it is now. Your newest {KEPT_BATCHES} are kept.</p>
-                <ul className="mt-4 divide-y divide-border-col/50">
-                  {batches.map((batch) => (
-                    <li key={batch.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                      <div>
-                        <p className="font-bold">{batch.recipe_name}</p>
-                        <p className="text-sm text-slate-400">{batch.target_servings} servings · {formatDollars(batch.total_batch_cost)} · {new Date(batch.created_at).toLocaleDateString()}</p>
-                      </div>
-                      {recipes.some((item) => sameName(item.name, batch.recipe_name))
-                        ? <button type="button" onClick={() => openBatch(batch)} className="px-4 py-2 border border-border-col rounded-lg text-sm font-semibold hover:bg-surface">Open</button>
-                        : <span className="text-xs text-slate-400">Recipe deleted</span>}
+                      <p className="mt-2 text-xs text-zinc-400" data-testid="needs">Recipe needs {formatQty(item.target, item.unit, { shopping: true })}</p>
                     </li>
                   ))}
                 </ul>
+                <div className={`${cardClass} mt-3`}>
+                  <div className="flex flex-wrap gap-x-8 gap-y-3">
+                    <p className="text-xs text-zinc-400">Total batch cost<span className="block font-mono text-2xl font-bold text-white" data-testid="batch-cost">{formatCost(scaled.totalCost)}</span></p>
+                    <p className="text-xs text-zinc-400">Cost per serving<span className="block font-mono text-2xl font-bold text-[#F4793B]" data-testid="batch-serving-cost">{formatCost(scaled.costPerServing)}</span></p>
+                  </div>
+                  <p className="mt-3 text-sm text-zinc-400">
+                    Buy amounts and costs allow for {scaled.wastePercent}% waste.
+                    {scaled.ingredients.some((item) => isRoundedUp(item.buy, item.unit)) && " Things sold whole are rounded up. The cost counts only what you use."}
+                    {unpriced.length > 0 && ` The cost is too low: no price for ${unpriced.join(", ")}.`}
+                  </p>
+                  <p className="mt-2 text-sm text-zinc-400">
+                    {times && `The recipe as written takes ${times}. `}Time does not grow in step with servings, so plan around your equipment and crew.
+                  </p>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <button type="button" onClick={saveBatch} disabled={isSaving || alreadySaved} className={primaryButton} data-testid="save-batch-btn">
+                      {isSaving ? "Saving…" : alreadySaved ? "Saved" : "Save this batch"}
+                    </button>
+                    <button type="button" onClick={() => window.print()} className={secondaryButton} data-testid="print-prep-sheet-btn">
+                      <Printer className="h-4 w-4" aria-hidden="true" /> Print list and method
+                    </button>
+                    <Link to={`/break-even?recipe=${encodeURIComponent(recipe.id)}`} className={secondaryButton}>Use this cost in Break-Even</Link>
+                  </div>
+                </div>
               </section>
-            )}
-          </main>
 
-          <footer className="smoke-bar border-t border-white/10 px-4 md:px-8 py-3 text-xs text-slate-500 print:hidden">
-            © {new Date().getFullYear()} Foodtruck Apollo
-          </footer>
-        </div>
-      </div>
-    </div>
+              <section className="hidden text-black print:!mt-0 print:block" data-testid="print-sheet">
+                <style>{"@media print { main h1, main h1 + p, main a { display: none !important } }"}</style>
+                <h2 className="text-2xl font-bold">{recipe.name}: {scaled.targetServings} servings</h2>
+                {times && <p>Takes {times} for the recipe as written ({recipe.batch_yield} servings).</p>}
+                <h3 className="mt-4 text-lg font-bold">Shopping list</h3>
+                <table className="w-full text-left text-sm">
+                  <thead><tr className="border-b border-black"><th className="py-1">Got it</th><th>Item</th><th className="text-right">Buy</th><th className="text-right">Cost</th></tr></thead>
+                  <tbody>
+                    {scaled.ingredients.map((item, index) => (
+                      <tr key={index} className="border-b border-gray-400">
+                        <td className="py-1.5"><span className="inline-block h-3 w-3 border border-black" /></td>
+                        <td className="[overflow-wrap:anywhere]">{item.name}</td>
+                        <td className="text-right">{formatBuy(item.buy, item.unit, { shopping: true })}</td>
+                        <td className="text-right">{item.priced ? formatCost(item.cost) : "No price"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="mt-2 font-bold">Total {formatCost(scaled.totalCost)} ({formatCost(scaled.costPerServing)} a serving), with {scaled.wastePercent}% waste.</p>
+                {unpriced.length > 0 && <p>The total is too low: no price for {unpriced.join(", ")}.</p>}
+                <h3 className="mt-4 text-lg font-bold">Method</h3>
+                <p className="text-sm">Step amounts, times and temperatures are as written for {recipe.batch_yield} servings.</p>
+                {recipe.steps?.length ? (
+                  <ol className="list-decimal pl-5 text-sm">
+                    {recipe.steps.map((step) => (
+                      <li key={step.id} className="mt-2 break-inside-avoid">
+                        <strong>{step.title || "Step"}</strong>{[step.time, step.temp].filter(Boolean).map((part) => `, ${part}`).join("")}
+                        <p className="whitespace-pre-wrap">{step.content}</p>
+                      </li>
+                    ))}
+                  </ol>
+                ) : <p>No steps written yet.</p>}
+              </section>
+            </>
+          )}
+        </>
+      )}
+
+      {ready && batches.length > 0 && (
+        <section className={`${cardClass} print:hidden`} data-testid="saved-batches">
+          <h2 className="font-heading text-2xl">Saved batches</h2>
+          <p className="mt-1 text-sm text-zinc-400">Costs are from the day you saved. Opening a batch works it out again with the recipe as it is now. Your newest {KEPT_BATCHES} are kept.</p>
+          <ul className="mt-3 divide-y divide-white/10">
+            {batches.map((batch) => {
+              const match = recipes.find((item) => sameName(item.name, batch.recipe_name));
+              return (
+                <li key={batch.id} className="flex flex-wrap items-center justify-between gap-2 py-3" data-testid="batch">
+                  <div className="min-w-0">
+                    <p className="break-words font-bold">{batch.recipe_name}</p>
+                    <p className="text-sm text-zinc-400">{batch.target_servings} servings · {formatCost(batch.total_batch_cost)} · {new Date(savedOn(batch)).toLocaleDateString("en-US")}</p>
+                    {!match && <p className="text-xs text-zinc-400">That recipe is no longer saved.</p>}
+                  </div>
+                  <div className="flex gap-2">
+                    {match && (
+                      <button type="button" className={secondaryButton} onClick={() => { choose(match.id, batch.target_servings); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Open</button>
+                    )}
+                    <button type="button" className={`${secondaryButton} !w-11 !px-0`} aria-label={`Delete ${batch.recipe_name}, ${batch.target_servings} servings`} onClick={() => deleteBatch(batch)}>
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+    </PageShell>
   );
 };
 

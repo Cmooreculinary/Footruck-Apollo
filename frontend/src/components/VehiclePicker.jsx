@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useEffect, useRef } from "react";
-import { Lock, Check, ImageOff } from "lucide-react";
+import { Check, ImageOff } from "lucide-react";
 import PaintedVehicle from "./PaintedVehicle";
 
 export const VEHICLE_CATEGORIES = [
@@ -22,11 +22,11 @@ function VehicleImage({ src, layer, hex, alt }) {
     return (
       <div
         className="flex aspect-[3/2] w-full flex-col items-center justify-center gap-1.5 bg-[#0D0D0D] text-neutral-500"
-        aria-label={`${alt} — photo coming soon`}
+        aria-label={`${alt} — photo did not load`}
       >
         <ImageOff className="h-5 w-5 text-neutral-600" aria-hidden="true" />
         <span className="font-sans text-xs font-medium tracking-wide text-neutral-400">
-          Coming soon
+          No photo
         </span>
       </div>
     );
@@ -111,16 +111,16 @@ export default function VehiclePicker({ models = {}, selectedId, onSelect, paint
 
   return (
     <section
-      aria-label="Select Chassis"
+      aria-label="Pick your vehicle"
       className="w-full min-w-0 max-w-full"
     >
       {/* Header */}
       <div className="mb-3 flex items-baseline justify-between gap-2">
         <h2 className="font-heading text-2xl tracking-wider text-white">
-          Select Chassis
+          Pick your vehicle
         </h2>
         <span className="font-mono text-xs text-neutral-400">
-          {modelList.length} models
+          {modelList.length} choices
         </span>
       </div>
 
@@ -139,11 +139,11 @@ export default function VehiclePicker({ models = {}, selectedId, onSelect, paint
               ref={(el) => {
                 tabRefs.current[category] = el;
               }}
-              id={`chassis-tab-${index}`}
+              id={`vehicle-tab-${index}`}
               type="button"
               role="tab"
               aria-selected={isActive}
-              aria-controls={isActive ? `chassis-panel-${index}` : undefined}
+              aria-controls={isActive ? `vehicle-panel-${index}` : undefined}
               tabIndex={isActive ? 0 : -1}
               onClick={() => setActiveCategory(category)}
               onKeyDown={(e) => handleTabKeyDown(e, index)}
@@ -160,7 +160,7 @@ export default function VehiclePicker({ models = {}, selectedId, onSelect, paint
               <span
                 className={[
                   "ml-1.5 font-mono text-xs",
-                  isActive ? "text-[#0D0D0D]" : "text-neutral-500",
+                  isActive ? "text-[#0D0D0D]" : "text-neutral-400",
                 ].join(" ")}
               >
                 {count}
@@ -173,13 +173,12 @@ export default function VehiclePicker({ models = {}, selectedId, onSelect, paint
       {/* Vehicle Grid */}
       <div
         role="tabpanel"
-        id={`chassis-panel-${VEHICLE_CATEGORIES.indexOf(activeCategory)}`}
-        aria-labelledby={`chassis-tab-${VEHICLE_CATEGORIES.indexOf(activeCategory)}`}
+        id={`vehicle-panel-${VEHICLE_CATEGORIES.indexOf(activeCategory)}`}
+        aria-labelledby={`vehicle-tab-${VEHICLE_CATEGORIES.indexOf(activeCategory)}`}
         className="grid grid-cols-2 gap-3 sm:grid-cols-3"
       >
         {activeModels.map((model) => {
           const isSelected = model.id === selectedId;
-          const isLocked = Boolean(model.locked);
 
           return (
             <button
@@ -205,12 +204,6 @@ export default function VehiclePicker({ models = {}, selectedId, onSelect, paint
                 />
                 {/* Status badges sit bottom-right of the photo */}
                 <div className="pointer-events-none absolute bottom-2 right-2 z-10 flex items-center gap-1.5">
-                  {isLocked && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#EC5B13] px-2 py-0.5 font-sans text-[11px] font-semibold leading-4 text-[#0D0D0D]">
-                      <Lock className="h-3 w-3" aria-hidden="true" />
-                      Add-On
-                    </span>
-                  )}
                   {isSelected && (
                     <span
                       className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#EC5B13] text-[#0D0D0D]"

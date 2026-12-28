@@ -12,6 +12,9 @@ endpoints.
 - `edge/`: the Cloudflare Worker in front of the site and the API (`node --test edge/*.test.mjs`)
 - `backend/Dockerfile`, `backend/fly.toml`: Fly.io backend deployment
 - `.github/workflows/`: manual deploys (`fly-backend.yml`, `cloudflare.yml`)
+- `docs/equipment-sources.md`: where every equipment size and price in `frontend/src/config/equipment.js` comes from
+- `frontend/src/fonts/`: the app's own copies of its fonts, with their licenses. No page asks Google for fonts.
+- `frontend/src/config/legal.js`: set `LEGAL_DRAFT` to `false` once a lawyer has approved the privacy policy and terms
 
 Historical mockups, generated reports, and retired design assets are kept
 outside this application repository.
@@ -74,8 +77,8 @@ Optional integration test variables:
 
 A Cloudflare Worker (`edge/worker.js`) is the front door. It serves the website and
 forwards `/api` to the server named in `API_ORIGIN`, so both share one address and sign-in
-works on phones without a custom domain. Until `API_ORIGIN` is set, visitors are treated as
-signed out and accounts and saving are off. It is deployed one of two ways:
+works on phones without a custom domain. Until `API_ORIGIN` is set, accounts are off: people use
+every free tool signed out, and their work is kept in their own browser. It is deployed one of two ways:
 
 - With the built site bundled: the manual `Deploy to Cloudflare` workflow (`wrangler.jsonc`,
   where `API_ORIGIN` is switched on after the server is deployed).

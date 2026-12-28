@@ -5,9 +5,20 @@ import { apiClient } from "@/lib/api";
 const STORAGE_KEY = "apollo.truck";
 const FIRST_TRUCK = { id: null, name: "My first truck" };
 
+// A browser that blocks storage still works, it just forgets the choice.
+const savedChoice = () => {
+  try { return localStorage.getItem(STORAGE_KEY); } catch { return null; }
+};
+const keepChoice = (id) => {
+  try {
+    if (id) localStorage.setItem(STORAGE_KEY, id);
+    else localStorage.removeItem(STORAGE_KEY);
+  } catch { /* not kept */ }
+};
+
 // Which truck the owner is working on. The choice is kept so every tool opens the same truck.
 export const useTrucks = () => {
-  const { user, loading } = useAuth();
+  const { user, loading, authError } = useAuth();
   const userId = user?.user_id;
   const [trucks, setTrucks] = useState([FIRST_TRUCK]);
   const [truckId, setTruckId] = useState(null);
@@ -17,14 +28,15 @@ export const useTrucks = () => {
     if (loading) return undefined;
     let active = true;
     const start = async () => {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      let list = [FIRST_TRUCK];
+      const saved = savedChoice();
+      // Stay on the chosen truck, so work never lands on the wrong one. The server checks who owns it.
+      const chosenOnly = saved ? [FIRST_TRUCK, { id: saved, name: "Your chosen truck" }] : [FIRST_TRUCK];
+      let list = authError ? chosenOnly : [FIRST_TRUCK];
       if (userId) {
         try {
           list = await apiClient.getTrucks();
         } catch {
-          // Stay on the chosen truck, so work never lands on the wrong one. The server checks who owns it.
-          if (saved) list = [FIRST_TRUCK, { id: saved, name: "Your chosen truck" }];
+          list = chosenOnly;
         }
       }
       if (!active) return;
@@ -34,11 +46,10 @@ export const useTrucks = () => {
     };
     start();
     return () => { active = false; };
-  }, [userId, loading]);
+  }, [userId, loading, authError]);
 
   const chooseTruck = useCallback((id) => {
-    if (id) localStorage.setItem(STORAGE_KEY, id);
-    else localStorage.removeItem(STORAGE_KEY);
+    keepChoice(id);
     setTruckId(id || null);
   }, []);
 

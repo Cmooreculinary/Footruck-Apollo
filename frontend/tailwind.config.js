@@ -77,5 +77,8 @@ module.exports = {
             }
         }
     },
-    plugins: [require("tailwindcss-animate")]
+    plugins: [require("tailwindcss-animate"),
+        // A phone held on its side: wide, but only a hand high. As a screen it would turn off every min-[..] and max-[..].
+        ({ addVariant }) => addVariant("sideways", "@media (orientation: landscape) and (max-height: 500px) and (max-width: 1023px)"),
+    ]
 };

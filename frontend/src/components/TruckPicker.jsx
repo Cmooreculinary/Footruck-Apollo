@@ -1,16 +1,15 @@
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { ask } from "@/components/Ask";
 
 const buttonClass = "inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-3 min-h-[44px] text-sm text-zinc-300 hover:text-white disabled:opacity-50";
 
-// Pro owners switch between trucks here. Changing trucks replaces what is on screen, so ask first.
-const TruckPicker = ({ trucks, truckId, chooseTruck, addTruck, removeTruck, hasUnsavedWork = false }) => {
+// Pro owners switch between trucks here. Unsaved changes are kept for each truck, so nothing is asked.
+const TruckPicker = ({ trucks, truckId, chooseTruck, addTruck, removeTruck }) => {
   const [name, setName] = useState(null);
   const [busy, setBusy] = useState(false);
   const current = trucks.find((truck) => truck.id === truckId);
-
-  const mayLeave = () => !hasUnsavedWork || window.confirm("Changes you have not saved on this truck will be lost. Continue?");
 
   const run = async (action) => {
     setBusy(true);
@@ -30,7 +29,7 @@ const TruckPicker = ({ trucks, truckId, chooseTruck, addTruck, removeTruck, hasU
         Working on
         <select
           value={truckId ?? ""} disabled={busy}
-          onChange={(event) => { if (mayLeave()) chooseTruck(event.target.value); }}
+          onChange={(event) => chooseTruck(event.target.value)}
           className="min-h-[44px] max-w-[200px] rounded-lg border border-white/15 bg-black/40 px-3 text-sm text-white"
         >
           {trucks.map((truck) => <option key={truck.id ?? ""} value={truck.id ?? ""}>{truck.name}</option>)}
@@ -42,8 +41,11 @@ const TruckPicker = ({ trucks, truckId, chooseTruck, addTruck, removeTruck, hasU
           {truckId && (
             <button
               type="button" className={buttonClass} disabled={busy}
-              onClick={() => {
-                if (window.confirm(`Delete ${current?.name}, with its design, kitchen and budget? This cannot be undone.`)) run(() => removeTruck(truckId));
+              onClick={async () => {
+                const sure = await ask({
+                  title: `Delete ${current?.name}?`, text: "Its design, kitchen and budget go away too. This cannot be undone.", yes: "Delete it", no: "Keep it",
+                });
+                if (sure) run(() => removeTruck(truckId));
               }}
             >
               <Trash2 className="h-4 w-4" /> Delete
@@ -51,7 +53,7 @@ const TruckPicker = ({ trucks, truckId, chooseTruck, addTruck, removeTruck, hasU
           )}
         </>
       ) : (
-        <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); if (mayLeave()) run(() => addTruck(name)); }}>
+        <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); run(() => addTruck(name)); }}>
           <input
             autoFocus required maxLength={60} value={name} aria-label="Name for the new truck" placeholder="Name this truck"
             onChange={(event) => setName(event.target.value)}

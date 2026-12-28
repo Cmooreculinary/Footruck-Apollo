@@ -1,514 +1,569 @@
-import React, { useState, useEffect, useRef } from "react";
-import { Link } from "react-router-dom";
-import { Truck, Upload, Save, Wallet, ShoppingBag, Calendar, Flag, CheckCircle, AlertTriangle, ArrowRight, Loader2, FileDown } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Download, FileDown, Save, Trash2, Upload, X } from "lucide-react";
 import { toast } from "sonner";
-import SEO from "@/components/SEO";
+import PageShell, { cardClass, primaryButton, secondaryButton, fieldClass } from "@/components/PageShell";
+import NumberField from "@/components/NumberField";
+import Dialog from "@/components/Dialog";
+import SaveStatus from "@/components/SaveStatus";
+import useSavedWork, { baseFor } from "@/hooks/useSavedWork";
+import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api";
-import SupportLink from "@/components/SupportLink";
-import { analyzeBreakEven, formatDollars } from "@/lib/breakEven.mjs";
-import { readBreakEvenFile } from "@/lib/breakEvenImport.mjs";
+import { drafts } from "@/lib/drafts.mjs";
+import {
+  BILLS, analyzeValue, answerFor, billsSum, billsTotal, cardFee, clearExamples, exampleValue,
+  formatDollars, fromScenario, notCounted, plateCost, stillExample, toScenario,
+} from "@/lib/breakEven.mjs";
+import { applyImport, readBreakEvenFile, templateCsv } from "@/lib/breakEvenImport.mjs";
+import { newestRecipes } from "@/lib/recipeMath.mjs";
+import { monthlyPay, summarizeCrew } from "@/lib/payrollPlan.mjs";
+import { roundMoney } from "@/lib/numbers.mjs";
+import { pdfFailed } from "@/lib/loadProblem";
+import { saveFile } from "@/lib/saveFile";
+import { undoToast } from "@/lib/undoToast";
 
-const BreakEvenAnalyzer = () => {
-  const [fixedExpenses, setFixedExpenses] = useState(4500);
-  const [avgMenuPrice, setAvgMenuPrice] = useState(14.00);
-  const [avgCostPerPlate, setAvgCostPerPlate] = useState(4.50);
-  const [operatingDays, setOperatingDays] = useState(20);
-  const [avgCustomersPerDay, setAvgCustomersPerDay] = useState(65);
-  const [isSaving, setIsSaving] = useState(false);
-  const [isExporting, setIsExporting] = useState(false);
-  const [scenarioName, setScenarioName] = useState("My Break-Even Scenario");
-  const importInputRef = useRef(null);
+const OPEN_KEY = "apollo.breakEven.open";
+const FIRST_NAME = "My numbers";
+const nameKey = (name) => String(name ?? "").trim().toLowerCase();
+const rememberedOpen = () => { try { return localStorage.getItem(OPEN_KEY); } catch { return null; } };
+const linkClass = "font-semibold text-[#F4793B] underline";
 
-  // Load saved scenario on mount
-  useEffect(() => {
-    const loadSavedScenario = async () => {
-      try {
-        const data = await apiClient.getLatestBreakEven();
-        if (data && data.name) {
-          setScenarioName(data.name);
-          if (data.fixed_expenses != null) setFixedExpenses(data.fixed_expenses);
-          if (data.avg_menu_price != null) setAvgMenuPrice(data.avg_menu_price);
-          if (data.avg_cost_per_plate != null) setAvgCostPerPlate(data.avg_cost_per_plate);
-          if (data.operating_days != null) setOperatingDays(data.operating_days);
-          if (data.avg_customers_per_day != null) setAvgCustomersPerDay(data.avg_customers_per_day);
-          toast.success("Scenario loaded", { description: "Your saved analysis has been restored." });
-        }
-      } catch (error) {
-        if (error.status !== 401) toast.error("Saved scenario not loaded", { description: error.message });
-      }
-    };
-    loadSavedScenario();
-  }, []);
+const Question = ({ number, title, children }) => (
+  <section className={cardClass} aria-labelledby={`q${number}`}>
+    <h2 id={`q${number}`} className="font-heading text-2xl leading-tight">
+      <span className="text-[#F4793B]">{number}.</span> {title}
+    </h2>
+    <div className="mt-4 space-y-4">{children}</div>
+  </section>
+);
 
-  const {
-    contributionMargin, breakEvenUnits, platesPerDay, projectedSales, totalRevenue, foodCost, netProfit, marginOfSafety,
-  } = analyzeBreakEven({ fixedExpenses, avgMenuPrice, avgCostPerPlate, operatingDays, avgCustomersPerDay });
-  const canBreakEven = breakEvenUnits !== null;
-  // Both markers share one scale so the bar shows the real distance between them.
-  const scaleMax = Math.max(breakEvenUnits ?? 0, projectedSales, 1) * 1.15;
-  const breakEvenPercentage = canBreakEven ? (breakEvenUnits / scaleMax) * 100 : 100;
-  const currentPositionPercentage = (projectedSales / scaleMax) * 100;
+// A number box that says when its number is only an example.
+const Box = ({ example, label, ...props }) => (
+  <NumberField
+    {...props}
+    label={<>{label}{example && <span className="ml-2 rounded bg-amber-400/15 px-1.5 py-0.5 text-xs font-semibold text-amber-200">Example</span>}</>}
+    onFocus={(event) => {
+      const box = event.target;
+      // Later, so the tap that focused it does not undo it; and only if they have not moved on.
+      if (example) setTimeout(() => { if (document.activeElement === box) box.select(); }, 0);
+    }}
+  />
+);
 
-  const handleSaveScenario = async () => {
-    setIsSaving(true);
-    try {
-      await apiClient.saveBreakEvenScenario({
-        name: scenarioName,
-        fixed_expenses: fixedExpenses,
-        avg_menu_price: avgMenuPrice,
-        avg_cost_per_plate: avgCostPerPlate,
-        operating_days: operatingDays,
-        avg_customers_per_day: avgCustomersPerDay,
-        break_even_units: breakEvenUnits,
-        projected_sales: projectedSales,
-        net_profit: netProfit,
+const Row = ({ label, value, strong }) => (
+  <div className={`flex items-baseline justify-between gap-3 border-b border-white/10 py-1.5 ${strong ? "font-bold text-white" : "text-zinc-300"}`}>
+    <dt className="min-w-0">{label}</dt>
+    <dd className="shrink-0 font-mono">{value}</dd>
+  </div>
+);
+
+const weeklyCents = (plans) => plans.reduce((sum, plan) => sum + summarizeCrew(plan.crew_schedule).wages, 0);
+
+function Editor({ list, setList, open, setOpen }) {
+  const { draftOwner } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const [dialog, setDialog] = useState(null);
+  const [exporting, setExporting] = useState(false);
+  const fileInput = useRef(null);
+  const last = useRef(null);
+
+  const refresh = useCallback(async () => {
+    const next = await apiClient.getBreakEvenScenarios();
+    setList(next);
+    return next;
+  }, [setList]);
+
+  const work = useSavedWork({
+    key: `break-even:${open}`,
+    load: async () => (await refresh()).find((item) => nameKey(item.name) === open) ?? null,
+    save: (value, name, { base }) => {
+      const key = nameKey(name);
+      return apiClient.saveBreakEvenScenario(toScenario(value, name), {
+        base: baseFor({ base, same: key === open, replacing: list.some((item) => nameKey(item.name) === key) }),
       });
-      toast.success("Scenario saved!", { description: "Your break-even analysis has been saved to your business plan." });
+    },
+    afterSave: async (_record, name) => {
+      await refresh().catch(() => {});
+      setOpen(nameKey(name));
+    },
+    onOther: (_value, name) => setOpen(nameKey(name)),
+    fromSaved: fromScenario,
+    initial: exampleValue,
+  });
+  const ready = work.status === "ready";
+  if (ready) last.current = { value: work.value, key: open };
+  const value = last.current?.value;
+  const currentName = list.find((item) => nameKey(item.name) === open)?.name;
+
+  const change = (patch, ...touched) => work.setValue((current) => {
+    const examples = { ...current.examples };
+    touched.forEach((key) => delete examples[key]);
+    return { ...current, ...(typeof patch === "function" ? patch(current) : patch), examples };
+  });
+  // Boxes with something in them that cannot be read. No answer is given while there is one.
+  const [wrong, setWrong] = useState({});
+  useEffect(() => setWrong({}), [open]);
+  const markWrong = (id, info) => setWrong((now) => (Boolean(now[id]) === Boolean(info?.error) ? now : { ...now, [id]: Boolean(info?.error) }));
+  const setNumber = (key) => (number, info) => { markWrong(key, info); change({ [key]: number }, key); };
+  const setBill = (id, amount, info) => {
+    markWrong(`bill-${id}`, info);
+    change((current) => ({ bills: current.bills.map((bill) => (bill.id === id ? { ...bill, amount } : bill)) }), `bill:${id}`);
+  };
+  const badBox = Object.keys(wrong).find((id) => wrong[id] && document.getElementById(id));
+  const showBadBox = () => {
+    const box = document.getElementById(badBox);
+    box?.focus({ preventScroll: true });
+    box?.scrollIntoView({ block: "center" });
+  };
+
+  // ---- saved recipe ----
+  const fillFromRecipe = (recipe) => {
+    const cost = Number(recipe.cost_per_serving);
+    setDialog(null);
+    if (!(cost > 0)) {
+      toast.error(`${recipe.name} has no prices yet`, { description: "Add ingredient prices in Recipe Builder, then try again." });
+      return;
+    }
+    change({ food: roundMoney(cost) }, "food");
+    const unpriced = (recipe.ingredients ?? []).some((item) => !(Number(item.unitCost) > 0));
+    toast.success(`Food cost filled from ${recipe.name}`, unpriced ? { description: "Some ingredients in it have no price, so this is low." } : undefined);
+  };
+  const pickRecipe = async () => {
+    try {
+      setDialog({ type: "recipe", recipes: newestRecipes(await apiClient.getRecipes()) });
     } catch (error) {
-      toast.error("Failed to save", { description: error.message });
-    } finally {
-      setIsSaving(false);
+      toast.error("Recipes not loaded", { description: error.message });
     }
   };
 
-  const onImportFile = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
+  const wanted = params.get("recipe");
+  const handled = useRef(null);
+  useEffect(() => {
+    if (!ready || !wanted || handled.current === wanted) return;
+    handled.current = wanted;
+    (async () => {
+      try {
+        const recipe = (await apiClient.getRecipes()).find((item) => item.id === wanted);
+        if (recipe) fillFromRecipe(recipe);
+        else toast.error("That recipe was not found", { description: "Pick one with Use a saved recipe." });
+      } catch (error) {
+        toast.error("Recipe not loaded", { description: error.message });
+      }
+      setParams((current) => { current.delete("recipe"); return current; }, { replace: true });
+    })();
+  }, [ready, wanted]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- crew pay ----
+  const fillCrew = (plans) => {
+    const weekly = weeklyCents(plans);
+    setDialog(null);
+    if (work.value.mode === "total") {
+      toast("Your bills are one total", { description: `This crew comes to ${formatDollars(monthlyPay(weekly))} a month. Change the total, or tap List each bill instead.`, duration: 12000 });
+      return;
+    }
+    setBill("crew", monthlyPay(weekly));
+    toast.success("Crew pay filled from Payroll", { description: `${formatDollars(weekly / 100)} a week × 52 ÷ 12, before payroll taxes. Save to keep it.` });
+  };
+  const pickCrew = async () => {
+    try {
+      const plans = await apiClient.getPayrollPlans();
+      setCrewPlans(plans);
+      if (plans.length === 1) fillCrew(plans);
+      else setDialog({ type: "crew", plans });
+    } catch (error) {
+      toast.error("Payroll not loaded", { description: error.message });
+    }
+  };
+
+  // What Payroll says, to point out when the crew pay typed here is something else.
+  const [crewPlans, setCrewPlans] = useState([]);
+  useEffect(() => {
+    let active = true;
+    apiClient.getPayrollPlans().then((plans) => { if (active) setCrewPlans(plans); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+  const crewPay = work.value?.bills?.find((bill) => bill.id === "crew")?.amount ?? 0;
+  const payrollMonth = monthlyPay(weeklyCents(crewPlans));
+  const payrollFits = [payrollMonth, ...crewPlans.map((plan) => monthlyPay(weeklyCents([plan])))].some((month) => Math.abs(month - crewPay) < 1);
+
+  // Payroll can send someone here with ?crew=<location>.
+  const wantedCrew = params.get("crew");
+  useEffect(() => {
+    if (!ready || !wantedCrew || handled.current === `crew:${wantedCrew}`) return;
+    handled.current = `crew:${wantedCrew}`;
+    apiClient.getPayrollPlans().then((plans) => {
+      setCrewPlans(plans);
+      const plan = plans.find((item) => nameKey(item.location) === nameKey(wantedCrew));
+      if (plan) fillCrew([plan]);
+      (document.getElementById("bill-crew") || document.getElementById("total"))?.scrollIntoView({ block: "center" });
+    }).catch((error) => toast.error("Payroll not loaded", { description: error.message }));
+    setParams((current) => { current.delete("crew"); return current; }, { replace: true });
+  }, [ready, wantedCrew]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- versions ----
+  const saveAs = (name) => {
+    setDialog(null);
+    const key = nameKey(name);
+    if (key !== open) drafts.remove(draftOwner, `break-even:${key}`);
+    work.save(name);
+  };
+  const missingPrice = () => {
+    if (work.value.price !== null && work.value.food !== null) return false;
+    toast.error("Not saved", { description: "Add your plate price and food cost first." });
+    return true;
+  };
+  const save = (name) => {
+    if (badBox) {
+      toast.error("Not saved", { description: "Fix the box marked in red first." });
+      showBadBox();
+      return;
+    }
+    if (missingPrice()) return;
+    if (stillExample(work.value).length) setDialog({ type: "examples", name });
+    else saveAs(name);
+  };
+  const askName = () => { if (!missingPrice()) setDialog({ type: "name", name: "" }); };
+
+  const remove = async (record) => {
+    try {
+      await apiClient.deleteBreakEvenScenario(record.id);
+      const next = await refresh();
+      const wasOpen = nameKey(record.name) === open;
+      if (wasOpen) setOpen(nameKey(next[0]?.name));
+      const { id, created_at, ...fields } = record;
+      undoToast(`Deleted ${record.name}`, async () => {
+        try {
+          await apiClient.saveBreakEvenScenario(fields);
+          await refresh();
+          if (wasOpen) setOpen(nameKey(record.name));
+        } catch (error) {
+          toast.error("Not brought back", { description: error.message });
+        }
+      });
+    } catch (error) {
+      toast.error("Not deleted", { description: error.message });
+    }
+  };
+
+  // ---- files ----
+  const onFile = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
     if (!file) return;
     try {
-      const row = readBreakEvenFile(file.name, await file.text());
-      const inputs = {
-        fixed_expenses: setFixedExpenses, avg_menu_price: setAvgMenuPrice, avg_cost_per_plate: setAvgCostPerPlate,
-        operating_days: setOperatingDays, avg_customers_per_day: setAvgCustomersPerDay, name: setScenarioName,
-      };
-      Object.entries(row).forEach(([field, value]) => inputs[field](value));
-      toast.success("Data imported", { description: "Check the numbers below. Anything not found in the file was left as it was." });
-    } catch (err) {
-      toast.error("Import failed", { description: err.message || "Invalid file format." });
+      setDialog({ type: "import", result: readBreakEvenFile(file.name, await file.text()) });
+    } catch (error) {
+      toast.error("File not read", { description: error.message, duration: 9000 });
+    }
+  };
+  const takeImport = (result) => {
+    const before = work.value;
+    setDialog(null);
+    work.setValue(applyImport(before, result));
+    undoToast("Numbers from the file are in", () => work.setValue(before));
+  };
+  const exportPdf = async () => {
+    if (badBox) {
+      toast.error("PDF not made", { description: "Fix the box marked in red first." });
+      showBadBox();
+      return;
+    }
+    setExporting(true);
+    try {
+      const { breakEvenPdf } = await import("@/lib/pdf/breakEvenPdf");
+      const name = currentName ?? FIRST_NAME;
+      (await breakEvenPdf(work.value, name)).save(`break-even-${name}`);
+    } catch (error) {
+      pdfFailed(error);
+    } finally {
+      setExporting(false);
     }
   };
 
-  const handleExportPDF = async () => {
-    setIsExporting(true);
-    try {
-      const { exportToPDF } = await import("@/lib/pdfExport");
-      await exportToPDF(
-        "break-even-report",
-        `break-even-${scenarioName.toLowerCase().replace(/\s+/g, "-")}`,
-        { orientation: "portrait" }
-      );
-      toast.success("PDF exported", { description: "Your break-even report is downloading." });
-    } catch (err) {
-      toast.error("Export failed", { description: err.message || "Please try again." });
-    } finally {
-      setIsExporting(false);
-    }
+  if (work.status === "failed") {
+    return (
+      <div className="space-y-3">
+        <p role="alert" className="text-red-300">{work.error}</p>
+        <button type="button" className={secondaryButton} onClick={work.retry}>Try again</button>
+      </div>
+    );
+  }
+  if (!value) return <p role="status" className="min-h-screen">Loading your numbers…</p>;
+
+  const example = value.examples ?? {};
+  const examples = stillExample(value);
+  const answer = badBox ? { ok: false, headline: "Fix the red box to see your answer.", detail: [] } : answerFor(value);
+  const result = analyzeValue(value);
+  const cost = plateCost(value);
+  const extraBills = value.bills.filter((bill) => !BILLS.some((item) => item.id === bill.id));
+  const nameTaken = dialog?.type === "name" && list.some((item) => nameKey(item.name) === nameKey(dialog.name));
+
+  const removeExtra = (bill) => {
+    change((current) => ({ bills: current.bills.filter((item) => item.id !== bill.id) }));
+    undoToast(`Removed ${bill.label}`, () => change((current) => ({ bills: [...current.bills, bill] })));
   };
+  const toTotal = () => change((current) => ({ mode: "total", total: billsSum(current.bills) || current.total }));
+  const toList = () => change({ mode: "list" });
 
   return (
-    <div className="bg-transparent text-white font-work overflow-x-hidden antialiased min-h-screen">
-      <SEO 
-        title="Break-Even Analyzer"
-        description="Calculate your food truck break-even point. Model fixed costs, unit economics, and sales volume to understand your path to profitability."
-        url="/break-even"
-      />
-      <div className="relative flex min-h-screen flex-col">
-        {/* Header */}
-        <header className="sticky top-0 z-50 w-full border-b border-solid border-border-dark smoke-bar px-5 py-3 md:px-10">
-          <div className="mx-auto flex max-w-[1200px] items-center justify-between">
-            <div className="flex items-center gap-3 text-white">
-              <div className="flex items-center justify-center text-primary">
-                <Truck className="w-8 h-8" />
-              </div>
-              <Link to="/dashboard" className="text-lg font-bold leading-tight tracking-[-0.015em] uppercase hover:text-primary transition-colors">Foodtruck Apollo</Link>
-            </div>
-            <div className="hidden md:flex flex-1 justify-end gap-8 items-center">
-              <nav className="flex items-center gap-9">
-                <Link to="/dashboard" className="text-text-muted hover:text-primary text-sm font-medium transition-colors">Dashboard</Link>
-                <span className="text-white text-sm font-medium hover:text-primary transition-colors">Financials</span>
-                <Link to="/signature-dish" className="text-text-muted hover:text-primary text-sm font-medium transition-colors">Menu Builder</Link>
-              </nav>
-            </div>
-          </div>
-        </header>
+    <>
+      <SaveStatus work={work} />
 
-        {/* Main */}
-        <main className="flex-1 flex flex-col items-center w-full pb-20">
-          {/* Breadcrumb */}
-          <div className="w-full smoke-bar border-b border-white/10 py-4 px-4">
-            <div className="mx-auto max-w-[1200px] flex items-center gap-2 text-sm">
-              <Link to="/dashboard" className="text-text-muted hover:text-white">Financial Reality Check</Link>
-              <span className="text-border-dark">/</span>
-              <span className="text-primary font-semibold">Break-Even Analyzer</span>
-            </div>
-          </div>
-
-          {/* Title Section */}
-          <div className="w-full max-w-[1200px] px-4 md:px-6 py-10">
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-              <div className="flex flex-col gap-2">
-                <h1 className="text-white text-3xl md:text-4xl font-black uppercase tracking-tight">Break-Even Analyzer</h1>
-                <p className="text-text-muted text-lg max-w-2xl">Determine exactly how many burgers, tacos, or bowls you need to sell to cover your monthly costs. The starting numbers are examples: replace them with yours.</p>
-              </div>
-              <div className="flex flex-wrap gap-3">
-                <input
-                  ref={importInputRef}
-                  type="file"
-                  className="hidden"
-                  accept=".csv,.json,text/csv,application/json"
-                  onChange={onImportFile}
-                  data-testid="import-file-input"
-                />
-                <button 
-                  onClick={() => importInputRef.current?.click()}
-                  className="flex items-center gap-2 px-4 py-2 rounded-lg border border-border-dark bg-surface-dark text-text-muted hover:text-white hover:border-primary transition-colors text-sm font-medium"
-                  data-testid="import-data-btn"
-                >
-                  <Upload className="w-4 h-4" />
-                  Import Data
-                </button>
-                <button 
-                  onClick={handleExportPDF}
-                  disabled={isExporting}
-                  className="flex items-center gap-2 px-4 py-2 rounded-lg border border-border-dark bg-surface-dark text-text-muted hover:text-white hover:border-primary transition-colors text-sm font-medium disabled:opacity-50"
-                  data-testid="export-pdf-btn"
-                >
-                  {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileDown className="w-4 h-4" />}
-                  {isExporting ? "Exporting..." : "Export PDF"}
-                </button>
-                <button 
-                  onClick={handleSaveScenario}
-                  disabled={isSaving}
-                  className="flex items-center gap-2 px-4 py-2 rounded-lg border border-border-dark bg-surface-dark text-text-muted hover:text-white hover:border-primary transition-colors text-sm font-medium disabled:opacity-50"
-                >
-                  {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                  {isSaving ? "Saving..." : "Save Scenario"}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Content Grid */}
-          <div className="w-full max-w-[1200px] px-4 md:px-6" id="break-even-report">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-              {/* Left Column - Inputs */}
-              <div className="lg:col-span-4 flex flex-col gap-6">
-                {/* Monthly Fixed Costs */}
-                <div className="smoke rounded-xl overflow-hidden" data-testid="fixed-costs-card">
-                  <div className="p-4 border-b border-border-dark flex justify-between items-center bg-white/[0.04]">
-                    <h3 className="text-white font-bold uppercase tracking-wide text-sm flex items-center gap-2">
-                      <Wallet className="w-5 h-5 text-primary" />
-                      Monthly Fixed Costs
-                    </h3>
-                    <span className="text-xs text-text-muted bg-black/40 px-2 py-1 rounded border border-border-dark">You enter this</span>
-                  </div>
-                  <div className="p-6 flex flex-col gap-4">
-                    <div className="flex flex-col gap-1">
-                      <label className="text-text-muted text-xs uppercase font-bold tracking-wider">Total Fixed Expenses</label>
-                      <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted">$</span>
-                        <input 
-                          type="number"
-                          min="0"
-                          aria-label="Total fixed expenses"
-                          value={fixedExpenses}
-                          onChange={(e) => setFixedExpenses(Math.max(0, parseFloat(e.target.value) || 0))}
-                          className="w-full bg-black/40 border border-border-dark rounded-lg py-2 pl-8 pr-4 text-white focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all font-mono"
-                          data-testid="fixed-expenses-input"
-                        />
-                      </div>
-                      <p className="text-xs text-text-muted italic mt-1">Includes commissary rent, insurance, loan payments, & permits.</p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Unit Economics */}
-                <div className="smoke rounded-xl overflow-hidden" data-testid="unit-economics-card">
-                  <div className="p-4 border-b border-border-dark flex justify-between items-center bg-white/[0.04]">
-                    <h3 className="text-white font-bold uppercase tracking-wide text-sm flex items-center gap-2">
-                      <ShoppingBag className="w-5 h-5 text-primary" />
-                      Unit Economics
-                    </h3>
-                  </div>
-                  <div className="p-6 flex flex-col gap-5">
-                    <div className="flex flex-col gap-1">
-                      <label className="text-text-muted text-xs uppercase font-bold tracking-wider flex justify-between">
-                        Avg. Menu Price 
-                        <span className="text-primary text-[10px]">What customer pays</span>
-                      </label>
-                      <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted">$</span>
-                        <input 
-                          type="number"
-                          min="0"
-                          step="0.50"
-                          aria-label="Average menu price"
-                          value={avgMenuPrice}
-                          onChange={(e) => setAvgMenuPrice(Math.max(0, parseFloat(e.target.value) || 0))}
-                          className="w-full bg-black/40 border border-border-dark rounded-lg py-2 pl-8 pr-4 text-white focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all font-mono"
-                          data-testid="menu-price-input"
-                        />
-                      </div>
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <label className="text-text-muted text-xs uppercase font-bold tracking-wider flex justify-between">
-                        Avg. Cost Per Plate 
-                        <span className="text-red-400 text-[10px]">Food & Packaging</span>
-                      </label>
-                      <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted">$</span>
-                        <input 
-                          type="number"
-                          min="0"
-                          step="0.25"
-                          aria-label="Average cost per plate"
-                          value={avgCostPerPlate}
-                          onChange={(e) => setAvgCostPerPlate(Math.max(0, parseFloat(e.target.value) || 0))}
-                          className="w-full bg-black/40 border border-border-dark rounded-lg py-2 pl-8 pr-4 text-white focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all font-mono"
-                          data-testid="cost-per-plate-input"
-                        />
-                      </div>
-                    </div>
-                    <div className="p-3 bg-black/40 rounded border border-border-dark flex justify-between items-center">
-                      <span className="text-sm text-text-muted">Contribution Margin:</span>
-                      <span className="text-primary font-bold font-mono">{formatDollars(contributionMargin)}</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Sales Volume */}
-                <div className="smoke rounded-xl overflow-hidden" data-testid="sales-volume-card">
-                  <div className="p-4 border-b border-border-dark flex justify-between items-center bg-white/[0.04]">
-                    <h3 className="text-white font-bold uppercase tracking-wide text-sm flex items-center gap-2">
-                      <Calendar className="w-5 h-5 text-primary" />
-                      Sales Volume
-                    </h3>
-                  </div>
-                  <div className="p-6 flex flex-col gap-5">
-                    <div className="flex flex-col gap-1">
-                      <label className="text-text-muted text-xs uppercase font-bold tracking-wider">Operating Days / Month</label>
-                      <div className="flex items-center gap-4">
-                        <input 
-                          type="range"
-                          min="1"
-                          max="31"
-                          aria-label="Operating days per month"
-                          value={operatingDays}
-                          onChange={(e) => setOperatingDays(Math.min(31, Math.max(0, parseInt(e.target.value) || 0)))}
-                          className="w-full h-2 bg-black/40 rounded-lg appearance-none cursor-pointer accent-primary"
-                        />
-                        <input 
-                          type="number"
-                          min="0"
-                          aria-label="Operating days per month"
-                          value={operatingDays}
-                          onChange={(e) => setOperatingDays(Math.min(31, Math.max(0, parseInt(e.target.value) || 0)))}
-                          className="w-16 bg-black/40 border border-border-dark rounded-lg py-1 px-2 text-white text-center font-mono focus:border-primary outline-none"
-                        />
-                      </div>
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <label className="text-text-muted text-xs uppercase font-bold tracking-wider">Avg. Customers / Day</label>
-                      <div className="flex items-center gap-4">
-                        <input 
-                          type="range"
-                          min="10"
-                          max="300"
-                          aria-label="Average customers per day"
-                          value={avgCustomersPerDay}
-                          onChange={(e) => setAvgCustomersPerDay(Math.max(0, parseInt(e.target.value) || 0))}
-                          className="w-full h-2 bg-black/40 rounded-lg appearance-none cursor-pointer accent-primary"
-                        />
-                        <input 
-                          type="number"
-                          min="0"
-                          aria-label="Average customers per day"
-                          value={avgCustomersPerDay}
-                          onChange={(e) => setAvgCustomersPerDay(Math.max(0, parseInt(e.target.value) || 0))}
-                          className="w-16 bg-black/40 border border-border-dark rounded-lg py-1 px-2 text-white text-center font-mono focus:border-primary outline-none"
-                          data-testid="customers-input"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Right Column - Results */}
-              <div className="lg:col-span-8 flex flex-col gap-6">
-                {/* KPI Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="bg-gradient-to-br from-surface-dark to-background-dark border border-primary/30 p-6 rounded-xl relative overflow-hidden group" data-testid="break-even-card">
-                    <div className="absolute right-0 top-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
-                      <Flag className="w-16 h-16 text-primary" />
-                    </div>
-                    <h4 className="text-text-muted text-xs uppercase font-bold tracking-wider mb-2">Break-Even Point</h4>
-                    <div className="text-4xl font-black text-white mb-1 font-mono">{canBreakEven
-                        ? <>{breakEvenUnits.toLocaleString()} <span className="text-sm font-medium text-text-muted font-work">units</span></>
-                        : "None"}
-                    </div>
-                    <p className="text-sm text-text-muted">
-                      {canBreakEven
-                        ? `Sales needed to cover ${formatDollars(fixedExpenses)} monthly costs`
-                        : "Each plate costs as much as it sells for, or more. Raise the price or lower the cost."}
-                    </p>
-                  </div>
-                  <div className="smoke p-6 rounded-xl relative overflow-hidden">
-                    <h4 className="text-text-muted text-xs uppercase font-bold tracking-wider mb-2">Projected Sales</h4>
-                    <div className="text-4xl font-black text-white mb-1 font-mono">{projectedSales.toLocaleString()} <span className="text-sm font-medium text-text-muted font-work">units</span></div>
-                    <p className="text-sm text-text-muted">Based on {operatingDays} days @ {avgCustomersPerDay} customers</p>
-                  </div>
-                  <div className="smoke p-6 rounded-xl relative overflow-hidden">
-                    <h4 className="text-text-muted text-xs uppercase font-bold tracking-wider mb-2">Est. Net Profit</h4>
-                    <div className={`text-2xl xl:text-3xl font-black mb-1 font-mono ${netProfit >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                      {netProfit > 0 ? '+' : ''}{formatDollars(netProfit)}
-                    </div>
-                    <p className="text-sm text-text-muted">Per month, before taxes and any cost not entered here</p>
-                  </div>
-                </div>
-
-                {/* Performance Visualizer */}
-                <div className="smoke rounded-xl p-6 md:p-8 flex flex-col gap-8" data-testid="performance-visualizer">
-                  <div className="flex justify-between items-end">
-                    <h3 className="text-white text-xl font-bold uppercase tracking-tight">Performance Visualizer</h3>
-                    <div className="flex gap-4 text-xs">
-                      <div className="flex items-center gap-2">
-                        <div className="w-3 h-3 rounded-full bg-red-900/50 border border-red-500"></div>
-                        <span className="text-text-muted">Loss Zone</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <div className="w-3 h-3 rounded-full bg-green-900/50 border border-green-500"></div>
-                        <span className="text-text-muted">Profit Zone</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Visualizer Bar */}
-                  <div className="relative w-full h-24 bg-black/40 rounded-lg border border-border-dark overflow-hidden flex items-center">
-                    <div className="absolute inset-0 flex">
-                      <div className="h-full bg-red-900/20 border-r border-red-500/30" style={{width: `${breakEvenPercentage}%`}} />
-                      <div className="h-full bg-green-900/10 flex-1" />
-                    </div>
-                    {/* Each label slides back by its own position, so it stays inside the bar at both ends. */}
-                    {canBreakEven && (
-                      <>
-                        <div className="absolute top-0 bottom-0 border-l-2 border-dashed border-white z-10" style={{left: `${breakEvenPercentage}%`}} />
-                        <div className="absolute top-1 z-30 bg-white text-background-dark text-[10px] font-bold px-1.5 py-0.5 rounded-sm uppercase whitespace-nowrap" style={{left: `${breakEvenPercentage}%`, transform: `translateX(-${breakEvenPercentage}%)`}}>Break even</div>
-                      </>
-                    )}
-                    {/* Current Progress Bar */}
-                    <div 
-                      className="absolute top-1/2 -translate-y-1/2 left-0 h-6 bg-gradient-to-r from-primary/80 to-primary rounded-r-sm z-20 shadow-[0_0_15px_rgba(203,79,16,0.4)] transition-all duration-1000"
-                      style={{width: `${currentPositionPercentage}%`}}
-                    ></div>
-                    {/* Position Indicator */}
-                    <div className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-30 w-4 h-4 rounded-full bg-primary border-2 border-white" style={{left: `${currentPositionPercentage}%`}} />
-                    <div className="absolute bottom-1 z-30 bg-surface-dark border border-primary text-primary text-[10px] font-bold px-1.5 py-0.5 rounded uppercase whitespace-nowrap" style={{left: `${currentPositionPercentage}%`, transform: `translateX(-${currentPositionPercentage}%)`}}>You are here</div>
-                  </div>
-
-                  {/* Analysis Grid */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-4">
-                    <div>
-                      <h4 className="text-white font-bold mb-2">Reality Check</h4>
-                      <p className="text-text-muted text-sm leading-relaxed" data-testid="reality-check">
-                        {!canBreakEven && "At these prices every plate loses money, so selling more makes the loss bigger."}
-                        {canBreakEven && platesPerDay === null && "Enter your operating days to see how many plates you need each day."}
-                        {platesPerDay !== null && (
-                          <>
-                            Based on your inputs, you need to sell <span className="text-white font-bold">{platesPerDay} plates per day</span> (over {operatingDays} days) just to keep the lights on. You are projecting <span className="text-white font-bold">{avgCustomersPerDay} plates per day</span>.
-                          </>
-                        )}
-                      </p>
-                      {marginOfSafety !== null && (
-                        <div className={`mt-4 inline-flex items-center gap-2 text-sm font-bold px-3 py-2 rounded border ${
-                          marginOfSafety > 0 ? "text-green-400 bg-green-900/20 border-green-900/50" : "text-red-400 bg-red-900/20 border-red-900/50"
-                        }`} data-testid="margin-of-safety">
-                          {marginOfSafety > 0 ? <CheckCircle className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
-                          {marginOfSafety > 0
-                            ? `Sales can fall ${Math.floor(marginOfSafety)}% before you lose money`
-                            : "Projected sales do not pass break-even"}
-                        </div>
-                      )}
-                    </div>
-                    <div>
-                      <h4 className="text-white font-bold mb-2">Detailed P&L Preview</h4>
-                      <ul className="flex flex-col gap-2 text-sm">
-                        <li className="flex justify-between items-center border-b border-border-dark pb-1">
-                          <span className="text-text-muted">Total Revenue</span>
-                          <span className="text-white font-mono">{formatDollars(totalRevenue)}</span>
-                        </li>
-                        <li className="flex justify-between items-center border-b border-border-dark pb-1">
-                          <span className="text-text-muted">COGS (Food Cost)</span>
-                          <span className="text-red-400 font-mono">({formatDollars(foodCost)})</span>
-                        </li>
-                        <li className="flex justify-between items-center border-b border-border-dark pb-1">
-                          <span className="text-text-muted">Fixed Expenses</span>
-                          <span className="text-red-400 font-mono">({formatDollars(fixedExpenses)})</span>
-                        </li>
-                        <li className="flex justify-between items-center pt-1">
-                          <span className="text-white font-bold">Net Profit</span>
-                          <span className={`font-bold font-mono ${netProfit >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                            {formatDollars(netProfit)}
-                          </span>
-                        </li>
-                      </ul>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Tip & CTA */}
-                <div className="flex flex-col sm:flex-row gap-4 justify-between sm:items-center smoke p-4 rounded-xl">
-                  <div className="text-sm text-text-muted">
-                    <span className="text-primary font-bold">Tip:</span> Try adjusting your "Avg. Customers / Day" to see how sensitive your profit is to foot traffic.
-                  </div>
-                  <button 
-                    onClick={handleSaveScenario}
-                    disabled={isSaving}
-                    className="flex items-center gap-2 px-6 py-3 rounded-lg bg-primary hover:bg-primary-hover text-[#0D0D0D] font-bold shadow-[0_4px_14px_rgba(203,79,16,0.3)] transition-all disabled:opacity-50" 
-                    data-testid="save-plan-btn"
-                  >
-                    {isSaving ? <Loader2 className="w-5 h-5 animate-spin" /> : null}
-                    {isSaving ? "Saving..." : "Save to Business Plan"}
-                    {!isSaving && <ArrowRight className="w-5 h-5" />}
+      {list.length > 0 && (
+        <section className={cardClass} aria-labelledby="versions" data-testid="versions">
+          <h2 id="versions" className="font-heading text-xl">Saved versions</h2>
+          <ul className="mt-2 flex flex-wrap gap-2">
+            {list.map((item) => {
+              const isOpen = nameKey(item.name) === open;
+              return (
+                <li key={item.id} className={`flex max-w-full items-center rounded-xl border ${isOpen ? "border-[#EC5B13]" : "border-white/15"}`}>
+                  <button type="button" aria-pressed={isOpen} onClick={() => setOpen(nameKey(item.name))} className="min-h-[44px] min-w-0 break-words px-4 text-left text-sm font-semibold">
+                    {item.name}{isOpen && <span className="ml-2 text-xs font-normal text-zinc-400">open</span>}
                   </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </main>
+                  <button type="button" aria-label={`Delete ${item.name}`} onClick={() => remove(item)} className="flex h-11 w-11 shrink-0 items-center justify-center text-zinc-400 hover:text-white">
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
-        {/* Footer */}
-        <footer className="w-full smoke-bar border-t border-white/10 py-12 px-4">
-          <div className="mx-auto flex max-w-[1200px] flex-col md:flex-row justify-between gap-10">
-            <div className="flex flex-col gap-4 max-w-xs">
-              <div className="flex items-center gap-2 text-white">
-                <Truck className="w-5 h-5 text-primary" />
-                <span className="font-bold text-lg uppercase tracking-tight">Foodtruck Apollo</span>
-              </div>
-              <p className="text-text-muted text-sm">Empowering culinary entrepreneurs to build sustainable, profitable mobile food businesses.</p>
+      {examples.length > 0 && (
+        <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm text-amber-100" data-testid="example-note">
+          <p>Numbers marked <strong>Example</strong> are made up. Change each one to yours.</p>
+          <button type="button" className={`${secondaryButton} mt-3`} onClick={() => work.setValue(clearExamples)}>Empty the example boxes</button>
+        </div>
+      )}
+
+      <div key={last.current.key} className="grid items-start gap-6 lg:grid-cols-2">
+        <div className="min-w-0 space-y-6">
+          <Question number={1} title="What do you sell a plate for?">
+            <Box id="price" label="Price of one plate" prefix="$" value={value.price} onChange={setNumber("price")} min={0} max={10000} example={example.price} />
+          </Question>
+
+          <Question number={2} title="What does a plate cost you?">
+            <Box id="food" label="Food on the plate" prefix="$" value={value.food} onChange={setNumber("food")} min={0} max={10000} example={example.food} />
+            <button type="button" className={secondaryButton} onClick={pickRecipe}>Use a saved recipe</button>
+            <Box id="packaging" label="Packaging (box, fork, napkin)" prefix="$" value={value.packaging} onChange={setNumber("packaging")} min={0} max={10000} example={example.packaging} />
+            <Box id="fee" label="Card fee" suffix="% of price" value={value.fee} onChange={setNumber("fee")} min={0} max={50} example={example.fee} hint="Counted as if every plate is paid by card." />
+            {cost !== null && value.price !== null && (
+              <p className="rounded-lg bg-black/40 p-3 text-sm text-zinc-300" data-testid="keep-line">
+                A plate costs you <strong className="font-mono text-white">{formatDollars(cost)}</strong>
+                {cardFee(value) > 0 && <> (card fee {formatDollars(cardFee(value))})</>}.
+                You keep <strong className="font-mono text-white">{formatDollars(result.contributionMargin)}</strong> from each plate.
+              </p>
+            )}
+          </Question>
+
+          <Question number={3} title="What are your monthly bills?">
+            {value.mode === "total" ? (
+              <>
+                <Box id="total" label="All your bills in a month" prefix="$" value={value.total} onChange={setNumber("total")} min={0} max={10000000} example={example.total} hint="Rent, insurance, truck, crew, fuel and everything else." />
+                <button type="button" className={secondaryButton} onClick={toList}>List each bill instead</button>
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-zinc-400">
+                  Leave a bill blank if you do not pay it.
+                  {value.total > 0 && billsSum(value.bills) === 0 && ` Your total was ${formatDollars(value.total)}. Enter each bill to replace it.`}
+                </p>
+                {value.bills.filter((bill) => !extraBills.includes(bill)).map((bill) => {
+                  const info = BILLS.find((item) => item.id === bill.id);
+                  return (
+                    <div key={bill.id} className="space-y-2">
+                      <Box id={`bill-${bill.id}`} label={info.yearly ? `${info.label}, for a year` : info.label} prefix="$" value={bill.amount} onChange={(amount, info) => setBill(bill.id, amount, info)} min={0} max={1000000} example={example[`bill:${bill.id}`]}
+                        hint={info.yearly && bill.amount ? `${formatDollars(bill.amount / 12)} a month` : info.hint} />
+                      {bill.id === "crew" && crewPlans.length > 0 && !payrollFits && (
+                        <p className="text-sm text-amber-200" data-testid="payroll-differs">
+                          Your Payroll comes to {formatDollars(payrollMonth)} a month{crewPlans.length > 1 && ", all plans together"}.
+                        </p>
+                      )}
+                      {bill.id === "crew" && <button type="button" className={secondaryButton} onClick={pickCrew}>Use my payroll</button>}
+                    </div>
+                  );
+                })}
+                {extraBills.map((bill) => (
+                  <div key={bill.id} className="flex items-start gap-2">
+                    <Box id={`bill-${bill.id}`} className="min-w-0 flex-1" label={bill.label || "Another bill"} prefix="$" value={bill.amount} onChange={(amount, info) => setBill(bill.id, amount, info)} min={0} max={1000000} />
+                    <button type="button" aria-label={`Remove ${bill.label || "this bill"}`} onClick={() => removeExtra(bill)} className="mt-7 flex h-11 w-11 shrink-0 items-center justify-center text-zinc-400 hover:text-white"><X className="h-4 w-4" /></button>
+                  </div>
+                ))}
+                <button type="button" className={secondaryButton} onClick={toTotal}>I know my total</button>
+              </>
+            )}
+            <dl><Row label="Total bills a month" value={formatDollars(billsTotal(value))} strong /></dl>
+          </Question>
+
+          <Question number={4} title="How many days, how many customers?">
+            <Box id="days" label="Days open in a month" value={value.days} onChange={setNumber("days")} min={1} max={31} whole example={example.days} />
+            <Box id="customers" label="Customers on a usual day" value={value.customers} onChange={setNumber("customers")} min={0} max={100000} whole example={example.customers} hint="We count one plate for each customer." />
+          </Question>
+        </div>
+
+        <div className="min-w-0 space-y-6 lg:sticky lg:top-20">
+          <section className={`${cardClass} !border-[#EC5B13]/60`} aria-label="Your answer" data-testid="answer">
+            {examples.length > 0 && <p className="mb-2 text-sm font-semibold text-amber-200">Using example numbers: not your answer yet.</p>}
+            <p role="status" className={`font-heading leading-tight text-white ${answer.ok ? "text-4xl" : "text-2xl"}`}>{answer.headline}</p>
+            {answer.detail.map((line) => <p key={line} className="mt-2 text-zinc-300">{line}</p>)}
+            {badBox && <button type="button" className={`${secondaryButton} mt-3`} onClick={showBadBox}>Show me</button>}
+            {answer.ok && value.days && value.customers ? (
+              <dl className="mt-4 text-sm">
+                <Row label={`Money from ${result.projectedSales.toLocaleString("en-US")} ${result.projectedSales === 1 ? "plate" : "plates"}`} value={formatDollars(result.totalRevenue)} />
+                <Row label="What those plates cost you" value={`-${formatDollars(result.foodCost)}`} />
+                <Row label="Monthly bills" value={`-${formatDollars(billsTotal(value))}`} />
+                <Row label="Left after these bills" value={formatDollars(result.netProfit)} strong />
+              </dl>
+            ) : null}
+            <h3 className="mt-4 text-sm font-semibold text-white">Not counted</h3>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-zinc-400" data-testid="not-counted">
+              {notCounted(value).map((item) => <li key={item}>{item}</li>)}
+            </ul>
+            <div className="mt-5 flex flex-wrap gap-3">
+              <button type="button" className={primaryButton} disabled={!ready || work.saving} onClick={() => save(currentName ?? FIRST_NAME)} data-testid="save-plan-btn">
+                <Save className="h-4 w-4" aria-hidden="true" /> {currentName ? `Save ${currentName.length > 18 ? "this version" : currentName}` : "Save"}
+              </button>
+              <button type="button" className={secondaryButton} disabled={!ready || work.saving} onClick={askName}>Save as new</button>
+              <button type="button" className={secondaryButton} disabled={exporting || !ready} onClick={exportPdf} data-testid="export-pdf-btn">
+                <FileDown className="h-4 w-4" aria-hidden="true" /> {exporting ? "Making PDF…" : "Download PDF"}
+              </button>
             </div>
-            <div className="flex gap-16 flex-wrap">
-              <div className="flex flex-col gap-4">
-                <h4 className="text-white font-bold uppercase text-sm tracking-wider">Platform</h4>
-                <Link to="/pricing" className="text-text-muted hover:text-primary text-sm transition-colors">Pricing</Link>
-                <Link to="/paper-trail" className="text-text-muted hover:text-primary text-sm transition-colors">Permit Map</Link>
-              </div>
-              <div className="flex flex-col gap-4">
-                <h4 className="text-white font-bold uppercase text-sm tracking-wider">Resources</h4>
-                <Link to="/scaling-prep" className="text-text-muted hover:text-primary text-sm transition-colors">Cost Calculator</Link>
-              </div>
-              <div className="flex flex-col gap-4">
-                <h4 className="text-white font-bold uppercase text-sm tracking-wider">Company</h4>
-                <SupportLink className="text-text-muted hover:text-primary text-sm transition-colors" />
-              </div>
+          </section>
+
+          <section className={cardClass}>
+            <h2 className="font-heading text-xl">Have your numbers in a spreadsheet?</h2>
+            <p className="mt-1 text-sm text-zinc-400">Fill in our template, save it as CSV, and bring it in. You see what was read before anything changes.</p>
+            <input ref={fileInput} type="file" className="hidden" aria-label="Spreadsheet file" accept=".csv,.json,.txt,text/csv,application/json" onChange={onFile} data-testid="import-file-input" />
+            <div className="mt-3 flex flex-wrap gap-3">
+              <button type="button" className={secondaryButton} onClick={() => fileInput.current?.click()} data-testid="import-data-btn"><Upload className="h-4 w-4" aria-hidden="true" /> Bring in a file</button>
+              <button type="button" className={secondaryButton} onClick={() => saveFile("break-even-template.csv", templateCsv(), "text/csv")}><Download className="h-4 w-4" aria-hidden="true" /> Get the template</button>
             </div>
-          </div>
-          <div className="mx-auto max-w-[1200px] mt-12 pt-8 border-t border-border-dark text-center md:text-left">
-            <p className="text-text-muted text-xs">© {new Date().getFullYear()} Foodtruck Apollo. All rights reserved.</p>
-          </div>
-        </footer>
+          </section>
+        </div>
       </div>
-    </div>
+
+      <Dialog open={dialog?.type === "recipe"} onClose={() => setDialog(null)} title="Use a saved recipe">
+        {dialog?.recipes?.length ? (
+          <ul className="space-y-2">
+            {dialog.recipes.map((recipe) => (
+              <li key={recipe.id}>
+                <button type="button" className={`${secondaryButton} w-full !justify-between py-2 text-left`} onClick={() => fillFromRecipe(recipe)}>
+                  <span className="min-w-0 break-words">{recipe.name}</span>
+                  <span className="shrink-0 font-mono">{formatDollars(Number(recipe.cost_per_serving) || 0)} a serving</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : <p>You have no saved recipes yet. <Link className={linkClass} to="/recipe-builder">Write one in Recipe Builder</Link>.</p>}
+      </Dialog>
+
+      <Dialog open={dialog?.type === "crew"} onClose={() => setDialog(null)} title="Use my payroll">
+        {dialog?.plans?.length ? (
+          <ul className="space-y-2">
+            {dialog.plans.map((plan) => (
+              <li key={plan.id}>
+                <button type="button" className={`${secondaryButton} w-full !justify-between py-2 text-left`} onClick={() => fillCrew([plan])}>
+                  <span className="min-w-0 break-words">{plan.location}</span>
+                  <span className="shrink-0 font-mono">{formatDollars(summarizeCrew(plan.crew_schedule).wages / 100)} a week</span>
+                </button>
+              </li>
+            ))}
+            <li><button type="button" className={`${primaryButton} w-full`} onClick={() => fillCrew(dialog.plans)}>Add all of them together</button></li>
+          </ul>
+        ) : <p>You have no saved crew plan yet. <Link className={linkClass} to="/payroll">Make one in Payroll</Link>.</p>}
+      </Dialog>
+
+      <Dialog
+        open={dialog?.type === "name"} onClose={() => setDialog(null)} title="Save as new"
+        actions={<button type="submit" form="version-name" className={primaryButton}>{nameTaken ? "Replace it" : "Save"}</button>}
+      >
+        <form id="version-name" onSubmit={(event) => { event.preventDefault(); const name = dialog.name.trim(); if (name) save(name); }}>
+          <label className="block text-sm font-medium" htmlFor="version">Name this version</label>
+          <input id="version" data-autofocus required maxLength={60} className={`${fieldClass} mt-1`} placeholder="Festival" value={dialog?.name ?? ""} onChange={(event) => setDialog({ type: "name", name: event.target.value })} />
+          {nameTaken && <p role="alert" className="mt-2 text-sm text-amber-200">You already have a version with this name. Saving replaces it.</p>}
+        </form>
+      </Dialog>
+
+      <Dialog
+        open={dialog?.type === "examples"} onClose={() => setDialog(null)} title="Some numbers are examples"
+        actions={<>
+          <button type="button" className={secondaryButton} onClick={() => setDialog(null)} data-autofocus>Go back</button>
+          <button type="button" className={primaryButton} onClick={() => saveAs(dialog.name)}>Save them as mine</button>
+        </>}
+      >
+        <p>Still made up: {examples.join(", ")}. If you save now, they count as your numbers.</p>
+      </Dialog>
+
+      <Dialog
+        open={dialog?.type === "import"} onClose={() => setDialog(null)} title="From your file"
+        actions={<>
+          <button type="button" className={secondaryButton} onClick={() => setDialog(null)}>Cancel</button>
+          <button type="button" className={primaryButton} onClick={() => takeImport(dialog.result)} data-testid="use-import">Use these</button>
+        </>}
+      >
+        {dialog?.result && (
+          <>
+            <h3 className="font-semibold">Read</h3>
+            <dl className="text-sm">{dialog.result.read.map((line, index) => <Row key={index} label={line.what} value={line.value} />)}</dl>
+            {dialog.result.skipped.length > 0 && (
+              <>
+                <h3 className="mt-4 font-semibold text-amber-200">Not read</h3>
+                <ul className="mt-1 space-y-2 text-sm">
+                  {dialog.result.skipped.map((line, index) => (
+                    <li key={index}><strong>{line.what}</strong>{line.text && <span className="font-mono"> “{line.text}”</span>}: {line.why}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+            <p className="mt-4 text-sm text-zinc-400">Nothing changes until you tap Use these.</p>
+          </>
+        )}
+      </Dialog>
+    </>
+  );
+}
+
+const BreakEvenAnalyzer = () => {
+  const { loading, draftOwner } = useAuth();
+  const [list, setList] = useState(null);
+  const [open, setOpenState] = useState("");
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+
+  const setOpen = useCallback((key) => {
+    try { localStorage.setItem(OPEN_KEY, key); } catch { /* not remembered */ }
+    setOpenState(key);
+  }, []);
+
+  // Which version to show: the one open last time, else the newest.
+  useEffect(() => {
+    if (loading) return undefined;
+    let active = true;
+    setList(null);
+    setError("");
+    apiClient.getBreakEvenScenarios()
+      .then((found) => {
+        if (!active) return;
+        const remembered = rememberedOpen();
+        setOpenState(found.some((item) => nameKey(item.name) === remembered) ? remembered : nameKey(found[0]?.name));
+        setList(found);
+      })
+      .catch((loadError) => { if (active) setError(loadError.message); });
+    return () => { active = false; };
+  }, [loading, draftOwner, attempt]);
+
+  return (
+    <PageShell path="/break-even" wide intro="Four questions. Then you know how many plates a day pay your bills.">
+      {error ? (
+        <div className="space-y-3">
+          <p role="alert" className="text-red-300">{error}</p>
+          <button type="button" className={secondaryButton} onClick={() => setAttempt((count) => count + 1)}>Try again</button>
+        </div>
+      ) : list === null
+        ? <p role="status" className="min-h-screen">Loading your numbers…</p>
+        : <Editor key={draftOwner} list={list} setList={setList} open={open} setOpen={setOpen} />}
+    </PageShell>
   );
 };
 
