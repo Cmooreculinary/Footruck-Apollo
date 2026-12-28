@@ -337,7 +337,7 @@ const NotYet = ({ onSale }) => (
   <section className={cardClass} data-testid="pro-needed">
     <h2 className="font-heading text-2xl font-bold">{onSale ? "This tool is part of Pro" : "Coming soon"}</h2>
     <p className="mt-2 text-zinc-300">
-      Real Budget &amp; Business Plan {onSale ? "adds" : "will add"} up your one-time costs, monthly bills, cash and loan, shows what you still need to open, and puts your saved work into a business plan you can print for a lender.
+      Real Budget &amp; Business Plan {onSale ? "adds" : "will add"} up your one-time costs, monthly bills, cash and loan. You {onSale ? "see" : "will see"} what you still need to open, and your saved work {onSale ? "goes" : "will go"} into a business plan you can print for a lender.
     </p>
     {onSale ? <Link to="/pricing" className={`${primaryButton} mt-4`}>See Pro</Link> : <p className="mt-2 text-zinc-300">It is part of Pro, which is not on sale yet.</p>}
     <h3 className="mt-5 font-semibold text-white">What you can use today</h3>
