@@ -271,3 +271,15 @@ test("every style idea has its own paint color and carries it into the Paint Sho
   assert.match(paintShop, /const \{ truckModel, paintId \} = styleIdea\.current/);
   assert.match(paintShop, /styleIdea\.current = null/, "A style idea is applied once, not again on reload.");
 });
+
+test("the app has its own icon for browser tabs and phone home screens", () => {
+  const html = readSource("index.html");
+  const manifest = JSON.parse(readSource("public", "manifest.webmanifest"));
+
+  assert.match(html, /rel="icon" href="\/favicon\.svg"/);
+  assert.match(html, /rel="apple-touch-icon" href="\/apple-touch-icon\.png"/);
+  assert.match(html, /rel="manifest" href="\/manifest\.webmanifest"/);
+  for (const file of ["favicon.svg", "apple-touch-icon.png", ...manifest.icons.map((icon) => icon.src.slice(1))]) {
+    assert.equal(existsSync(join(frontendRoot, "public", file)), true, `${file} must exist.`);
+  }
+});
