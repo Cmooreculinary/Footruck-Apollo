@@ -34,7 +34,8 @@ const PageShell = ({ title, heading, intro, path, wide = false, actions, childre
     <div className="flex min-h-screen flex-col bg-transparent text-zinc-100 print:text-black">
       <SEO title={`${name} - Foodtruck Apollo`} description={intro || tool?.desc} url={path} />
       <AppHeader />
-      <main className={`mx-auto w-full min-w-0 flex-1 px-4 pb-10 pt-3 sm:px-6 ${wide ? "max-w-6xl" : "max-w-3xl"}`}>
+      {/* At least a phone screen high, so the footer does not flash by while saved work is loading. */}
+      <main className={`mx-auto w-full min-w-0 flex-1 px-4 pb-10 pt-3 max-lg:min-h-[calc(100vh-4rem)] sm:px-6 print:min-h-0 ${wide ? "max-w-6xl" : "max-w-3xl"}`}>
         {section && (
           <Link to={section.path} className="-ml-1 inline-flex items-center gap-1 text-sm text-zinc-400 hover:text-white print:hidden" data-testid="section-link">
             <ChevronLeft className="h-4 w-4" aria-hidden="true" /> {section.label}
