@@ -12,11 +12,10 @@ endpoints.
 - `edge/`: the Cloudflare Worker in front of the site and the API (`node --test edge/*.test.mjs`)
 - `backend/Dockerfile`, `backend/fly.toml`: Fly.io backend deployment
 - `.github/workflows/`: manual deploys (`fly-backend.yml`, `cloudflare.yml`)
+- `docs/equipment-sources.md`: where every equipment size and price in `frontend/src/config/equipment.js` comes from
 
 Historical mockups, generated reports, and retired design assets are kept
 outside this application repository.
-
-- `docs/equipment-sources.md`: where every equipment size and price in `frontend/src/config/equipment.js` comes from
 
 ## Prerequisites
 
