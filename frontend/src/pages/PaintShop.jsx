@@ -16,6 +16,7 @@ import SaveStatus from "@/components/SaveStatus";
 import useSavedWork from "@/hooks/useSavedWork";
 import { LOGO_ACCEPT, prepareLogo } from "@/lib/logoImage";
 import { undoToast } from "@/lib/undoToast";
+import usePinnedTop from "@/hooks/usePinnedTop";
 import { useWallet } from "@/hooks/useWallet";
 import { useTrucks } from "@/hooks/useTrucks";
 import {
@@ -629,6 +630,7 @@ const PaintShop = () => {
   const location = useLocation();
   const styleIdea = React.useRef(location.state);
   const [activeTab, setActiveTab] = useState("model");
+  const stageRef = React.useRef(null);
   const tabsRef = React.useRef(null);
   const panelRef = React.useRef(null);
   const { wallet, setWallet, reload: reloadWallet, error: walletError } = useWallet();
@@ -683,6 +685,8 @@ const PaintShop = () => {
       undoToast(name ? `Started from ${name}` : "Started from a style idea", () => setTruckState(before));
     }
   }, [work.status, work.value, navigate, updateState, setTruckState]);
+
+  usePinnedTop(stageRef, tabsRef);
 
   // After a tab change, bring the top of the new controls back up to the tab bar.
   useEffect(() => {
@@ -811,7 +815,7 @@ const PaintShop = () => {
 
       {/* Phones: the picture sticks under the header while the controls scroll. Large screens: two columns. */}
       <div className="mx-auto max-w-7xl px-3 pb-3 lg:grid lg:grid-cols-[1.2fr_1fr] lg:items-start lg:gap-6 lg:p-6">
-        <div className="sticky top-16 z-40 -mx-3 bg-[#0D0D0D] px-3 py-2 lg:top-[88px] lg:mx-0 lg:bg-transparent lg:p-0" data-testid="stage">
+        <div className="sticky top-16 z-40 -mx-3 bg-[#0D0D0D] px-3 py-2 lg:top-[88px] lg:mx-0 lg:bg-transparent lg:p-0" ref={stageRef} data-testid="stage">
           <div className="mx-auto aspect-[3/2] w-[min(100%,48vh)] lg:w-full">
             <TruckCanvas
               state={truckState}
@@ -824,13 +828,13 @@ const PaintShop = () => {
         <div className="smoke rounded-2xl p-3 sm:p-5">
           <ControlTabs activeTab={activeTab} setActiveTab={setActiveTab} barRef={tabsRef} />
           <div className="mb-4 space-y-2">
-            {wallet && (
+            {wallet && !["model", "paint"].includes(activeTab) && (
               <div data-testid="capital-balance">
-                <p className="flex items-center gap-2 text-sm font-semibold text-white">
+                <p className="flex flex-wrap items-center gap-x-2 text-sm font-semibold text-white">
                   <Coins className="h-4 w-4 shrink-0 text-[#F4793B]" aria-hidden="true" />
                   {wallet.pro ? "Pro: every upgrade is included" : <span><span className="font-mono">{money(wallet.balance)}</span> left to spend</span>}
+                  {!wallet.pro && <span className="text-xs font-normal text-zinc-400">Practice money. Nothing is charged.</span>}
                 </p>
-                {!wallet.pro && <p className="text-xs text-zinc-400">Practice money. Nothing is charged.</p>}
                 {firstPurchase && (
                   <p className="mt-1 text-xs text-zinc-300" data-testid="all-upgrades-cost">
                     All {upgrades.length} upgrades cost {money(allCost)} together. You start with {money(wallet.starting_capital)}, so choose.

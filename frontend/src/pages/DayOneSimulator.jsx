@@ -186,7 +186,7 @@ const DayOneSimulator = () => {
                         </span>
                       </button>
                       {shown && (
-                        <div ref={result} className={`mt-2 scroll-mb-24 rounded-lg border p-4 ${LOOK[choice.result].box}`} data-testid="feedback-panel">
+                        <div ref={result} className={`mt-2 rounded-lg border p-4 ${LOOK[choice.result].box}`} data-testid="feedback-panel">
                           <div role="status">
                             <ResultWord result={choice.result} />
                             <p className="mt-2">{choice.outcome}</p>

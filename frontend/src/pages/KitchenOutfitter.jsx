@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ListChecks, Search, X } from "lucide-react";
 import PageShell, { fieldClass, secondaryButton } from "@/components/PageShell";
 import { EQUIPMENT, EQUIPMENT_CATEGORIES, GLOSSARY, PRICE_NOTE, equipmentById, searchEquipment } from "@/config/equipment";
+import usePinnedTop from "@/hooks/usePinnedTop";
 import useSavedWork from "@/hooks/useSavedWork";
 import { apiClient } from "@/lib/api";
 import { undoToast } from "@/lib/undoToast";
@@ -32,6 +33,8 @@ const KitchenOutfitter = () => {
   const [level, setLevel] = useState("");
   const [query, setQuery] = useState("");
   const [openId, setOpenId] = useState(null);
+  const bar = useRef(null);
+  usePinnedTop(bar);
 
   const matches = searchEquipment(query).filter((item) => !level || item.tier === level);
   // While searching, the category with the closest match comes first.
@@ -90,7 +93,7 @@ const KitchenOutfitter = () => {
 
   return (
     <PageShell path="/kitchen-outfitter" wide intro="Find what you need, see what it is for, and build your shopping list.">
-      <div className="sticky top-16 z-30 -mx-4 flex items-center gap-2 border-b border-white/10 bg-[#0f151c] px-4 py-2 sm:-mx-6 sm:px-6" data-testid="showroom-bar">
+      <div className="sticky top-16 z-30 -mx-4 flex items-center gap-2 border-b border-white/10 bg-[#0f151c] px-4 py-2 sm:-mx-6 sm:px-6" ref={bar} data-testid="showroom-bar">
         {view === "browse" ? (
           <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" aria-hidden="true" />

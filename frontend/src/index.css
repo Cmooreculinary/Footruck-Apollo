@@ -28,6 +28,16 @@ button:not(.sr-only):not([aria-hidden="true"]):not([data-close-button]) {
 :root { --save-bar: 0px; }
 :root:has([data-save-bar]) { --save-bar: 5.5rem; }
 
+/* What the browser scrolls to (Tab key, screen readers, a box with an error) stops clear of the bars
+   stuck to the screen. usePinnedTop raises --pinned-top on screens with more than the header. */
+:root {
+    --pinned-top: 4rem;
+    scroll-padding: calc(var(--pinned-top) + 0.75rem) 0 calc(4.75rem + var(--save-bar) + env(safe-area-inset-bottom));
+}
+@media (min-width: 1024px) {
+    :root { scroll-padding-bottom: calc(0.75rem + var(--save-bar)); }
+}
+
 /* The close button sits inside the message, small to look at and 44px to tap. */
 [data-sonner-toaster] [data-sonner-toast] {
     padding-right: 48px !important;
