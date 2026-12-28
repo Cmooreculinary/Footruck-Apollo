@@ -10,7 +10,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api";
 import { drafts } from "@/lib/drafts.mjs";
 import {
-  DAYS, MAX_CREW_MEMBERS, OVERTIME_URL, PAYROLL_PLAN_VERSION, formatDuration, formatWages, monthlyPay, readCrew, restorePayrollDraft,
+  DAYS, MAX_CREW_MEMBERS, OVERTIME_URL, PAYROLL_PLAN_VERSION, formatDuration, formatWages, minutesHint, monthlyPay, readCrew, restorePayrollDraft,
 } from "@/lib/payrollPlan.mjs";
 import { crewPayCounted, formatDollars } from "@/lib/breakEven.mjs";
 import { undoToast } from "@/lib/undoToast";
@@ -331,6 +331,9 @@ function Editor({ plans, setPlans, open, setOpen }) {
                   </div>
                   {DAYS.map((day, dayIndex) => read.problems[`${member.id}:${dayIndex}`] && (
                     <p key={day} id={`day-${member.id}-${dayIndex}-error`} className="mt-2 text-sm text-red-300">{day}: {read.problems[`${member.id}:${dayIndex}`]}</p>
+                  ))}
+                  {DAYS.map((day, dayIndex) => minutesHint(member.hours[dayIndex]) && (
+                    <p key={day} className="mt-2 text-sm text-amber-200" data-testid="minutes-hint">{day}: {minutesHint(member.hours[dayIndex])}</p>
                   ))}
                   <p className="mt-3 break-words font-mono text-sm text-zinc-300" data-testid="person-total">
                     {formatDuration(week.minutes)} hours · {week.wages === null ? "add hourly pay" : formatWages(week.wages)}

@@ -4,7 +4,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { EQUIPMENT, equipmentById } from "../config/equipment.js";
 import {
-  addItem, fromBatch, missingMusts, rangeText, removeItem, restoreItems, setQuantity, swappedBy, toBatch, totalOf,
+  addItem, fromBatch, missingMusts, rangeText, removeItem, restoreItems, setQuantity, swappedBy, toBatch, totalOf, withKitchen,
 } from "../components/showroom/list.mjs";
 import { termsFor } from "../components/showroom/terms.mjs";
 import { buildEquipmentListPdf } from "./pdf/equipmentListPdf.js";
@@ -63,4 +63,14 @@ test("every piece has its own drawing or photo, and the showroom sells only the 
   const page = source("src/pages/KitchenOutfitter.jsx");
   assert.equal(/PRODUCTS|price:\s*\d/.test(page), false);
   assert.ok(page.includes("<PageShell path=\"/kitchen-outfitter\""));
+});
+
+test("the kitchen's pieces can be put on the list, each as often as it stands there", () => {
+  const placed = ["sink_hand", "table_48", "table_48", "not-a-piece"].map((equipmentId) => ({ equipmentId }));
+  const list = [{ id: "table_48", quantity: 1 }, { id: "sw-7", quantity: 3 }];
+  const { list: next, added } = withKitchen(list, placed);
+  assert.equal(added, 2);
+  assert.deepEqual(next, [{ id: "table_48", quantity: 2 }, { id: "sw-7", quantity: 3 }, { id: "sink_hand", quantity: 1 }]);
+  assert.deepEqual(withKitchen(next, placed), { list: next, added: 0 });
+  assert.deepEqual(withKitchen([], undefined), { list: [], added: 0 });
 });

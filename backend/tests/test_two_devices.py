@@ -2,6 +2,7 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
 
+import httpx
 import jwt
 import pytest
 
@@ -72,6 +73,19 @@ def test_two_phones_can_check_off_different_steps(client):
     assert client.patch(path, json={"launch_date": None}).json()["launch_date"] is None
     assert client.get(path).json() == {"done": ["costs", "menu"], "launch_date": None}
     assert client.patch(path, json={"check": [f"step-{n}" for n in range(60)]}).status_code == 422
+
+
+def test_ticks_that_arrive_together_are_all_kept(client):
+    """Leaving the page sends every tick still waiting at the same moment."""
+    async def together():
+        transport = httpx.ASGITransport(app=server.app)
+        async with httpx.AsyncClient(transport=transport, base_url="https://testserver", cookies=dict(client.cookies)) as phone:
+            return await asyncio.gather(*[
+                phone.patch("/api/launch-checklist", json={"check": [f"step-{n}"]}) for n in range(12)
+            ])
+
+    assert {answer.status_code for answer in asyncio.run(together())} == {200}
+    assert sorted(client.get("/api/launch-checklist").json()["done"]) == sorted(f"step-{n}" for n in range(12))
 
 
 def test_the_first_tick_starts_the_checklist(client):

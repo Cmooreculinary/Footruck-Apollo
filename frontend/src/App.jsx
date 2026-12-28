@@ -2,6 +2,7 @@ import React, { lazy, Suspense } from "react";
 import "@/App.css";
 import { BrowserRouter, Navigate, Routes, Route } from "react-router-dom";
 import { Toaster } from "sonner";
+import { AskHost } from "@/components/Ask";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import PhoneNav from "@/components/PhoneNav";
 import ScrollManager from "@/components/ScrollManager";
@@ -114,6 +115,7 @@ function App() {
           <ErrorBoundary>
             <AppContent />
           </ErrorBoundary>
+          <AskHost />
         </AuthProvider>
       </BrowserRouter>
     </div>

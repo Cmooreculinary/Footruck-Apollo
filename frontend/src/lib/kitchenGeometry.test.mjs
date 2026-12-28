@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { PLACEABLE, equipmentById, searchEquipment } from "../config/equipment.js";
 import {
-  addPiece, checkKitchen, feetText, findUncoveredHeat, fitToSize, floorUse, fromLayout, getEquipmentDimensions,
+  addPiece, checkKitchen, crowded, feetText, findUncoveredHeat, fitToSize, floorUse, fromLayout, getEquipmentDimensions,
   listPieces, moveTo, nudge, rectFor, rectanglesOverlap, snapDrop, totalPrice, turn, unreachable, whyNot,
 } from "./kitchenGeometry.mjs";
 
@@ -133,4 +133,50 @@ test("waste tanks are compared with fresh tanks", () => {
 test("sizes read in feet and inches", () => {
   assert.equal(feetText(168), "14 ft");
   assert.equal(feetText(70), "5 ft 10 in");
+});
+
+test("two pieces nobody can stand between are one thing to fix", () => {
+  const range = piece("range_4burner", 0, 0); // 24 x 34
+  const prep = piece("pizza_prep", 0, 47); // 68 x 37, against the other wall
+  assert.deepEqual(crowded([range, prep], van).map(({ item, other, gap }) => [item.id, other.id, gap]), [[range.id, prep.id, 13], [prep.id, range.id, 13]]);
+  const told = checkKitchen([range, prep], van).filter((check) => check.id.startsWith("room-"));
+  assert.equal(told.length, 1);
+  assert.match(told[0].text, /^Only 13 in between the 4-Burner Range with Oven and the Pizza Prep Table/);
+  assert.equal(told[0].pieceId, range.id);
+  // A square piece can be used from any side, and with room in front of both there is nothing to say.
+  assert.deepEqual(crowded([piece("convection_full", 0, 0), prep], van).map(({ item }) => item.id), [prep.id]);
+  assert.deepEqual(crowded([range, { ...prep, x: 60 }], van), []);
+  // Shelves and bins need no standing room.
+  assert.deepEqual(crowded([piece("trash_can", 0, 0), piece("wire_shelf", 0, 15)], van), []);
+});
+
+test("a new piece finds a spot with room to stand, on a wall that has one", () => {
+  for (const names of [["convection_full", "pizza_prep"], ["range_6burner", "undercounter_fridge_2"], ["fryer_double", "sandwich_prep_60", "sink_3comp"]]) {
+    assert.deepEqual(crowded(build(names), van, 30), [], names.join(", "));
+  }
+});
+
+test("a piece with no good spot says what is wrong", () => {
+  assert.equal(addPiece([], "range_6burner", { width: 60, depth: 60 }).note, "The 6-Burner Range with Oven leaves only 26 in to walk past in a truck this narrow.");
+  const small = { width: 120, depth: 70 };
+  let items = [];
+  const notes = [];
+  for (const id of ["range_4burner", "sink_3comp", "table_48", "table_36", "reach_in_fridge"]) {
+    const result = addPiece(items, id, small);
+    if (result.items) items = result.items;
+    notes.push(result.note ?? result.reason);
+    if (result.reason) assert.equal(result.item.place, "aside"); // ready to be fitted in by a new arrangement
+  }
+  assert.equal(notes[0], "");
+  assert.ok(notes.slice(1).some((note) => /^There is no good spot left for the .*: it stands in the way here\.$/.test(note)), notes.join(" | "));
+});
+
+test("a tank on the open floor takes floor and is in the way; under a sink it is not", () => {
+  const tank = equipmentById("fresh_tank_40") || PLACEABLE.find((item) => item.tank === "fresh");
+  const alone = [piece(tank.id, 0, 0)];
+  assert.ok(floorUse(alone, van) > 0);
+  const sink = piece("sink_3comp", 0, 0);
+  const under = { ...piece(tank.id, 0, 0), id: "tank" };
+  const share = floorUse([sink], van);
+  if (tank.w <= 60 && tank.d <= 20) assert.equal(floorUse([sink, under], van), share);
 });

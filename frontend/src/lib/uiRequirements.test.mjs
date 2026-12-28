@@ -267,3 +267,10 @@ test("the app has its own icon for browser tabs and phone home screens", () => {
     assert.equal(existsSync(join(frontendRoot, "public", file)), true, `${file} must exist.`);
   }
 });
+
+test("small-screen rules are not switched off by the screens we add", async () => {
+  // Tailwind drops every min-[..] and max-[..] rule, with only a warning, when a screen is an object.
+  const { default: config } = await import("../../tailwind.config.js");
+  const screens = { ...config.theme.screens, ...config.theme.extend.screens };
+  assert.deepEqual(Object.values(screens).filter((value) => typeof value !== "string"), []);
+});

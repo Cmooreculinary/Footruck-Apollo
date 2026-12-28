@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+import { ask } from '@/components/Ask';
 import { TOOLS } from '@/config/tools';
 import { apiClient } from '@/lib/api';
 import { drafts } from '@/lib/drafts.mjs';
@@ -36,10 +37,15 @@ const DRAFT_TOOLS = {
   paint: '/paint-shop', kitchen: '/kitchen-builder', 'equipment-list': '/kitchen-outfitter', customers: '/target-customer', dish: '/signature-dish',
   recipe: '/recipe-builder', 'break-even': '/break-even', payroll: '/payroll', permit: '/paper-trail', 'startup-budget': '/startup-budget',
 };
-const unsavedWarning = (keys) => {
+const unsavedQuestion = (keys) => {
   const paths = new Set(keys.map((key) => DRAFT_TOOLS[key.split(':')[0]]));
   const names = TOOLS.filter((tool) => paths.has(tool.path)).map((tool) => tool.name);
-  return `You have changes you have not saved${names.length ? ` in ${names.join(', ')}` : ''}. Signing out removes them from this browser. Sign out?`;
+  return {
+    title: 'Sign out without saving?',
+    text: `You have changes you have not saved${names.length ? ` in ${names.join(', ')}` : ''}. Signing out removes them from this browser.`,
+    yes: 'Sign out',
+    no: 'Stay signed in',
+  };
 };
 // Screens that may be open while a new recovery code still needs saving.
 const RECOVERY_SCREENS = new Set(['/login', '/terms', '/privacy']);
@@ -165,7 +171,7 @@ export const AuthProvider = ({ children }) => {
   // False when still signed in: the person changed their mind, or the server did not hear us.
   const logout = async () => {
     const unsaved = user ? drafts.unsaved(user.user_id) : [];
-    if (unsaved.length && !window.confirm(unsavedWarning(unsaved))) return false;
+    if (unsaved.length && !await ask(unsavedQuestion(unsaved))) return false;
     try {
       await apiClient.logout();
     } catch (error) {

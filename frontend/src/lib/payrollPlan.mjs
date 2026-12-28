@@ -30,6 +30,13 @@ export function parseHours(value) {
   return { error: "Type hours up to 24, like 8, 8.5 or 8:30." };
 }
 
+/** "8.20" is read as 8.2 hours. When it looks like hours and minutes, says how to type those. Else "". */
+export function minutesHint(value) {
+  const [, hours, minutes] = /^(\d{1,2})[.,]([0-5]\d)$/.exec(String(value ?? "").trim()) || [];
+  if (!minutes || ["00", "25", "50"].includes(minutes)) return "";
+  return `${value.trim()} counts as ${formatDuration(parseHours(value).minutes)}. For ${hours} hours ${Number(minutes)} minutes, type ${hours}:${minutes}.`;
+}
+
 // Dollars an hour, as typed. Returns { cents } or { error }.
 export function parseRate(value) {
   const { value: dollars, error } = parseAmount(value, { min: 0, max: 9999.99, required: true });

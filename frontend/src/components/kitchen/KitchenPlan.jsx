@@ -245,7 +245,10 @@ const KitchenPlan = ({ kitchen, inside, numbers, selectedId, maxHeight, lookAt, 
     const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
     if (by) onArrow(id, by);
     else if (event.key === "Enter" || event.key === " ") onSelect(id === selectedId ? null : id);
-    else if (event.key === "Delete" || event.key === "Backspace") onRemove(id);
+    else if (event.key === "Delete" || event.key === "Backspace") {
+      onRemove(id);
+      view.current.focus({ preventScroll: true }); // the piece that had the focus is gone
+    }
     else return;
     event.preventDefault();
   };
@@ -258,7 +261,8 @@ const KitchenPlan = ({ kitchen, inside, numbers, selectedId, maxHeight, lookAt, 
       <div
         ref={view}
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
-        className="relative mx-auto select-none overflow-hidden"
+        tabIndex={-1} role="group" aria-label="Floor plan"
+        className="relative mx-auto select-none overflow-hidden outline-none"
         style={{ width: size.viewW, height: size.viewH, touchAction: zoom > 1 ? "none" : "pan-y" }}
         data-testid="plan-view"
       >

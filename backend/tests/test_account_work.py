@@ -156,13 +156,28 @@ def test_the_summary_says_where_each_tool_stands(client):
         "customers": {"groups": ["family"]},
         "dish": {"name": "Taco"},
         "recipes": {"count": 1, "name": "Birria", "cost_per_serving": 2.5},
-        "break_even": {"break_even_units": 1, "operating_days": 20, "net_profit": 119},
-        "payroll": {"weekly_cents": 1500 + 82706, "people": 2},  # 46:45 hours at $16.50, overtime at 1.5
+        "break_even": {
+            "break_even_units": 1, "operating_days": 20, "net_profit": 119, "crew_pay": None, "name": "Plan", "versions": 1,
+        },
+        "payroll": {"weekly_cents": 1500 + 82706, "people": 2, "plans": 1},  # 46:45 hours at $16.50, overtime at 1.5
         "permits": {"total": 3, "approved": 1, "due_dates": ["2027-02-01", "2027-03-01"]},
         "checklist": {"done": ["costs", "spot"], "launch_date": "2027-04-01"},
         "training": {"done": 1},
         "practice": {"answered": 1, "right": 0},
     }
+
+
+def test_the_summary_adds_up_every_location_and_knows_the_crew_pay_in_break_even(client):
+    client.post("/api/payroll-plans", json={"location": "Truck 1", "crew_schedule": [crew(), crew("Bo")]})
+    client.post("/api/payroll-plans", json={"location": "Truck 2", "crew_schedule": [crew("Cy")]})
+    client.post("/api/break-even", json=BREAK_EVEN)
+    lines = [{"label": "Insurance", "amount": 200}, {"label": "Crew pay", "amount": 2400}]
+    client.post("/api/break-even", json={**BREAK_EVEN, "name": "Festival", "fixed_costs": lines})
+    summary = client.get("/api/summary").json()
+    assert summary["payroll"] == {"weekly_cents": 4500, "people": 3, "plans": 2}
+    assert (summary["break_even"]["name"], summary["break_even"]["versions"], summary["break_even"]["crew_pay"]) == ("Festival", 2, 2400)
+    client.post("/api/break-even", json={**BREAK_EVEN, "name": "Festival", "fixed_costs": lines[:1]})
+    assert client.get("/api/summary").json()["break_even"]["crew_pay"] == 0  # Listed bills, and none for crew.
 
 
 def test_the_summary_needs_an_account(client):

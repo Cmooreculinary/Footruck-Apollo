@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import PageShell, { cardClass, fieldClass, primaryButton, secondaryButton } from "@/components/PageShell";
+import { ask } from "@/components/Ask";
 import MoveWork from "@/components/MoveWork";
 import RecoveryCode from "@/components/RecoveryCode";
 import { useAuth } from "@/contexts/AuthContext";
@@ -27,8 +28,8 @@ const readDevice = () => {
   }
 };
 
-const eraseDevice = (owners) => {
-  if (!window.confirm("Erase your work from this device? This cannot be undone.")) return false;
+const eraseDevice = async (owners) => {
+  if (!await ask({ title: "Erase your work?", text: "Everything saved on this device goes away. This cannot be undone.", yes: "Erase it", no: "Keep it" })) return false;
   try {
     deviceStore.erase();
     owners.forEach((owner) => drafts.clear(owner));
@@ -52,7 +53,7 @@ const DeviceList = ({ items }) => (
   </ul>
 );
 
-const PasswordForm = ({ action, danger = false, newPassword = false, confirmText, onSubmit }) => {
+const PasswordForm = ({ action, danger = false, newPassword = false, confirm, onSubmit }) => {
   const [password, setPassword] = useState("");
   const [next, setNext] = useState("");
   const [busy, setBusy] = useState(false);
@@ -61,7 +62,7 @@ const PasswordForm = ({ action, danger = false, newPassword = false, confirmText
 
   const submit = async (event) => {
     event.preventDefault();
-    if (confirmText && !window.confirm(confirmText)) return;
+    if (confirm && !await ask(confirm)) return;
     setBusy(true);
     setError("");
     try {
@@ -123,7 +124,7 @@ const SignedOut = () => {
     if (!file) return;
     try {
       const contents = await readCopy(file);
-      if (device.hasWork && !window.confirm("This replaces the work now on this device. Restore the copy?")) return;
+      if (device.hasWork && !await ask({ title: "Restore the copy?", text: "It replaces the work that is on this device now.", yes: "Restore it" })) return;
       const { skipped } = deviceStore.restore(contents);
       setDevice(readDevice());
       toast.success("Your copy is back on this device", skipped ? { description: `Items that could not be read: ${skipped}.` } : undefined);
@@ -157,7 +158,7 @@ const SignedOut = () => {
         </div>
         <p className="mt-2 text-xs text-zinc-400">The copy is for restoring your work here. It is not meant for reading.</p>
         {(device.hasWork || device.error) && (
-          <button type="button" className={`${secondaryButton} mt-4 !border-red-500/50 !text-red-300`} onClick={() => { if (eraseDevice(owners)) setDevice(readDevice()); }} data-testid="device-erase-btn">
+          <button type="button" className={`${secondaryButton} mt-4 !border-red-500/50 !text-red-300`} onClick={async () => { if (await eraseDevice(owners)) setDevice(readDevice()); }} data-testid="device-erase-btn">
             Erase my work from this device
           </button>
         )}
@@ -180,7 +181,7 @@ const LeftOnDevice = ({ startMoving = false }) => {
           <DeviceList items={device.items} />
           <div className="mt-4 flex flex-wrap gap-3">
             <button type="button" className={primaryButton} onClick={() => setMoving(true)} data-testid="move-work-btn">Move it into my account</button>
-            <button type="button" className={`${secondaryButton} !border-red-500/50 !text-red-300`} onClick={() => { if (eraseDevice(["device"])) setDevice(readDevice()); }}>Erase it from this device</button>
+            <button type="button" className={`${secondaryButton} !border-red-500/50 !text-red-300`} onClick={async () => { if (await eraseDevice(["device"])) setDevice(readDevice()); }}>Erase it from this device</button>
           </div>
         </>
       )}
@@ -283,7 +284,7 @@ const AccountPage = () => {
       <Section title="Delete my account" text="This erases your trucks, recipes, plans and files, and ends any paid plan right away. It cannot be undone.">
         <PasswordForm
           action="Delete my account" danger
-          confirmText="Delete your account and everything in it? This cannot be undone."
+          confirm={{ title: "Delete your account?", text: "Everything in it goes away: trucks, recipes, plans and files. This cannot be undone.", yes: "Delete everything", no: "Keep it" }}
           onSubmit={async (password) => {
             const result = await apiClient.deleteAccount(password);
             navigate("/", { replace: true });

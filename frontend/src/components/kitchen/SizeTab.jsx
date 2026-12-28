@@ -17,23 +17,28 @@ const split = (inches) => ({ feet: Math.floor(Math.round(inches) / 12), inches: 
 const OwnSize = ({ kitchen, onSize }) => {
   const [typed, setTyped] = useState(() => ({ width: split(kitchen.width), depth: split(kitchen.depth) }));
   const total = (key) => (typed[key].feet || 0) * 12 + (typed[key].inches || 0);
+  const [unread, setUnread] = useState({}); // boxes that hold something other than a number
   const wrong = SIDES.find(({ key, min, max }) => total(key) < min || total(key) > max);
+  const blocked = Boolean(wrong) || Object.values(unread).some(Boolean);
   const changed = SIDES.some(({ key }) => total(key) !== Math.round(kitchen[key]));
-  const set = (key, part, value) => setTyped((now) => ({ ...now, [key]: { ...now[key], [part]: value } }));
+  const set = (key, part) => (value, { error }) => {
+    setUnread((now) => ({ ...now, [key + part]: Boolean(error) }));
+    setTyped((now) => ({ ...now, [key]: { ...now[key], [part]: value } }));
+  };
 
   return (
-    <form onSubmit={(event) => { event.preventDefault(); if (!wrong) onSize(kitchen.vehicle, total("width"), total("depth")); }} className="space-y-3">
+    <form onSubmit={(event) => { event.preventDefault(); if (!blocked) onSize(kitchen.vehicle, total("width"), total("depth")); }} className="space-y-3">
       {SIDES.map(({ key, title }) => (
         <fieldset key={key}>
           <legend className="mb-1 text-sm font-semibold text-zinc-200">{title}</legend>
           <div className="grid grid-cols-2 gap-2">
-            <NumberField id={`${key}-feet`} label={`${title}, feet`} hideLabel suffix="ft" whole min={0} value={typed[key].feet} onChange={(value) => set(key, "feet", value)} />
-            <NumberField id={`${key}-inches`} label={`${title}, inches`} hideLabel suffix="in" whole min={0} max={11} value={typed[key].inches} onChange={(value) => set(key, "inches", value)} />
+            <NumberField id={`${key}-feet`} label={`${title}, feet`} hideLabel suffix="ft" whole min={0} value={typed[key].feet} onChange={set(key, "feet")} />
+            <NumberField id={`${key}-inches`} label={`${title}, inches`} hideLabel suffix="in" whole min={0} value={typed[key].inches} onChange={set(key, "inches")} />
           </div>
         </fieldset>
       ))}
       {changed && wrong && <p role="alert" className="text-sm text-red-300">{wrong.title} should be between {feetText(wrong.min)} and {feetText(wrong.max)}.</p>}
-      <button type="submit" disabled={!changed || Boolean(wrong)} className={`${secondaryButton} w-full`}>Use this size</button>
+      <button type="submit" disabled={!changed || blocked} className={`${secondaryButton} w-full`}>Use this size</button>
     </form>
   );
 };

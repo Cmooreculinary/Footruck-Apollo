@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { equipmentById } from "../config/equipment.js";
 import {
-  MONTHLY_LINES, analyzeBudget, breakEvenWithBills, countsTruckTwice, linesFromBreakEven, monthlyLoanPayment, platesToCoverMonth,
+  MONTHLY_LINES, alreadyInKitchen, analyzeBudget, breakEvenWithBills, countsTruckTwice, linesFromBreakEven, monthlyLoanPayment, platesToCoverMonth,
 } from "./startupBudget.mjs";
 
 const budget = {
@@ -71,4 +72,17 @@ test("a yearly permit survives the round trip, and a likely double is pointed ou
   assert.equal(countsTruckTwice([{ label: "Truck payment", amount: 900 }], 1037.92), true);
   assert.equal(countsTruckTwice([{ label: "Truck payment", amount: 900 }], 0), false);
   assert.ok(MONTHLY_LINES.includes("Crew pay"));
+});
+
+test("a hood and a generator inside the kitchen estimate are not counted twice", () => {
+  const kitchen = { estimated_cost: 16340, equipment: [{ equipmentId: "el-1" }, { equipmentId: "hood_48" }, { equipmentId: "sink_hand" }] };
+  const hood = kitchen.equipment.map(({ equipmentId }) => equipmentById(equipmentId)).some((piece) => piece?.level === "overhead");
+  const lines = (equipment, hoodCost, power) => [
+    { label: "Kitchen equipment", amount: equipment }, { label: "Hood and fire suppression", amount: hoodCost }, { label: "Generator and propane", amount: power },
+  ];
+  assert.deepEqual(alreadyInKitchen(lines(16340, 0, 1200), kitchen), ["Generator and propane"]);
+  if (hood) assert.deepEqual(alreadyInKitchen(lines(16340, 900, 1200), kitchen), ["Hood and fire suppression", "Generator and propane"]);
+  assert.deepEqual(alreadyInKitchen(lines(16340, null, 0), kitchen), []);
+  assert.deepEqual(alreadyInKitchen(lines(9000, 900, 1200), kitchen), []); // their own number, not ours
+  assert.deepEqual(alreadyInKitchen(lines(16340, 900, 1200), null), []);
 });

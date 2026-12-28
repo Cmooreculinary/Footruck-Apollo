@@ -236,6 +236,7 @@ const RecipeBuilder = () => {
   const cost = costRecipe({ ingredients: form.ingredients, batchYield: form.batch_yield, wastePercent: form.waste_percent });
   const keep = keepShare(form.waste_percent);
   const priced = form.ingredients.filter((item) => Number(item.unitCost) > 0 && Number(item.qty) > 0).length;
+  const unmeasured = form.ingredients.filter((item) => item.name.trim() && Number(item.unitCost) > 0 && !(Number(item.qty) > 0)).length;
   const unpriced = form.ingredients.filter((item) => item.name.trim() && !(Number(item.unitCost) > 0)).length;
   const perServing = unusable ? "Fix the red box" : !priced ? "Add prices" : cost.costPerServing === null ? "Add servings" : formatCost(cost.costPerServing);
 
@@ -444,6 +445,7 @@ const RecipeBuilder = () => {
               {keep && form.ingredients.some((item) => Number(item.qty) > 0 && isRoundedUp(Number(item.qty) / keep, item.unit)) && (
                 <p className="mt-2 text-sm text-zinc-400">Things sold whole are rounded up in what to buy. The cost counts only what you use.</p>
               )}
+              {unmeasured > 0 && <p className="mt-2 text-sm text-[#F4793B]">{unmeasured} ingredient{unmeasured === 1 ? " has" : "s have"} a price but no amount, so the real cost is higher.</p>}
               {unpriced > 0 && <p className="mt-2 text-sm text-[#F4793B]">{unpriced} ingredient{unpriced === 1 ? " has" : "s have"} no price, so the real cost is higher.</p>}
             </section>
 
@@ -499,7 +501,7 @@ const RecipeBuilder = () => {
           <div className="smoke-bar sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 -mx-4 border-t border-white/10 px-4 py-2 sm:-mx-6 sm:px-6 lg:bottom-0" data-save-bar>
             <SaveStatus work={{ ...draft, saving, saved: clean ? true : draft.dirty ? false : undefined }} next={false} />
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-              <p className="min-w-0 text-xs text-zinc-400">{unpriced && priced ? "Cost per serving, prices missing" : "Cost per serving"}
+              <p className="min-w-0 text-xs text-zinc-400">{(unpriced && priced) || unmeasured ? "Cost per serving, not complete" : "Cost per serving"}
                 <span className="block font-mono text-xl font-bold text-[#F4793B]" data-testid="cost-per-serving">{perServing}</span>
               </p>
               <div className="flex gap-2">

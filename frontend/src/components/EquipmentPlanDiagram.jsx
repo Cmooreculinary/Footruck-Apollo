@@ -43,7 +43,7 @@ const DRAWINGS = {
   other: <>{box(12, 16, 76, 68)}<circle cx="50" cy="50" r="16" fill={FIRE} opacity="0.6" /></>,
 };
 const ALIKE = {
-  wok: "burners2", pizza: "oven", conveyor: "oven", woodoven: "oven", broiler: "oven", microwave: "oven", mopsink: "sink1",
+  wok: "burners2", potburner: "burners2", pizza: "oven", conveyor: "oven", woodoven: "oven", broiler: "oven", microwave: "oven", mopsink: "sink1",
   stand: "table", shelf: "shelving", rail: "shelving", rack: "shelving", espresso: "drinks", coffee: "drinks", tea: "drinks",
   fountain: "drinks", blender: "drinks", softserve: "drinks", fridge: "cold", fridge2: "cold", freezer: "cold",
   cooler: "cold", ice: "cold", icebin: "cold", chiller: "cold", display: "cold", chefbase: "cold", steam: "hot",

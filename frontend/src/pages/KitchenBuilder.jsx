@@ -21,6 +21,7 @@ import useSavedWork from "@/hooks/useSavedWork";
 import { useTrucks } from "@/hooks/useTrucks";
 import { useWallet } from "@/hooks/useWallet";
 import { apiClient } from "@/lib/api";
+import { arrangeKitchen, canArrange } from "@/lib/arrangeKitchen.mjs";
 import { pdfFailed } from "@/lib/loadProblem";
 import { undoToast } from "@/lib/undoToast";
 import {
@@ -98,6 +99,9 @@ const KitchenBuilder = () => {
   const [tab, setTab] = useState("add");
   const [picked, setPicked] = useState(null);
   const [note, setNote] = useState("");
+  const [tight, setTight] = useState(null); // { note, extra }: a note that "Arrange it for me" could settle, and the piece that found no spot
+  const [arranging, setArranging] = useState(false);
+  const [arranged, setArranged] = useState(null); // { before, after }, for putting the pieces back
   const [lookAt, setLookAt] = useState(null);
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState("");
@@ -124,10 +128,12 @@ const KitchenBuilder = () => {
   const problems = checks.filter((check) => check.level === "fix").length;
   const { numbers } = listPieces(items);
 
-  // Undoing a size change puts the whole plan back, so the offer ends at the next change.
-  const sizeUndo = useRef(null);
-  const endSizeUndo = () => { if (sizeUndo.current !== null) toast.dismiss(sizeUndo.current); sizeUndo.current = null; };
-  const setEquipment = (equipment) => { endSizeUndo(); setValue((now) => ({ ...now, equipment })); };
+  // Undoing a new size or a new arrangement puts the whole plan back, so the offer ends at the next change.
+  const planUndo = useRef(null);
+  const endPlanUndo = () => { if (planUndo.current !== null) toast.dismiss(planUndo.current); planUndo.current = null; };
+  const setEquipment = (equipment) => { endPlanUndo(); setValue((now) => ({ ...now, equipment })); };
+  const latest = useRef(null);
+  latest.current = kitchen;
   /** Applies a move or turn, or says in one line why not. */
   const apply = (id, result) => {
     setPicked(id);
@@ -145,12 +151,14 @@ const KitchenBuilder = () => {
     if (result.reason) {
       setPicked(null);
       setNote(result.reason);
+      setTight(result.item ? { note: result.reason, extra: result.item } : null);
       return;
     }
     setEquipment(result.items);
     const noFloor = equipment.level === "off";
     setPicked(noFloor ? null : result.item.id);
     setNote(result.note);
+    setTight(!noFloor && !result.item.place ? { note: result.note } : null);
     if (!noFloor && !result.item.place) setLookAt({ id: result.item.id });
   };
 
@@ -176,14 +184,40 @@ const KitchenBuilder = () => {
     const before = kitchen;
     const equipment = fitToSize(items, { width, depth }, VEHICLE_SIZES[vehicle].inside);
     const newlyAside = equipment.filter((item, i) => item.place === "aside" && items[i].place !== "aside").length;
-    endSizeUndo();
+    endPlanUndo();
     setValue({ vehicle, width, depth, equipment });
     select(null);
     if (newlyAside) {
       const words = `${newlyAside} ${newlyAside === 1 ? "piece does" : "pieces do"} not fit and ${newlyAside === 1 ? "is" : "are"} set aside`;
       setNote(`${words}.`);
-      sizeUndo.current = undoToast(words, () => { setValue(before); setNote(""); });
+      planUndo.current = undoToast(words, () => { setValue(before); setNote(""); });
     }
+  };
+
+  const putBack = () => { endPlanUndo(); setValue(arranged.before); setArranged(null); select(null); };
+  const arrange = async (extra) => {
+    const before = kitchen;
+    const pieces = extra ? [...items, extra] : items;
+    select(null);
+    setArranging(true);
+    await new Promise((resolve) => { setTimeout(resolve, 50); }); // let "Arranging" show first
+    const equipment = await arrangeKitchen(pieces, before, inside);
+    setArranging(false);
+    if (latest.current !== before) return; // something was changed meanwhile: that wins
+    const added = extra && equipment.find((item) => item.id === extra.id);
+    if (equipment === pieces || added?.place) {
+      const tried = extra ? `We tried many ways, and the ${equipmentById(extra.equipmentId).name} does not fit with the rest.` : "We tried many ways and found none better.";
+      setNote(`${tried} Take something out, or use a bigger truck.`);
+      return;
+    }
+    const after = { ...before, equipment };
+    endPlanUndo();
+    setValue(after);
+    setArranged({ before, after });
+    const more = canArrange(checkKitchen(equipment, before, inside), equipment);
+    setNote(more ? `${extra ? "It fits" : "Better"}, but it is still tight. Checks shows what is left.` : "");
+    if (extra) { setPicked(extra.id); setLookAt({ id: extra.id }); }
+    planUndo.current = undoToast(extra ? `We made room for the ${equipmentById(extra.equipmentId).name}` : "Your pieces are arranged", () => { setValue(before); setArranged(null); select(null); });
   };
 
   const openTab = (next) => {
@@ -203,6 +237,7 @@ const KitchenBuilder = () => {
     select(check.pieceId);
     setLookAt({ id: check.pieceId });
     setNote(item && !item.place ? check.text : "");
+    setTight(canArrange([check], items) ? { note: check.text } : null);
     if (!screen.wide) window.scrollTo({ top: 0 });
   };
   const onFind = (check) => {
@@ -232,7 +267,8 @@ const KitchenBuilder = () => {
 
   const bar = kitchen && (
     <PieceBar
-      item={selected} note={note} oneRow={screen.wide}
+      item={selected} note={arranging ? "Arranging your kitchen…" : note} oneRow={screen.wide}
+      onArrange={!arranging && note && note === tight?.note ? () => arrange(tight.extra) : null}
       hint={{
         text: items.length ? "Tap a piece to pick it, or drag it with your finger." : "Add a piece below. It shows up on this floor.",
         totals: `${feetText(kitchen.width)} × ${feetText(kitchen.depth)} · ${floorUse(items, kitchen)}% used · ${dollars(totalPrice(items))}`,
@@ -263,11 +299,21 @@ const KitchenBuilder = () => {
     </div>
   );
 
+  // Arrow keys move between the tabs, as people who use a keyboard expect.
+  const onTabKey = (event) => {
+    const at = TABS.findIndex(([id]) => id === tab);
+    const next = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: TABS.length - 1 }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    const [id] = TABS[(next + TABS.length) % TABS.length];
+    openTab(id);
+    document.getElementById(`tab-${id}`).focus({ preventScroll: true });
+  };
   const tabs = (
-    <div role="tablist" aria-label="Kitchen tools" className="flex border-y border-white/10">
+    <div role="tablist" aria-label="Kitchen tools" className="flex border-y border-white/10" onKeyDown={onTabKey}>
       {TABS.map(([id, label]) => (
         <button
-          key={id} type="button" role="tab" id={`tab-${id}`} aria-selected={tab === id} aria-controls="kitchen-panel"
+          key={id} type="button" role="tab" id={`tab-${id}`} aria-selected={tab === id} aria-controls="kitchen-panel" tabIndex={tab === id ? 0 : -1}
           onClick={() => openTab(id)}
           className={`flex h-12 min-w-0 flex-auto items-center justify-center gap-1 border-b-2 px-1 text-xs font-bold min-[360px]:text-sm ${tab === id ? "border-[#EC5B13] text-white" : "border-transparent text-zinc-400"}`}
         >
@@ -283,7 +329,12 @@ const KitchenBuilder = () => {
       <SaveStatus work={work} />
       {tab === "add" && <AddTab items={items} fromList={fromList} query={query} setQuery={setQuery} kind={kind} setKind={setKind} onAdd={handleQuickAdd} />}
       {tab === "truck" && <TruckTab items={items} selectedId={selected?.id} onPick={(id) => { select(id); if (id) setLookAt({ id }); }} onAddSome={() => openTab("add")} />}
-      {tab === "checks" && <ChecksTab checks={checks} empty={!items.length} onShow={onShow} onAdd={onFind} />}
+      {tab === "checks" && (
+        <ChecksTab
+          checks={checks} empty={!items.length} onShow={onShow} onAdd={onFind} arranging={arranging}
+          onArrange={canArrange(checks, items) ? () => arrange() : null} onPutBack={arranged && kitchen === arranged.after ? putBack : null}
+        />
+      )}
       {tab === "size" && (
         <SizeTab
           kitchen={kitchen} onSize={onSize} onExport={onExport} onShop={onShop} exporting={exporting}
@@ -294,7 +345,7 @@ const KitchenBuilder = () => {
   );
 
   return (
-    <div className="min-h-screen bg-transparent text-zinc-100">
+    <div className={`bg-transparent text-zinc-100 ${screen.wide ? "" : "min-h-screen"}`}>
       <SEO title="Kitchen Builder - Foodtruck Apollo" description="Lay out your food truck kitchen to scale, see what does not fit, and print the plan with prices." url="/kitchen-builder" />
       <AppHeader
         title="Kitchen Builder"

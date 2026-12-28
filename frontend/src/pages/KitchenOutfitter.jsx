@@ -13,7 +13,7 @@ import ItemDialog from "@/components/showroom/ItemDialog";
 import MyList from "@/components/showroom/MyList";
 import { WordChips } from "@/components/showroom/Words";
 import {
-  EQUIPMENT_BUILD, addItem, dollars, fromBatch, removeItem, restoreItems, setQuantity, swappedBy, toBatch, totalOf, withKitchen,
+  EQUIPMENT_BUILD, addItem, dollars, fromBatch, piecesOf, removeItem, restoreItems, setQuantity, swappedBy, toBatch, totalOf, withKitchen,
 } from "@/components/showroom/list.mjs";
 
 const PRICE_LEVELS = [["", "Any price"], ["low", "Lower price"], ["mid", "Middle"], ["top", "Top end"]];
@@ -136,7 +136,7 @@ const KitchenOutfitter = () => {
         >
           <ListChecks className="h-5 w-5 shrink-0" aria-hidden="true" />
           <span className="leading-tight">
-            <span className="block text-xs font-bold">My list ({list.length})</span>
+            <span className="block text-xs font-bold">My list ({piecesOf(list)})</span>
             <span className="block font-mono text-sm font-semibold">{ready ? dollars(totalOf(list)) : "…"}</span>
           </span>
         </button>

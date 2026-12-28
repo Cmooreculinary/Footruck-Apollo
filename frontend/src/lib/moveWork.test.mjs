@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ApiClient } from "./api.js";
 import { createDeviceStore } from "./deviceStore.mjs";
-import { moveDeviceWork, moveWork, planMove } from "./moveWork.mjs";
+import { moveDeviceWork, moveWork, planMove, savedWhen } from "./moveWork.mjs";
 import { memoryStorage } from "./testStorage.mjs";
 
 // The device store answers like the server, so a second one stands in for the account.
@@ -166,4 +166,25 @@ test("a move never pushes something out of a full account, or spends capital for
   assert.equal((await account.api.getWallet()).balance, 500);
   assert.equal(device.store.read().break_even_scenarios.length, 1);
   assert.equal(device.store.read().truck_designs.length, 1);
+});
+
+test("what to keep is told in the words and prices people see, with a date", async () => {
+  const [device, account] = [side(), side()];
+  const profile = { archetypes: ["corporate", "families"], age_range: [20, 40], income_level: 1 };
+  await device.api.saveCustomerProfile(profile);
+  await account.api.saveCustomerProfile({ ...profile, archetypes: ["event"] });
+  await device.api.saveTruckDesign({ ...DESIGN, business_name: "", base_model: "truck_01", paint_id: 2 });
+  await account.api.saveTruckDesign({ ...DESIGN, base_model: "truck_02", paint_id: 4 });
+  await device.api.saveRecipe(RECIPE);
+  await device.api.savePermit({ name: "Fire", category: "fire", status: "in_progress", due_date: "2027-03-01" });
+  const plan = await planMove(account.api, device.store.read());
+  const find = (kind) => plan.find((item) => item.kind === kind);
+  assert.equal(find("customers").detail, "Office workers, Families");
+  assert.equal(find("customers").theirDetail, "Event crowds");
+  assert.match(find("design").detail, /^No name yet, Classic Step Van, /);
+  assert.match(find("design").theirDetail, /^"Ana's", Modern Step Van, /);
+  assert.match(find("customers").when, /^, saved \w{3} \d+ at \d+:\d\d [AP]M$/);
+  assert.match(find("recipe").detail, /\$2\.50 a serving/);
+  assert.match(find("permit").detail, /^Applied or booked, due /);
+  assert.equal(savedWhen({}), "");
 });

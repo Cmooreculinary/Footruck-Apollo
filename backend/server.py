@@ -2169,16 +2169,21 @@ async def save_launch_checklist(input: LaunchChecklist, request: Request):
     return input
 
 
+# Someone leaving the page sends all their last ticks at the same moment. Read and write one at a time.
+_checklist_lock = asyncio.Lock()
+
+
 @api_router.patch("/launch-checklist", response_model=LaunchChecklist)
 async def change_launch_checklist(input: LaunchChecklistChange, request: Request):
     owner = owner_query(await get_current_user(request))
-    saved = await db.launch_checklists.find_one(owner, {"_id": 0}) or {}
-    done = [step for step in dict.fromkeys([*(saved.get("done") or []), *input.check]) if step not in input.uncheck]
-    launch_date = input.launch_date if "launch_date" in input.model_fields_set else saved.get("launch_date")
-    if len(done) > 60:
-        raise HTTPException(status_code=422, detail="Done can hold at most 60 entries.")
-    changed = LaunchChecklist(done=done, launch_date=launch_date)
-    await db.launch_checklists.update_one(owner, {"$set": {**changed.model_dump(mode="json"), **owner}}, upsert=True)
+    async with _checklist_lock:
+        saved = await db.launch_checklists.find_one(owner, {"_id": 0}) or {}
+        done = [step for step in dict.fromkeys([*(saved.get("done") or []), *input.check]) if step not in input.uncheck]
+        launch_date = input.launch_date if "launch_date" in input.model_fields_set else saved.get("launch_date")
+        if len(done) > 60:
+            raise HTTPException(status_code=422, detail="Done can hold at most 60 entries.")
+        changed = LaunchChecklist(done=done, launch_date=launch_date)
+        await db.launch_checklists.update_one(owner, {"$set": {**changed.model_dump(mode="json"), **owner}}, upsert=True)
     return changed
 
 

@@ -24,15 +24,18 @@ const where = (item, equipment) => {
 };
 
 /** The one strip under the plan: a hint, or the picked piece and what can be done with it. */
-const PieceBar = ({ item, note, hint, oneRow, onArrow, onTurn, onRemove, onUnder, onBringIn }) => {
+const PieceBar = ({ item, note, hint, oneRow, onArrow, onTurn, onRemove, onUnder, onBringIn, onArrange }) => {
   const equipment = item && equipmentById(item.equipmentId);
   const height = oneRow ? "h-[52px]" : "h-[104px]";
+  // A phone on its side has no room for it here; Checks has the same button.
+  const arrange = onArrange && <button type="button" onClick={onArrange} className={`h-11 shrink-0 rounded-lg bg-[#EC5B13] px-3 text-xs font-bold text-[#0D0D0D] ${oneRow && item ? "max-lg:hidden" : ""}`} data-testid="arrange-now">Arrange for me</button>;
 
   if (!item) {
     return (
-      <div className={`flex ${height} flex-col justify-center px-3 text-center`} data-testid="piece-bar">
-        <p role="status" className={`text-sm leading-snug ${note ? "font-semibold text-amber-300" : "text-zinc-200"}`}>{note || hint.text}</p>
-        {!note && <p className="mt-1 font-mono text-xs text-zinc-400">{hint.totals}</p>}
+      <div className={`flex ${height} ${oneRow && note ? "items-center gap-3" : "flex-col gap-1"} justify-center px-3 text-center`} data-testid="piece-bar">
+        <p role="status" className={`leading-snug ${oneRow && note ? "text-xs lg:text-sm" : "text-sm"} ${note ? "font-semibold text-amber-300" : "text-zinc-200"}`}>{note || hint.text}</p>
+        {!note && <p className="font-mono text-xs text-zinc-400">{hint.totals}</p>}
+        {arrange}
       </div>
     );
   }
@@ -40,10 +43,13 @@ const PieceBar = ({ item, note, hint, oneRow, onArrow, onTurn, onRemove, onUnder
   const drawn = isDrawn(item);
   return (
     <div className={`flex ${height} ${oneRow ? "items-center gap-2" : "flex-col justify-center gap-1"} ${oneRow ? "px-2" : ""}`} data-testid="piece-bar">
-      <div className={`min-w-0 ${oneRow ? "flex-1" : "px-3"}`}>
-        {/* On one row there is no room for both, and what just happened matters more than the name. */}
-        {!(oneRow && note) && <p className="truncate text-sm font-bold text-white">{equipment.name}</p>}
-        <p role="status" className={`${oneRow && note ? "line-clamp-3" : "line-clamp-2"} text-xs leading-tight ${note ? "font-semibold text-amber-300" : "text-zinc-300"}`}>{note || where(item, equipment)}</p>
+      <div className={`flex min-w-0 items-center gap-2 ${oneRow ? "flex-1" : "px-3"}`}>
+        <div className="min-w-0 flex-1">
+          {/* On one row, or beside a button, there is no room for both, and what just happened matters more than the name. */}
+          {!((oneRow || onArrange) && note) && <p className="truncate text-sm font-bold text-white">{equipment.name}</p>}
+          <p role="status" className={`${(oneRow || onArrange) && note ? "line-clamp-3" : "line-clamp-2"} text-xs leading-tight ${note ? "font-semibold text-amber-300" : "text-zinc-300"}`}>{note || where(item, equipment)}</p>
+        </div>
+        {arrange}
       </div>
       <div className="flex shrink-0 justify-center min-[360px]:gap-1">
         {drawn && MOVES.map((move) => <Key key={move.label} label={move.label} icon={move.icon} onClick={() => onArrow(item.id, move.by)} />)}

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Check } from "lucide-react";
 import { toast } from "sonner";
+import { ask } from "@/components/Ask";
 import PageShell, { cardClass, primaryButton, secondaryButton } from "@/components/PageShell";
 import SupportLink from "@/components/SupportLink";
 import { useAuth } from "@/contexts/AuthContext";
@@ -64,7 +65,7 @@ const MonthlyPlan = () => {
   }, []);
 
   const cancel = async () => {
-    if (!window.confirm("Stop your plan from renewing? You keep the time you have already paid for.")) return;
+    if (!await ask({ title: "Stop your plan?", text: "It will not renew. You keep the time you have already paid for.", yes: "Stop it", no: "Keep my plan" })) return;
     try {
       const result = await apiClient.cancelSubscription();
       setPlan({ ...plan, ...result });

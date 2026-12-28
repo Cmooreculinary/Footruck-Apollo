@@ -57,7 +57,7 @@ export const isDrawn = (item) => {
 
 const SHORT_BY_ART = {
   griddle: "Griddle", charbroiler: "Grill", fryer: "Fryer", fryer2: "Fryers", burners2: "Burners", burners4: "Burners",
-  burners6: "Range", wok: "Wok", oven: "Oven", pizza: "Oven", conveyor: "Oven", microwave: "Micro", woodoven: "Oven",
+  burners6: "Range", wok: "Wok", potburner: "Pot", oven: "Oven", pizza: "Oven", conveyor: "Oven", microwave: "Micro", woodoven: "Oven",
   broiler: "Broiler", roller: "Hot dogs", fridge: "Fridge", fridge2: "Fridge", freezer: "Freezer", prep: "Prep",
   chefbase: "Base", display: "Case", cooler: "Drinks", ice: "Ice", icebin: "Ice", chiller: "Chiller", table: "Table",
   stand: "Stand", shelf: "Shelf", shelving: "Shelves", rack: "Rack", sink1: "Hand", sink3: "3 sinks", mopsink: "Mop",
@@ -217,8 +217,11 @@ export const turn = (items, id, interior) => {
 const hoodRects = (items) => items.filter((item) => isDrawn(item) && equipmentById(item.equipmentId).vent).map((item) => rectFor(item));
 const isHot = (equipment) => Boolean(equipment.hood);
 
-/** The best open spot for a new piece, { x, y, rotation }, or null when there is none. */
-export const findFirstAvailablePosition = (item, items, interior, inside = true) => {
+/**
+ * The best open spot for a new piece, { x, y, rotation }, or null when there is none. Among equally
+ * good spots `lean` ({ far, x }) says which wall and which place along it to prefer.
+ */
+export const findFirstAvailablePosition = (item, items, interior, inside = true, lean = null) => {
   const equipment = equipmentById(item.equipmentId);
   const hoods = hoodRects(items);
   const hot = items.filter((other) => isDrawn(other) && isHot(equipmentById(other.equipmentId))).map((other) => rectFor(other));
@@ -260,7 +263,8 @@ export const findFirstAvailablePosition = (item, items, interior, inside = true)
           if (isHot(equipment) && hoods.some((hood) => covers(hood, rect))) score -= 200;
         }
         // Tall things start on the wall away from the window, the rest on the window wall.
-        score += (equipment.tall ? interior.depth - depth - y : y) / 1000 + x / 100000;
+        const { far, x: near } = lean || { far: equipment.tall, x: 0 };
+        score += (far ? interior.depth - depth - y : y) / 1000 + Math.abs(x - near) / 100000;
         spots.push({ x, y, rotation, score });
       }
     }
@@ -268,15 +272,21 @@ export const findFirstAvailablePosition = (item, items, interior, inside = true)
     const walkable = (spot) => unreachable([...items, { ...item, ...spot }], interior).length <= cutOff;
     // Off the wall, in the door or at the window is worse than close: those spots score 100 and up.
     const good = walks ? spots.filter((spot) => spot.score < spots[0].score + 100) : [];
+    // When every spot is in someone's way: the one that leaves the most room to stand and walk.
+    const squeeze = (spot) => {
+      const next = [...items, { ...item, ...spot }];
+      return crowded(next, interior).reduce((sum, { gap }) => sum + STANDING - gap, 0) + STANDING * unreachable(next, interior).length;
+    };
+    const leastTight = () => good.map((spot) => ({ spot, tight: squeeze(spot) })).sort((one, other) => one.tight - other.tight)[0]?.spot;
     const best = (walks && [WALKWAY, STANDING].map(leaves).map((roomy) => good.filter(roomy).slice(0, 80).find(walkable)).find(Boolean))
-      || good.slice(0, 80).find(walkable) || spots[0];
+      || leastTight() || spots[0];
     if (best) return { x: best.x, y: best.y, rotation: best.rotation };
   }
   return null;
 };
 
 let added = 0;
-/** Adds one piece. Returns { items, item, note } or { reason } when there is no room for it. */
+/** Adds one piece. Returns { items, item, note }, or { reason } when there is no room, with the `item` if moving others could help. */
 export const addPiece = (items, equipmentId, interior, inside = true) => {
   const equipment = equipmentById(equipmentId);
   added += 1;
@@ -284,10 +294,18 @@ export const addPiece = (items, equipmentId, interior, inside = true) => {
   const done = (entry, note = "") => ({ items: [...items, entry], item: entry, note });
   if (equipment.level === "off") return done(item, `Added the ${equipment.name}. It takes no floor space.`);
   const spot = findFirstAvailablePosition(item, items, interior, inside);
-  if (spot) return done({ ...item, ...spot });
+  if (spot) {
+    const next = { ...item, ...spot };
+    const tight = inside && (crowded([...items, next], interior).length > crowded(items, interior).length
+      || unreachable([...items, next], interior).length > unreachable(items, interior).length);
+    // In a narrow truck a deep piece is in the way even when it is the only one.
+    const left = interior.depth - rectFor(next).depth;
+    if (tight && left < WALKWAY) return done(next, `The ${equipment.name} leaves only ${left} in to walk past in a truck this narrow.`);
+    return done(next, tight ? `There is no good spot left for the ${equipment.name}: it stands in the way here.` : "");
+  }
   if (equipment.level === "low") return done({ ...item, place: "outside" }, `No room inside, so the ${equipment.name} is hung under the truck.`);
   if (!fitsAtAll(equipment, interior)) return { reason: `The ${equipment.name} is bigger than this truck.` };
-  return { reason: `No open spot for the ${equipment.name}. Move or remove something first.` };
+  return { reason: `No open spot for the ${equipment.name}. Move or remove something first.`, item: { ...item, place: "aside" } };
 };
 
 /** Puts a set-aside or under-the-truck piece back inside. Returns { items } or { reason }. */
@@ -382,19 +400,19 @@ export const totalPrice = (items) => items.reduce((sum, item) => (
   item.place === "aside" ? sum : sum + (equipmentById(item.equipmentId)?.price || 0)
 ), 0);
 
-/** Share of the floor taken by floor pieces, in percent. */
-export const floorUse = (items, interior) => Math.round(100 * items.reduce((sum, item) => {
-  if (!isDrawn(item) || equipmentById(item.equipmentId).level !== "floor") return sum;
-  const rect = rectFor(item);
-  return sum + rect.width * rect.depth;
-}, 0) / (interior.width * interior.depth));
-
-// What a person has to walk around: things on the floor, and counter gear with nothing under it.
+// What a person has to walk around: things on the floor, tanks that are not under anything, and
+// counter gear with nothing below it.
 const obstacles = (items) => items.filter((item) => {
   if (!isDrawn(item)) return false;
   const { level } = equipmentById(item.equipmentId);
-  return level === "floor" || (level === "counter" && !isSupported(item, items));
+  return level === "floor" || (level !== "overhead" && !isSupported(item, items));
 });
+
+/** Share of the floor that something stands on, in percent. */
+export const floorUse = (items, interior) => Math.round(100 * obstacles(items).reduce((sum, item) => {
+  const rect = rectFor(item);
+  return sum + rect.width * rect.depth;
+}, 0) / (interior.width * interior.depth));
 
 /** How far it is from one side of a piece to the next thing, and what that is (null for the wall). */
 const roomBeside = (rect, axis, way, others, interior) => {
@@ -539,12 +557,11 @@ export const checkKitchen = (items, interior, inside = true) => {
       fix(`window-${item.id}`, `${the(item)} is tall and stands in front of the serving window.`, { pieceId: item.id });
     }
     const cutOff = atDoor ? [] : unreachable(items, interior);
-    const told = new Set();
-    for (const { item, other, gap } of crowded(items, interior)) {
-      // Two pieces across from each other are one problem.
-      const pair = [item.id, other?.id].sort().join("|");
-      if (told.has(pair)) continue;
-      told.add(pair);
+    // Two pieces across from each other are one problem.
+    const pairOf = ({ item, other }) => [item.id, other?.id].sort().join("|");
+    const close = crowded(items, interior).filter((entry, index, all) => all.findIndex((first) => pairOf(first) === pairOf(entry)) === index);
+    if (close.length > 3) fix("room-more", `${close.length - 3} more places have less than ${STANDING} in to stand. Take something out, or use a bigger truck.`);
+    for (const { item, other, gap } of close.slice(0, 3)) {
       const across = other ? theName(other) : "the wall";
       fix(`room-${item.id}`, `${gap ? `Only ${gap} in` : "No room"} between ${theName(item)} and ${across}. Leave ${STANDING} in or more, so doors open and someone can stand there.`, { pieceId: item.id });
     }

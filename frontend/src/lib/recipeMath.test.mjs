@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { convertAmount, costRecipe, formatMinutes, formatPrice, formatQty, freeName, newestRecipes, nextId, pricePerUnit, scaleRecipe } from "./recipeMath.mjs";
+import { convertAmount, costRecipe, formatBuy, formatMinutes, formatPrice, formatQty, freeName, newestRecipes, nextId, pricePerUnit, scaleRecipe } from "./recipeMath.mjs";
 
 const chili = {
   name: "Chili",
@@ -89,4 +89,29 @@ test("small amounts never read as nothing", () => {
 
 test("keeping both gets a name nobody has", () => {
   assert.equal(freeName("Chili ", [{ name: "chili" }, { name: "CHILI (2)" }]), "Chili (3)");
+});
+
+test("a shopping list uses the unit people buy in", () => {
+  const shop = { shopping: true };
+  assert.equal(formatBuy(365.85, "oz", shop), "22.87 lb");
+  assert.equal(formatBuy(91.46, "cup", shop), "5.72 gal");
+  assert.equal(formatBuy(10, "cup", shop), "2.5 qt");
+  assert.equal(formatBuy(2500, "g", shop), "2.5 kg");
+  assert.equal(formatBuy(40, "oz", shop), "40 oz");
+  assert.equal(formatBuy(365.85, "oz"), "365.85 oz"); // beside a box that says oz, it stays oz
+});
+
+test("more than one is said as more than one", () => {
+  assert.equal(formatBuy(2.1, "bag"), "3 bags");
+  assert.equal(formatBuy(6.5, "bunch"), "7 bunches");
+  assert.equal(formatBuy(0.4, "case"), "1 case");
+  assert.equal(formatQty(0.5, "cup"), "0.5 cup");
+  assert.equal(formatBuy(11.4, "each"), "12");
+});
+
+test("the price from a case is short enough to read", () => {
+  assert.equal(pricePerUnit({ paid: 45.83, size: 1000, packUnit: "each", unit: "each" }), 0.04583);
+  assert.equal(pricePerUnit({ paid: 32, size: 16, packUnit: "lb", unit: "oz" }), 0.125);
+  assert.equal(pricePerUnit({ paid: 45, size: 40, packUnit: "lb", unit: "lb" }), 1.125);
+  assert.equal(pricePerUnit({ paid: 100, size: 3, packUnit: "lb", unit: "lb" }), 33.3333);
 });

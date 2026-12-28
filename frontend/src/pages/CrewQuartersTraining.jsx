@@ -168,7 +168,7 @@ const CrewQuartersTraining = () => {
                     : <span className="text-sm text-zinc-400">Not marked yet</span>}
                   <button
                     type="button" disabled={!done || savingTopic === topic.id} onClick={() => mark(topic, !marked)}
-                    className={marked ? secondaryButton : primaryButton} data-testid={`${marked ? "untrain" : "train"}-btn-${topic.id}`}
+                    className={marked ? secondaryButton : primaryButton} data-steady data-testid={`${marked ? "untrain" : "train"}-btn-${topic.id}`}
                   >
                     {marked ? "Undo" : "Mark as trained"}
                   </button>
