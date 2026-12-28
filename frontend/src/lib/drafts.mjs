@@ -2,7 +2,7 @@
 // not lose them. Each draft belongs to one person: a user id, or "device" when signed out.
 const PREFIX = "apollo.draft:";
 export const DRAFT_DELAY = 300;
-export const DRAFT_FAILED = "This browser could not keep your unsaved changes. Save before you leave this screen.";
+export const DRAFT_FAILED = "This browser cannot keep your unsaved changes. Save them before you close this page.";
 
 // Remembered choices, not work: losing one loses nothing.
 const CHOICES = new Set(["recipe-open", "scaling"]);
@@ -17,6 +17,7 @@ export const same = (a, b) => stable(a) === stable(b);
 
 export const createDrafts = (getStorage = () => globalThis.localStorage, delay = DRAFT_DELAY) => {
   const pending = new Map(); // storage key -> { value, onError, base, timer }
+  const homeless = new Map(); // storage key -> what the browser could not keep (full, or blocked). Lives as long as this page.
   const keyFor = (owner, key) => `${PREFIX}${owner}:${key}`;
   const attempt = (action, fallback) => {
     try { return action(getStorage()); } catch { return fallback; }
@@ -25,23 +26,32 @@ export const createDrafts = (getStorage = () => globalThis.localStorage, delay =
     clearTimeout(pending.get(storageKey)?.timer);
     pending.delete(storageKey);
   };
+  const put = (storageKey, text) => {
+    const kept = attempt((storage) => { storage.setItem(storageKey, text); return true; }, false);
+    if (kept) homeless.delete(storageKey);
+    else homeless.set(storageKey, text);
+    return kept;
+  };
   const commit = (storageKey) => {
     const entry = pending.get(storageKey);
     if (!entry) return;
     cancel(storageKey);
-    try {
-      getStorage().setItem(storageKey, JSON.stringify({ v: entry.value, at: Date.now(), b: entry.base }));
-    } catch {
-      entry.onError?.(DRAFT_FAILED);
-    }
+    if (!put(storageKey, JSON.stringify({ v: entry.value, at: Date.now(), b: entry.base }))) entry.onError?.(DRAFT_FAILED);
   };
-  const flush = () => [...pending.keys()].forEach(commit);
-  const stored = (storageKey) => attempt((storage) => JSON.parse(storage.getItem(storageKey)), null);
-  const storageKeys = (owner) => attempt((storage) => (
-    Array.from({ length: storage.length }, (_, i) => storage.key(i)).filter((key) => key.startsWith(keyFor(owner, "")))
-  ), []);
+  const flush = () => {
+    [...pending.keys()].forEach(commit);
+    [...homeless].forEach(([storageKey, text]) => put(storageKey, text)); // there may be room by now
+  };
+  const stored = (storageKey) => (homeless.has(storageKey)
+    ? JSON.parse(homeless.get(storageKey))
+    : attempt((storage) => JSON.parse(storage.getItem(storageKey)), null));
+  const storageKeys = (owner) => [...new Set([
+    ...homeless.keys(),
+    ...attempt((storage) => Array.from({ length: storage.length }, (_, i) => storage.key(i)), []),
+  ])].filter((key) => key?.startsWith(keyFor(owner, "")));
   const discard = (storageKey) => {
     cancel(storageKey);
+    homeless.delete(storageKey);
     attempt((storage) => storage.removeItem(storageKey));
   };
 
@@ -66,13 +76,21 @@ export const createDrafts = (getStorage = () => globalThis.localStorage, delay =
      * What was open as `from` is now saved as `to`. Anything typed while that save was on its way goes
      * along, on top of it. If nothing was, nothing unsaved is left at `to` either: it was replaced.
      */
-    follow(owner, from, to, base) {
+    follow(owner, from, to, base, onError) {
       const typed = this.read(owner, from);
-      discard(keyFor(owner, from));
       if (typed === undefined) discard(keyFor(owner, to));
-      else this.write(owner, to, typed, undefined, base);
+      else {
+        this.write(owner, to, typed, onError, base);
+        commit(keyFor(owner, to)); // it has its new place before the old one goes
+      }
+      discard(keyFor(owner, from));
     },
     flush,
+    /** Whether closing this page would lose work: something that is not saved and that the browser could not keep. */
+    atRisk() {
+      flush();
+      return [...homeless.keys()].some((storageKey) => !CHOICES.has(storageKey.split(":").slice(2).join(":")));
+    },
     /** The keys of what this person has not saved yet. */
     unsaved(owner) {
       flush();
@@ -91,8 +109,8 @@ export const createDrafts = (getStorage = () => globalThis.localStorage, delay =
         const draft = stored(storageKey);
         delete draft?.b; // it names a save the new owner does not have
         if (draft && !((stored(target)?.at ?? -1) > draft.at)) {
-          const moved = attempt((storage) => { storage.setItem(target, JSON.stringify(draft)); return true; }, false);
-          if (!moved) continue; // Keep the original rather than lose it.
+          const moved = put(target, JSON.stringify(draft));
+          if (!moved && !homeless.has(storageKey)) continue; // the original stays in the browser, in case this tab is closed
         }
         discard(storageKey);
       }
@@ -104,6 +122,10 @@ export const drafts = createDrafts();
 
 if (typeof window !== "undefined") {
   window.addEventListener("pagehide", drafts.flush);
-  window.addEventListener("beforeunload", drafts.flush);
+  window.addEventListener("beforeunload", (event) => {
+    if (!drafts.atRisk()) return;
+    event.preventDefault(); // the browser asks whether to leave
+    event.returnValue = true; // the same, for older browsers
+  });
   document.addEventListener("visibilitychange", drafts.flush);
 }

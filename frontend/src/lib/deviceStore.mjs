@@ -7,7 +7,7 @@ import { summarizeCrew } from "./payrollPlan.mjs";
 
 export const DEVICE_KEY = "apollo.device.v1";
 export const SIGN_IN_NEEDED = "Sign in to save or load your work";
-export const STORE_FULL = "This browser is out of space, so nothing was saved. Delete something saved on this device, or sign in and keep your work in an account.";
+export const STORE_FULL = "This browser is out of space, so nothing was saved. Delete something you saved on this device, then save again.";
 export const STORE_BLOCKED = "This browser will not let the app keep your work, so nothing was saved. Turn off private browsing or allow site data, then try again.";
 export const STORE_DAMAGED = "The work saved on this device could not be read, so nothing was changed. Open Account to download a copy or erase it.";
 

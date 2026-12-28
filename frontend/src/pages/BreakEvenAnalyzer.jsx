@@ -20,6 +20,7 @@ import { monthlyPay, summarizeCrew } from "@/lib/payrollPlan.mjs";
 import { roundMoney } from "@/lib/numbers.mjs";
 import { pdfFailed } from "@/lib/loadProblem";
 import { saveFile } from "@/lib/saveFile";
+import { notKept } from "@/lib/savedToast";
 import { undoToast } from "@/lib/undoToast";
 
 const OPEN_KEY = "apollo.breakEven.open";
@@ -93,7 +94,7 @@ function Editor({ list, setList, open, setOpen }) {
       // After the last wait: typing may have gone on until now.
       if (key !== open) {
         fetched.current = all;
-        drafts.follow(draftOwner, `break-even:${open}`, `break-even:${key}`, record.created_at);
+        drafts.follow(draftOwner, `break-even:${open}`, `break-even:${key}`, record.created_at, notKept);
       }
       setOpen(key);
     },

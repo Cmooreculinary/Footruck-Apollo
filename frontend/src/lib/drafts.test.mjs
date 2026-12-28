@@ -48,14 +48,62 @@ test("signing in takes the signed-out drafts along, and the newer one wins", asy
   assert.deepEqual(drafts.unsaved("device"), []);
 });
 
-test("a browser that cannot keep a draft says so", () => {
+test("a browser that cannot keep a draft says so, and the draft lives as long as the page", () => {
   const drafts = createDrafts(() => { throw new Error("blocked"); }, 5);
   let told = "";
-  drafts.write("device", "x", 1, (message) => { told = message; });
+  drafts.write("device", "x", 1, (message) => { told = message; }, "v1");
   drafts.flush();
   assert.equal(told, DRAFT_FAILED);
-  assert.equal(drafts.read("device", "x"), undefined);
+  assert.equal(drafts.read("device", "x"), 1);
+  assert.equal(drafts.base("device", "x"), "v1");
+  assert.deepEqual(drafts.unsaved("device"), ["x"]);
+  assert.equal(drafts.atRisk(), true); // closing the page would lose it
+  drafts.move("device", "user_a"); // signing in
+  assert.equal(drafts.read("user_a", "x"), 1);
   assert.deepEqual(drafts.unsaved("device"), []);
+  drafts.clear("user_a");
+  assert.equal(drafts.read("user_a", "x"), undefined);
+  drafts.write("device", "recipe-open", "tacos"); // only a remembered choice
+  assert.equal(drafts.atRisk(), false);
+});
+
+// A browser whose storage is full: what is there can be read and removed, nothing can be added.
+const crowded = () => {
+  const storage = memoryStorage();
+  const state = { full: false };
+  const drafts = createDrafts(() => ({
+    getItem: (key) => storage.getItem(key), removeItem: (key) => storage.removeItem(key), key: (at) => storage.key(at), get length() { return storage.length; },
+    setItem: (key, value) => { if (state.full) throw new Error("QuotaExceededError"); storage.setItem(key, value); },
+  }), 5);
+  return { storage, state, drafts };
+};
+
+test("with no room left the newest changes are still read back, and are kept once there is room", () => {
+  const { storage, state, drafts } = crowded();
+  drafts.write("device", "dish", "first");
+  drafts.flush();
+  state.full = true;
+  drafts.write("device", "dish", "second");
+  drafts.flush();
+  assert.equal(drafts.read("device", "dish"), "second");
+  assert.match(storage.getItem(storage.key(0)), /first/);
+  assert.equal(drafts.atRisk(), true);
+  state.full = false;
+  assert.equal(drafts.atRisk(), false);
+  assert.match(storage.getItem(storage.key(0)), /second/);
+});
+
+test("a save under another name loses nothing when there is no room left", () => {
+  const { state, drafts } = crowded();
+  drafts.write("device", "break-even:summer", { price: 14 }, undefined, "summer");
+  drafts.flush();
+  state.full = true;
+  let told = "";
+  drafts.follow("device", "break-even:summer", "break-even:winter", "winter", (message) => { told = message; });
+  assert.deepEqual(drafts.read("device", "break-even:winter"), { price: 14 });
+  assert.equal(drafts.base("device", "break-even:winter"), "winter");
+  assert.deepEqual(drafts.unsaved("device"), ["break-even:winter"]);
+  assert.equal(told, DRAFT_FAILED);
 });
 
 test("same compares saved data, not key order", () => {

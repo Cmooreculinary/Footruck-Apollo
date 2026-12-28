@@ -18,6 +18,9 @@ export const notSavedReason = (error, kept = false) => (
   error.sessionEnded && kept ? `${error.message} Your changes are kept on this device until then.` : error.message
 );
 
+/** For drafts: the browser could not keep what was typed. */
+export const notKept = (message) => toast.error("Not saved yet", { description: message, duration: 12000 });
+
 /** Says that something was not saved. When the sign-in has ended, it also offers the way back in. */
 export const notSavedToast = (error, { title = "Not saved", kept, path, navigate, id }) => {
   toast.error(title, {

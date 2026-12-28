@@ -13,6 +13,7 @@ import {
   DAYS, MAX_CREW_MEMBERS, OVERTIME_URL, PAYROLL_PLAN_VERSION, formatDuration, formatWages, minutesHint, monthlyPay, readCrew, restorePayrollDraft,
 } from "@/lib/payrollPlan.mjs";
 import { crewPayCounted, formatDollars } from "@/lib/breakEven.mjs";
+import { notKept } from "@/lib/savedToast";
 import { undoToast } from "@/lib/undoToast";
 
 const NEW = "";
@@ -141,7 +142,7 @@ function Editor({ plans, setPlans, open, setOpen }) {
       // After the last wait: typing may have gone on until now.
       if (key !== open) {
         fetched.current = all;
-        drafts.follow(draftOwner, `payroll:${open || "new"}`, `payroll:${key}`, saved.created_at);
+        drafts.follow(draftOwner, `payroll:${open || "new"}`, `payroll:${key}`, saved.created_at, notKept);
       }
       if (key !== open && current) toast(`${current.location} is still saved too`, { description: "Delete it if you only meant to rename it." });
       setOpen(key);

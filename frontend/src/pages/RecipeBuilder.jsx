@@ -16,7 +16,7 @@ import { drafts, same } from "@/lib/drafts.mjs";
 import { pdfFailed } from "@/lib/loadProblem";
 import { parseAmount, roundMoney } from "@/lib/numbers.mjs";
 import { EXAMPLE_MARK } from "@/lib/planSteps.mjs";
-import { notSavedToast, savedToast } from "@/lib/savedToast";
+import { notKept, notSavedToast, savedToast } from "@/lib/savedToast";
 import { undoToast } from "@/lib/undoToast";
 import {
   DEFAULT_WASTE_PERCENT, MAX_WASTE_PERCENT, UNITS, costRecipe, formatBuy, formatCost, formatMinutes, formatPrice,
@@ -284,7 +284,7 @@ const RecipeBuilder = () => {
         // It has a place of its own now. What was typed meanwhile goes along, still unsaved. What was
         // unsaved on a recipe that this one replaced is gone with it.
         if (unchanged) drafts.remove(draftOwner, `recipe:${saved.id}`);
-        else drafts.write(draftOwner, `recipe:${saved.id}`, { ...typed, name: typed.name === sent.name ? saved.name : typed.name }, undefined, saved.created_at);
+        else drafts.write(draftOwner, `recipe:${saved.id}`, { ...typed, name: typed.name === sent.name ? saved.name : typed.name }, notKept, saved.created_at);
         draft.clear();
       }
       if (unchanged) open(saved.id);
