@@ -1,0 +1,1 @@
+import{O as e,jt as t,kt as n,x as r}from"./index-4Zpfk5mh.js";var i=t(n()),a=()=>{let{user:t,loading:n}=r(),[a,o]=i.useState(null),[s,c]=i.useState(``),l=t==null?void 0:t.user_id,u=i.useCallback(async()=>{if(!n)try{o(await e.getWallet()),c(``)}catch(e){c(e.message)}},[l,n]);return i.useEffect(()=>{o(null),u()},[u]),{wallet:a,setWallet:o,reload:u,error:s}};export{a as t};

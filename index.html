@@ -38,7 +38,11 @@
                     if (failed || !name || name.indexOf(location.origin + "/") !== 0) return;
                     failed = true;
                     var count = 3;
-                    try { count = Number(sessionStorage.getItem(key)) || 0; sessionStorage.setItem(key, count + 1); } catch (e) { /* no storage: only say it */ }
+                    try {
+                        var before = Number(sessionStorage.getItem(key)) || 0;
+                        sessionStorage.setItem(key, before + 1);
+                        count = before; // only once it is really kept: without a count this would go on forever
+                    } catch (e) { /* not allowed, or full: only say it */ }
                     if (count < 3) return setTimeout(function () { location.reload(); }, [1000, 4000, 10000][count]);
                     try { sessionStorage.removeItem(key); } catch (e) { /* as above */ }
                     var boot = document.getElementById("boot");
@@ -47,8 +51,8 @@
                 addEventListener("load", function () { if (!failed) try { sessionStorage.removeItem(key); } catch (e) { /* as above */ } });
             })();
         </script>
-      <script type="module" crossorigin src="/assets/index-CPB9q8Jm.js"></script>
-      <link rel="stylesheet" crossorigin href="/assets/index-AbWc06Ns.css">
+      <script type="module" crossorigin src="/assets/index-4Zpfk5mh.js"></script>
+      <link rel="stylesheet" crossorigin href="/assets/index-COI9cNO9.css">
     </head>
     <body>
         <noscript><style>#boot{display:none}</style>This app needs JavaScript. Turn it on in your browser's settings, then load this page again.</noscript>
