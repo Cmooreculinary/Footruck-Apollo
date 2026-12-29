@@ -86,3 +86,9 @@ test("a hood and a generator inside the kitchen estimate are not counted twice",
   assert.deepEqual(alreadyInKitchen(lines(9000, 900, 1200), kitchen), []); // their own number, not ours
   assert.deepEqual(alreadyInKitchen(lines(16340, 900, 1200), null), []);
 });
+
+test("startup cost and required plates use the same half-up rounding as displayed money", () => {
+  const result = analyzeBudget({ oneTime: [{ label: "Supplies", amount: 1.005 }], monthly: [], contingencyPercent: 0, reserveMonths: 0 });
+  assert.equal(result.oneTimeTotal, 1.01);
+  assert.deepEqual(platesToCoverMonth(1.005, { avg_menu_price: 1, avg_cost_per_plate: 0, operating_days: 1 }), { plates: 2, perDay: 2 });
+});
