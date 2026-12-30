@@ -7,8 +7,9 @@ import MoveWork from "@/components/MoveWork";
 import RecoveryCode from "@/components/RecoveryCode";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api";
-import { deviceStore } from "@/lib/deviceStore.mjs";
-import { drafts } from "@/lib/drafts.mjs";
+import { deviceStore, restoreQuestion } from "@/lib/deviceStore.mjs";
+import { draftPaths, drafts } from "@/lib/drafts.mjs";
+import { TOOLS } from "@/config/tools";
 import { signInPath } from "@/lib/nextPath.mjs";
 import { listWork } from "@/lib/moveWork.mjs";
 import { pendingRecovery } from "@/lib/recoveryPending.mjs";
@@ -19,14 +20,24 @@ const readCopy = (file) => {
   return file.text();
 };
 
-// What is on this device, or why it cannot be read.
+// What is on this device, or why it cannot be read. unsaved: tools with changes typed without an account.
 const readDevice = () => {
+  const paths = draftPaths(drafts.unsaved("device"));
+  const unsaved = TOOLS.filter((tool) => paths.includes(tool.path));
   try {
-    return { items: listWork(deviceStore.read()), hasWork: deviceStore.hasWork(), error: "" };
+    return { items: listWork(deviceStore.read()), hasWork: deviceStore.hasWork(), unsaved, error: "" };
   } catch (error) {
-    return { items: [], hasWork: false, error: error.message };
+    return { items: [], hasWork: false, unsaved, error: error.message };
   }
 };
+
+const UnsavedTools = ({ tools }) => (
+  <ul className="mt-1 flex flex-wrap gap-x-4">
+    {tools.map((tool) => (
+      <li key={tool.path}><Link to={tool.path} className="inline-flex min-h-[44px] items-center font-semibold text-[#F4793B] underline">{tool.name}</Link></li>
+    ))}
+  </ul>
+);
 
 const eraseDevice = async (owners) => {
   if (!await ask({ title: "Erase your work?", text: "Everything saved on this device goes away. This cannot be undone.", yes: "Erase it", no: "Keep it" })) return false;
@@ -105,10 +116,10 @@ const Section = ({ title, text, children }) => (
 );
 
 const SignedOut = () => {
-  const { service, sessionEnded, draftOwner } = useAuth();
+  const { service, sessionEnded, lastOwner } = useAuth();
   const [device, setDevice] = useState(readDevice);
   const picker = useRef(null);
-  const owners = [...new Set(["device", draftOwner])];
+  const owners = ["device", ...(lastOwner ? [lastOwner] : [])];
 
   const download = () => {
     try {
@@ -124,7 +135,8 @@ const SignedOut = () => {
     if (!file) return;
     try {
       const contents = await readCopy(file);
-      if (device.hasWork && !await ask({ title: "Restore the copy?", text: "It replaces the work that is on this device now.", yes: "Restore it" })) return;
+      const question = restoreQuestion(contents, device.hasWork);
+      if (question && !await ask(question)) return;
       const { skipped } = deviceStore.restore(contents);
       setDevice(readDevice());
       toast.success("Your copy is back on this device", skipped ? { description: `Items that could not be read: ${skipped}.` } : undefined);
@@ -157,7 +169,13 @@ const SignedOut = () => {
           <input ref={picker} type="file" accept="application/json,.json" className="hidden" onChange={restore} aria-label="Choose a copy to restore" data-testid="device-restore-input" />
         </div>
         <p className="mt-2 text-xs text-zinc-400">The copy is for restoring your work here. It is not meant for reading.</p>
-        {(device.hasWork || device.error) && (
+        {device.unsaved.length > 0 && (
+          <div className="mt-3 rounded-lg border border-[#EC5B13]/50 p-3 text-sm text-zinc-200" data-testid="unsaved-note">
+            <p>You have changes that are not saved yet. The copy leaves them out. Open these and save first:</p>
+            <UnsavedTools tools={device.unsaved} />
+          </div>
+        )}
+        {(device.hasWork || device.error || device.unsaved.length > 0) && (
           <button type="button" className={`${secondaryButton} mt-4 !border-red-500/50 !text-red-300`} onClick={async () => { if (await eraseDevice(owners)) setDevice(readDevice()); }} data-testid="device-erase-btn">
             Erase my work from this device
           </button>
@@ -169,18 +187,25 @@ const SignedOut = () => {
 
 // Work saved while signed out, or restored from a copy, that has not reached the account yet.
 const LeftOnDevice = ({ startMoving = false }) => {
+  const { user } = useAuth();
   const [device, setDevice] = useState(readDevice);
   const [moving, setMoving] = useState(startMoving);
-  if (!moving && !device.hasWork) return null;
+  if (!moving && !device.hasWork && !device.unsaved.length) return null;
+  // Asking for the work to be moved says it is theirs, so what was not saved yet comes too.
+  const move = () => {
+    drafts.move("device", user.user_id);
+    setMoving(true);
+  };
   return (
-    <Section title="Work still on this device" text="This was saved while you were signed out. It is not in your account yet.">
+    <Section title="Work still on this device" text="This was made while you were signed out. It is not in your account yet.">
       {moving ? (
         <div className="mt-4"><MoveWork onDone={() => { setMoving(false); setDevice(readDevice()); }} /></div>
       ) : (
         <>
           <DeviceList items={device.items} />
+          {device.unsaved.length > 0 && <p className="mt-3 text-sm text-zinc-300">Changes not saved yet: {device.unsaved.map((tool) => tool.name).join(", ")}.</p>}
           <div className="mt-4 flex flex-wrap gap-3">
-            <button type="button" className={primaryButton} onClick={() => setMoving(true)} data-testid="move-work-btn">Move it into my account</button>
+            <button type="button" className={primaryButton} onClick={move} data-testid="move-work-btn">Move it into my account</button>
             <button type="button" className={`${secondaryButton} !border-red-500/50 !text-red-300`} onClick={async () => { if (await eraseDevice(["device"])) setDevice(readDevice()); }}>Erase it from this device</button>
           </div>
         </>
@@ -219,8 +244,11 @@ const AccountPage = () => {
     event.target.value = "";
     if (!file) return;
     try {
-      if (readDevice().hasWork) throw new Error("Move the work still on this device into your account first.");
-      const { skipped } = deviceStore.restore(await readCopy(file));
+      if (readDevice().hasWork) throw new Error("Move or erase the work still on this device first.");
+      const contents = await readCopy(file);
+      const question = restoreQuestion(contents, false);
+      if (question && !await ask(question)) return;
+      const { skipped } = deviceStore.restore(contents);
       setRestored((count) => count + 1);
       window.scrollTo(0, 0);
       if (skipped) toast(`Items that could not be read: ${skipped}`);

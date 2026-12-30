@@ -1,23 +1,28 @@
-from fastapi import FastAPI, APIRouter, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, APIRouter, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import JSONResponse
-from sqlite_motor import AsyncSQLiteClient, InvalidDocument
+from sqlite_motor import AsyncSQLiteClient, InvalidDocument, InvalidText
 import chef_panel
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 import asyncio
 import hashlib
 import hmac
+import json
 import jwt
+import math
 import os
 import logging
 import re
 import secrets
+import shutil
 import time
+import weakref
 from pathlib import Path
 from passlib.hash import bcrypt
 from pydantic import AfterValidator, BaseModel, EmailStr, Field, ConfigDict, StringConstraints
+from pydantic_core import PydanticCustomError
 from typing import Annotated, List, Literal, NamedTuple, Optional, Dict, Any
 import uuid
 from urllib.parse import urlsplit
@@ -47,10 +52,6 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
-
-# Create a router with the /api prefix
-api_router = APIRouter(prefix="/api")
-
 
 # ==================== AUTH MODELS ====================
 
@@ -86,8 +87,8 @@ def owner_query(user: Optional["User"]) -> Dict[str, Any]:
     return {"user_id": user.user_id}
 
 
-async def get_current_user(request: Request) -> Optional[User]:
-    """Get current user by decoding the JWT session token."""
+def session_payload(request: Request) -> Optional[Dict[str, Any]]:
+    """What a genuine session token says, without looking anything up."""
     session_token = request.cookies.get("session_token")
 
     if not session_token:
@@ -100,11 +101,17 @@ async def get_current_user(request: Request) -> Optional[User]:
 
     try:
         payload = jwt.decode(session_token, jwt_secret(), algorithms=["HS256"])
-        user_id: str = payload.get("user_id")
-        if not user_id:
-            return None
     except Exception:
         return None
+    return payload if payload.get("user_id") else None
+
+
+async def get_current_user(request: Request) -> Optional[User]:
+    """Get current user by decoding the JWT session token."""
+    payload = session_payload(request)
+    if not payload:
+        return None
+    user_id: str = payload["user_id"]
 
     user_doc = await db.users.find_one({"user_id": user_id}, {"_id": 0})
     # Signing out everywhere raises the stored version, which ends every older session.
@@ -112,6 +119,80 @@ async def get_current_user(request: Request) -> Optional[User]:
         return None
 
     return User(**user_doc, has_recovery_code=bool(user_doc.get("recovery_code_hash")))
+
+
+# ==================== ONE WRITE AT A TIME, AND ROOM TO SAVE ====================
+
+# The API is one process on one machine, so a lock in memory is enough: each owner's changes happen
+# one after another, and none of them can slip in while the account is being deleted. A lock is
+# forgotten as soon as no request holds it or waits for it.
+_user_locks: "weakref.WeakValueDictionary[tuple, asyncio.Lock]" = weakref.WeakValueDictionary()
+
+WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+# Reads that can create a wallet or record a payment, so they must not overlap a deletion either.
+WRITING_READS = (
+    "/api/wallet", "/api/panel", "/api/business-plan", "/api/startup-budgets/",
+    "/api/shop/checkout/", "/api/subscription/checkout/status/",
+)
+# Signing in, passwords, deleting the account and payments are never refused for lack of room.
+NOT_SAVES = ("/api/auth/", "/api/subscription/", "/api/shop/", "/api/webhook/")
+MAX_ACCOUNT_BYTES = 25_000_000  # stored JSON for one owner
+MIN_FREE_DISK_BYTES = 50_000_000  # kept free, so deleting still has room to work
+_disk_warned_at: Optional[float] = None
+
+
+def user_lock(user_id: str) -> asyncio.Lock:
+    # A lock belongs to the event loop that uses it. The server has one; some tests start several.
+    key = (asyncio.get_running_loop(), user_id)
+    lock = _user_locks.get(key)
+    if lock is None:
+        lock = _user_locks[key] = asyncio.Lock()
+    return lock
+
+
+def disk_is_low() -> bool:
+    global _disk_warned_at
+    free = shutil.disk_usage(Path(sqlite_path).parent).free
+    if free >= MIN_FREE_DISK_BYTES:
+        return False
+    if _disk_warned_at is None or time.monotonic() - _disk_warned_at > 600:
+        _disk_warned_at = time.monotonic()
+        logging.error(f"The disk is nearly full ({free} bytes free). New saves are being refused.")
+    return True
+
+
+async def check_room(user_id: str, request: Request) -> None:
+    if disk_is_low():
+        raise HTTPException(
+            status_code=503,
+            detail="We cannot save right now. Your work on this screen is not lost. Please try again soon.",
+        )
+    incoming = int(request.headers.get("content-length") or 0)
+    if await db.stored_bytes(OWNED_COLLECTIONS, user_id) + incoming > MAX_ACCOUNT_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail="Your account is full. Delete something you saved, such as an uploaded file, then save again.",
+        )
+
+
+async def one_write_at_a_time(request: Request):
+    """Runs around every route. A handler reads the account again once it holds the lock."""
+    path, method = request.url.path, request.method
+    payload = session_payload(request) if method in WRITE_METHODS or path.startswith(WRITING_READS) else None
+    # Payment reports lock the owner named in the report, in the handler. Never take a lock twice.
+    if not payload or path.startswith("/api/webhook/"):
+        yield
+        return
+    # A panel review waits a long time for the AI, so it takes the lock itself, before and after.
+    lock = nullcontext() if path == "/api/panel/reviews" else user_lock(payload["user_id"])
+    async with lock:
+        if method in {"POST", "PUT", "PATCH"} and not path.startswith(NOT_SAVES):
+            await check_room(payload["user_id"], request)
+        yield
+
+
+# Create a router with the /api prefix. "function" lets go of the lock as soon as the handler is done.
+api_router = APIRouter(prefix="/api", dependencies=[Depends(one_write_at_a_time, scope="function")])
 
 
 # ==================== STRIPE SUBSCRIPTION MODELS ====================
@@ -145,6 +226,46 @@ class UserSubscription(BaseModel):
 
 
 # ==================== OTHER MODELS ====================
+
+# Limits on what can be saved. They are well above what the screens send.
+MAX_LIST = 200
+ShortText = Annotated[str, Field(max_length=120)]
+Name = Annotated[str, Field(max_length=200)]
+LongText = Annotated[str, Field(max_length=5_000)]
+Money = Annotated[float, Field(ge=0, le=100_000_000, allow_inf_nan=False)]
+INGREDIENT_NUMBERS = ("qty", "quantity", "unitCost", "total", "price", "original", "target", "buy", "cost")
+
+
+def as_amount(value: Any) -> Optional[float]:
+    """A finite number, zero or more, from a number or a number typed as text. Otherwise None."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        number = float(value)
+    except (ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) and number >= 0 else None
+
+
+def no_bigger_than(limit: int) -> AfterValidator:
+    def check(value: Dict[str, Any]) -> Dict[str, Any]:
+        if len(json.dumps(value, ensure_ascii=False)) > limit:
+            raise PydanticCustomError("entry_too_big", "Too long")
+        return value
+
+    return AfterValidator(check)
+
+
+def check_ingredient_numbers(item: Dict[str, Any]) -> Dict[str, Any]:
+    pack = item.get("pack") if isinstance(item.get("pack"), dict) else {}
+    values = [item.get(key) for key in INGREDIENT_NUMBERS] + [pack.get("paid"), pack.get("size")]
+    if any(value not in (None, "") and as_amount(value) is None for value in values):
+        raise PydanticCustomError("bad_amount", "Not an amount")
+    return item
+
+
+Entry = Annotated[Dict[str, Any], no_bigger_than(12_000)]
+Ingredient = Annotated[Entry, AfterValidator(check_ingredient_numbers)]
 
 class TruckDesign(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -189,37 +310,37 @@ class TruckDesign(BaseModel):
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class TruckDesignCreate(BaseModel):
-    primary_color: str
-    accent_color: str
-    finish_type: str
-    texture_type: Optional[str] = None
-    business_name: str
-    base_model: Optional[str] = None
+    primary_color: ShortText
+    accent_color: ShortText
+    finish_type: ShortText
+    texture_type: Optional[ShortText] = None
+    business_name: ShortText
+    base_model: Optional[ShortText] = None
     paint_id: Optional[int] = Field(default=None, ge=1, le=30)
-    split_pattern: Optional[str] = None
-    wrap_id: Optional[str] = None
+    split_pattern: Optional[ShortText] = None
+    wrap_id: Optional[ShortText] = None
     wrap_opacity: Optional[float] = None
-    lettering_font: Optional[str] = None
-    lettering_color: Optional[str] = None
+    lettering_font: Optional[ShortText] = None
+    lettering_color: Optional[ShortText] = None
     lettering_size: Optional[int] = None
     lettering_x: Optional[float] = None
     lettering_y: Optional[float] = None
-    lettering_outline: Optional[str] = None
-    letter_spacing: Optional[str] = None
-    awning: Optional[str] = None
-    awning_color: Optional[str] = None
-    lights_color: Optional[str] = None
+    lettering_outline: Optional[ShortText] = None
+    letter_spacing: Optional[ShortText] = None
+    awning: Optional[ShortText] = None
+    awning_color: Optional[ShortText] = None
+    lights_color: Optional[ShortText] = None
     signage_illuminated: Optional[bool] = None
-    racing_stripe_color: Optional[str] = None
-    racing_stripe_width: Optional[str] = None
-    accessories: Optional[List[str]] = None
-    logo_url: Optional[str] = None
+    racing_stripe_color: Optional[ShortText] = None
+    racing_stripe_width: Optional[ShortText] = None
+    accessories: Optional[List[ShortText]] = Field(default=None, max_length=MAX_LIST)
+    logo_url: Optional[str] = Field(default=None, max_length=3_500_000)  # the picture itself
     logo_x: Optional[float] = None
     logo_y: Optional[float] = None
     logo_scale: Optional[float] = None
     logo_rotation: Optional[float] = None
-    serving_window: Optional[str] = None
-    wheels: Optional[str] = None
+    serving_window: Optional[ShortText] = None
+    wheels: Optional[ShortText] = None
 
 
 class Recipe(BaseModel):
@@ -236,13 +357,13 @@ class Recipe(BaseModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class RecipeCreate(BaseModel):
-    name: str
+    name: Name
     prep_time: int = Field(ge=0)
     cook_time: int = Field(ge=0)
     batch_yield: int = Field(ge=1)
     cost_per_serving: float = Field(ge=0)
-    ingredients: List[Dict[str, Any]]
-    steps: List[Dict[str, Any]]
+    ingredients: List[Ingredient] = Field(max_length=MAX_LIST)
+    steps: List[Entry] = Field(max_length=MAX_LIST)
     waste_percent: float = Field(default=5, ge=0, le=100)
 
 
@@ -255,8 +376,8 @@ class CustomerProfile(BaseModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class CustomerProfileCreate(BaseModel):
-    archetypes: List[str]
-    age_range: List[int]
+    archetypes: List[ShortText] = Field(max_length=MAX_LIST)
+    age_range: List[int] = Field(max_length=MAX_LIST)
     income_level: int
 
 
@@ -272,11 +393,11 @@ class SignatureDish(BaseModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class SignatureDishCreate(BaseModel):
-    name: Optional[str] = ""
-    narrative: str
-    primary_component: str
-    x_factor: str
-    flavor_profiles: List[str]
+    name: Optional[Name] = ""
+    narrative: LongText
+    primary_component: LongText
+    x_factor: LongText
+    flavor_profiles: List[Name] = Field(max_length=MAX_LIST)
     status: Literal["draft", "published"] = "draft"
 
 
@@ -289,7 +410,7 @@ class Assessment(BaseModel):
 
 class AssessmentCreate(BaseModel):
     progress: int
-    answers: Dict[str, Any] = {}
+    answers: Annotated[Dict[str, Any], no_bigger_than(20_000)] = {}
 
 
 class BudgetLine(BaseModel):
@@ -322,15 +443,16 @@ class BreakEvenScenario(BaseModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class BreakEvenScenarioCreate(BaseModel):
-    name: str = "Untitled Scenario"
-    fixed_expenses: float
-    avg_menu_price: float
-    avg_cost_per_plate: float
-    operating_days: int
-    avg_customers_per_day: int
+    name: Name = "Untitled Scenario"
+    fixed_expenses: Money
+    avg_menu_price: Money
+    avg_cost_per_plate: Money
+    operating_days: int = Field(ge=0, le=31)
+    avg_customers_per_day: int = Field(ge=0, le=100_000)
+    # The server works these three out again from the numbers above.
     break_even_units: Optional[int] = None  # None: price does not cover plate cost
     projected_sales: int
-    net_profit: float
+    net_profit: float = Field(allow_inf_nan=False)
     fixed_costs: Optional[List[BudgetLine]] = Field(default=None, max_length=60)
     plate_costs: Optional[PlateCosts] = None
 
@@ -346,11 +468,11 @@ class Permit(BaseModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class PermitCreate(BaseModel):
-    name: str
+    name: Name
     category: Literal["federal", "state", "health", "fire", "city", "county"]
     status: Literal["pending", "in_progress", "complete"] = "pending"
-    due_date: Optional[str] = None
-    notes: str = ""
+    due_date: Optional[ShortText] = None
+    notes: LongText = ""
 
 
 class PermitUpdate(BaseModel):
@@ -358,8 +480,8 @@ class PermitUpdate(BaseModel):
     name: Optional[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]] = None
     category: Optional[Literal["federal", "state", "health", "fire", "city", "county"]] = None
     status: Optional[Literal["pending", "in_progress", "complete"]] = None
-    due_date: Optional[str] = None
-    notes: Optional[str] = None
+    due_date: Optional[ShortText] = None
+    notes: Optional[LongText] = None
 
 
 class PlacedEquipment(BaseModel):
@@ -430,12 +552,12 @@ class ScaledBatch(BaseModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class ScaledBatchCreate(BaseModel):
-    recipe_name: str
-    target_servings: int
-    total_batch_cost: float
-    cost_per_unit: float
-    prep_time_hours: float
-    ingredients: List[Dict[str, Any]]
+    recipe_name: Name
+    target_servings: int = Field(ge=0, le=1_000_000)
+    total_batch_cost: Money
+    cost_per_unit: Money
+    prep_time_hours: float = Field(ge=0, le=100_000, allow_inf_nan=False)
+    ingredients: List[Ingredient] = Field(max_length=MAX_LIST)
 
 
 class LaunchChecklist(BaseModel):
@@ -507,7 +629,7 @@ class TrainingProgress(BaseModel):
 
 class TrainingProgressCreate(BaseModel):
     module_id: int
-    module_title: str
+    module_title: Name
     completed: bool = False
 
 
@@ -524,7 +646,7 @@ class SimulationProgress(BaseModel):
 
 class SimulationProgressCreate(BaseModel):
     scenario_id: int
-    selected_answer: str
+    selected_answer: Name
     is_correct: bool
     progress_percent: int
     revenue: float = 0
@@ -552,9 +674,9 @@ class TrainingDocumentUpdate(BaseModel):
 
 
 class TrainingDocumentCreate(BaseModel):
-    name: str
-    category: str = "general"
-    file_type: str
+    name: Name
+    category: ShortText = "general"
+    file_type: Name
     size: int
     data_url: str
 
@@ -587,6 +709,9 @@ async def root():
         "message": "Foodtruck Apollo API v1.0",
         "status": "healthy",
         "features": {"shop": shop_enabled(), "panel": chef_panel.is_configured()},
+        # A field, not an error status: Fly stops sending visitors to a server that fails its check,
+        # and they must still be able to delete things.
+        "storage_ok": not disk_is_low(),
     }
 
 
@@ -672,19 +797,24 @@ class RegisterRequest(BaseModel):
     password: NewPassword
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 
+# The limits also keep huge values out of the failed sign-in counter.
+EmailText = Annotated[str, Field(max_length=254)]
+PasswordText = Annotated[str, Field(max_length=1_000)]
+
+
 class LoginRequest(BaseModel):
-    email: str
-    password: str
+    email: EmailText
+    password: PasswordText
 
 class PasswordConfirmation(BaseModel):
-    password: str
+    password: PasswordText
 
 class ChangePasswordRequest(BaseModel):
-    password: str
+    password: PasswordText
     new_password: NewPassword
 
 class ResetPasswordRequest(BaseModel):
-    email: str
+    email: EmailText
     recovery_code: str = Field(max_length=100)
     new_password: NewPassword
 
@@ -745,6 +875,11 @@ def renew_session(request: Request, response: Response) -> None:
 @api_router.post("/auth/register")
 async def register(body: RegisterRequest, response: Response):
     """Register a new user with email and password"""
+    try:
+        jwt_secret()  # Without it nobody could be signed in, so make no account either.
+    except RuntimeError as e:
+        logging.error(f"Sign-up refused: {e}")
+        raise HTTPException(status_code=503, detail="Accounts cannot be made right now. Please try again later.")
     email = normalize_email(body.email)
     if await find_user_by_email(email):
         raise HTTPException(status_code=400, detail="Email already registered")
@@ -810,13 +945,14 @@ async def confirm_password(request: Request, password: str) -> Dict[str, Any]:
     user = await get_current_user(request)
     if not user:
         raise HTTPException(status_code=401, detail="Not authenticated")
-    email = normalize_email(user.email)
-    start_attempt(email, "Too many wrong passwords. Wait 15 minutes and try again. "
+    # Its own count: failed sign-ins by someone who only knows the email must not block the owner.
+    attempts_key = f"confirm:{user.user_id}"
+    start_attempt(attempts_key, "Too many wrong passwords. Wait 15 minutes and try again. "
                          "If you forgot it, sign out and use \"Forgot your password?\" with your recovery code.")
     account = await db.users.find_one({"user_id": user.user_id}, {"_id": 0})
     if not account or not await password_matches(password, account.get("password_hash")):
         raise HTTPException(status_code=403, detail="That password is not right")
-    _failed_logins.pop(email, None)
+    _failed_logins.pop(attempts_key, None)
     return account
 
 
@@ -846,6 +982,7 @@ async def reset_password(body: ResetPasswordRequest, response: Response):
     )
     _failed_logins.pop(attempts_key, None)
     _failed_logins.pop(normalize_email(body.email), None)
+    _failed_logins.pop(f"confirm:{account['user_id']}", None)
     return {
         "user_id": account["user_id"], "email": account["email"], "name": account.get("name"),
         "recovery_code": recovery_code,
@@ -978,7 +1115,7 @@ class UpgradePurchase(BaseModel):
 
 class ShopCheckout(BaseModel):
     item_id: str = Field(max_length=40)
-    origin_url: str
+    origin_url: str = Field(max_length=500)
 
 
 async def get_wallet(user_id: str) -> Dict[str, Any]:
@@ -1267,16 +1404,19 @@ async def read_panel(request: Request):
 
 @api_router.post("/panel/reviews")
 async def request_panel_review(request: Request):
-    owner = owner_query(await get_current_user(request))
+    user_id = owner_query(await get_current_user(request))["user_id"]
     if not chef_panel.is_configured():
         raise HTTPException(status_code=503, detail="The chef panel is not open yet")
-    facts = await panel_facts(owner)
-    if not chef_panel.has_menu(facts):
-        raise HTTPException(status_code=409, detail="Save a recipe or a signature dish first, so the panel has something to review")
-    await get_wallet(owner["user_id"])
-    spent = await db.wallets.update_one({**owner, "reviews": {"$gte": 1}}, {"$inc": {"reviews": -1}})
-    if not spent.modified_count:
-        raise HTTPException(status_code=402, detail="You have used all your panel reviews")
+    # Locked while the review is paid for and again while it is stored, not during the long AI call.
+    async with user_lock(user_id):
+        owner = owner_query(await get_current_user(request))
+        facts = await panel_facts(owner)
+        if not chef_panel.has_menu(facts):
+            raise HTTPException(status_code=409, detail="Save a recipe or a signature dish first, so the panel has something to review")
+        await get_wallet(user_id)
+        spent = await db.wallets.update_one({**owner, "reviews": {"$gte": 1}}, {"$inc": {"reviews": -1}})
+        if not spent.modified_count:
+            raise HTTPException(status_code=402, detail="You have used all your panel reviews")
     try:
         if not await take_daily_panel_slot():
             raise HTTPException(status_code=503, detail="The panel is full for today. Your review was not used. Try again tomorrow.")
@@ -1289,7 +1429,10 @@ async def request_panel_review(request: Request):
         logging.error(f"Panel review failed: {type(e).__name__}: {e}")
         raise HTTPException(status_code=502, detail="The panel could not finish. Your review was not used. Please try again.")
     review = {"id": str(uuid.uuid4()), "created_at": now_iso(), **result}
-    await db.panel_reviews.insert_one({**review, **owner})
+    async with user_lock(user_id):
+        if not await db.users.find_one(owner):
+            raise HTTPException(status_code=401, detail="Sign in to save or load your work")
+        await db.panel_reviews.insert_one({**review, **owner})
     return review
 
 
@@ -1627,12 +1770,15 @@ async def stripe_webhook(request: Request):
         logging.info(f"Stripe webhook received: {event_type}")
         
         handler = _WEBHOOK_HANDLERS.get(event_type)
-        if handler:
-            await handler(data)
-        elif event_type == "invoice.payment_succeeded":
-            await _handle_invoice_result(data, "active")
-        elif event_type == "invoice.payment_failed":
-            await _handle_invoice_result(data, "past_due")
+        # A payment report must not overlap the same owner deleting their account.
+        user_id = (data.get("metadata") or {}).get("user_id")
+        async with user_lock(user_id) if user_id else nullcontext():
+            if handler:
+                await handler(data)
+            elif event_type == "invoice.payment_succeeded":
+                await _handle_invoice_result(data, "active")
+            elif event_type == "invoice.payment_failed":
+                await _handle_invoice_result(data, "past_due")
         
         return {"status": "success", "event": event_type}
     except HTTPException:
@@ -1921,6 +2067,19 @@ async def newest_per_name(collection: str, query: Dict[str, Any], field: str) ->
     return list(newest.values())
 
 
+def work_out_break_even(fixed: float, price: float, cost: float, days: int, customers: int) -> tuple:
+    """(plates to break even, plates sold, net profit) in whole cents, like analyzeBreakEven in
+    frontend/src/lib/breakEven.mjs. Plates to break even is None when a plate makes no money."""
+    def cents(value: float) -> int:  # JavaScript's Math.round: halves go up.
+        whole = math.floor(value * 100)
+        return whole + (value * 100 - whole >= 0.5)
+
+    fixed_cents, margin = cents(fixed), cents(price) - cents(cost)
+    sales = days * customers
+    units = math.ceil(fixed_cents / margin) if margin > 0 else None
+    return units, sales, (float(sales) * margin - fixed_cents) / 100
+
+
 def named(records: List[Dict[str, Any]], field: str, value: Any) -> Optional[Dict[str, Any]]:
     return next((record for record in records if name_key(record.get(field)) == name_key(value)), None)
 
@@ -1934,13 +2093,22 @@ async def delete_named(collection: str, owner: Dict[str, str], field: str, value
 @api_router.post("/break-even", response_model=BreakEvenScenario)
 async def create_break_even_scenario(input: BreakEvenScenarioCreate, request: Request, base: Optional[str] = None):
     """One scenario for each name: saving a name again replaces it."""
-    scenario_obj = BreakEvenScenario(**input.model_dump())
+    units, sales, profit = work_out_break_even(
+        input.fixed_expenses, input.avg_menu_price, input.avg_cost_per_plate,
+        input.operating_days, input.avg_customers_per_day,
+    )
+    scenario_obj = BreakEvenScenario(
+        **{**input.model_dump(), "break_even_units": units, "projected_sales": sales, "net_profit": profit}
+    )
     owner = owner_query(await get_current_user(request))
-    refuse_if_changed(named(await newest_per_name("break_even_scenarios", owner, "name"), "name", scenario_obj.name), base)
+    saved = await newest_per_name("break_even_scenarios", owner, "name")
+    replaced = named(saved, "name", scenario_obj.name)
+    refuse_if_changed(replaced, base)
+    if not replaced and len(saved) >= KEPT_SCENARIOS:
+        raise HTTPException(status_code=409, detail=f"You can keep {KEPT_SCENARIOS} versions. Delete one to add another.")
     document = {**serialize_doc(scenario_obj.model_dump()), **owner}
     await db.break_even_scenarios.insert_one(document)
     await delete_named("break_even_scenarios", owner, "name", scenario_obj.name, keep=scenario_obj.id)
-    await db.break_even_scenarios.keep_newest(owner, KEPT_SCENARIOS)
     return scenario_obj
 
 @api_router.get("/break-even", response_model=List[BreakEvenScenario])
@@ -2137,6 +2305,13 @@ async def delete_payroll_plan(plan_id: str, request: Request):
     return {"deleted": True}
 
 
+async def refuse_one_too_many(collection: str, owner: Dict[str, str], field: str, value: int, what: str) -> None:
+    """One record is kept for each module or question, up to MAX_SAVED_ITEMS of them."""
+    saved = {record.get(field) for record in await db[collection].find(owner).to_list(None)}
+    if value not in saved and len(saved) >= MAX_SAVED_ITEMS:
+        raise HTTPException(status_code=409, detail=f"You can keep {MAX_SAVED_ITEMS} {what}.")
+
+
 # Training Progress endpoints
 @api_router.post("/training-progress", response_model=TrainingProgress)
 async def create_training_progress(input: TrainingProgressCreate, request: Request):
@@ -2144,6 +2319,7 @@ async def create_training_progress(input: TrainingProgressCreate, request: Reque
     if input.completed:
         progress_obj.completed_at = datetime.now(timezone.utc)
     owner = owner_query(await get_current_user(request))
+    await refuse_one_too_many("training_progress", owner, "module_id", input.module_id, "training records")
     await save_version("training_progress", progress_obj, owner, 1, {**owner, "module_id": input.module_id})
     return progress_obj
 
@@ -2169,21 +2345,17 @@ async def save_launch_checklist(input: LaunchChecklist, request: Request):
     return input
 
 
-# Someone leaving the page sends all their last ticks at the same moment. Read and write one at a time.
-_checklist_lock = asyncio.Lock()
-
-
 @api_router.patch("/launch-checklist", response_model=LaunchChecklist)
 async def change_launch_checklist(input: LaunchChecklistChange, request: Request):
     owner = owner_query(await get_current_user(request))
-    async with _checklist_lock:
-        saved = await db.launch_checklists.find_one(owner, {"_id": 0}) or {}
-        done = [step for step in dict.fromkeys([*(saved.get("done") or []), *input.check]) if step not in input.uncheck]
-        launch_date = input.launch_date if "launch_date" in input.model_fields_set else saved.get("launch_date")
-        if len(done) > 60:
-            raise HTTPException(status_code=422, detail="Done can hold at most 60 entries.")
-        changed = LaunchChecklist(done=done, launch_date=launch_date)
-        await db.launch_checklists.update_one(owner, {"$set": {**changed.model_dump(mode="json"), **owner}}, upsert=True)
+    # Someone leaving the page sends all their last ticks at once; one_write_at_a_time lines them up.
+    saved = await db.launch_checklists.find_one(owner, {"_id": 0}) or {}
+    done = [step for step in dict.fromkeys([*(saved.get("done") or []), *input.check]) if step not in input.uncheck]
+    launch_date = input.launch_date if "launch_date" in input.model_fields_set else saved.get("launch_date")
+    if len(done) > 60:
+        raise HTTPException(status_code=422, detail="Done can hold at most 60 entries.")
+    changed = LaunchChecklist(done=done, launch_date=launch_date)
+    await db.launch_checklists.update_one(owner, {"$set": {**changed.model_dump(mode="json"), **owner}}, upsert=True)
     return changed
 
 
@@ -2192,6 +2364,7 @@ async def change_launch_checklist(input: LaunchChecklistChange, request: Request
 async def create_simulation_progress(input: SimulationProgressCreate, request: Request):
     sim_obj = SimulationProgress(**input.model_dump())
     owner = owner_query(await get_current_user(request))
+    await refuse_one_too_many("simulation_progress", owner, "scenario_id", input.scenario_id, "practice answers")
     await save_version("simulation_progress", sim_obj, owner, 1, {**owner, "scenario_id": input.scenario_id})
     return sim_obj
 
@@ -2312,7 +2485,9 @@ async def read_summary(request: Request, truck_id: Optional[str] = None):
         },
         "kitchen": kitchen and {"pieces": len(kitchen.get("equipment") or []), "cost": kitchen.get("estimated_cost")},
         "equipment": equipment and {
-            "items": sum(item.get("quantity") or 1 for item in equipment.get("ingredients") or []),
+            # Saved before quantities were checked, one could be anything.
+            "items": sum(int(min(as_amount(item.get("quantity")) or 1, 1_000_000))
+                         for item in equipment.get("ingredients") or []),
             "cost": equipment.get("total_batch_cost"),
         },
         "customers": customers and {"groups": customers.get("archetypes") or []},
@@ -2391,8 +2566,12 @@ UPLOAD_PATHS = {"/api/training-documents", "/api/truck-designs"}
 
 
 @app.exception_handler(InvalidDocument)
-async def refuse_impossible_numbers(request: Request, error: InvalidDocument):
-    return JSONResponse({"detail": "One of the numbers cannot be saved. Check them and try again."}, status_code=422)
+async def refuse_impossible_values(request: Request, error: InvalidDocument):
+    if isinstance(error, InvalidText):
+        detail = "Some of the text has a broken character in it. Retype it and try again."
+    else:
+        detail = "One of the numbers cannot be saved. Check them and try again."
+    return JSONResponse({"detail": detail}, status_code=422)
 
 
 FIELD_LABELS = {"new_password": "New password", "data_url": "File", "batch_yield": "Servings"}
@@ -2412,6 +2591,10 @@ def plain_problem(problem: Dict[str, Any]) -> str:
         return f"{label} is empty."
     if kind == "string_too_long":
         return f"{label} can be at most {limits.get('max_length')} characters."
+    if kind == "entry_too_big":
+        return f"{label}: one entry is too long."
+    if kind == "bad_amount":
+        return f"{label}: amounts and prices must be numbers, zero or more."
     if kind == "too_long":
         return f"{label} can hold at most {limits.get('max_length')} entries."
     if kind == "value_error" and field.endswith("password"):

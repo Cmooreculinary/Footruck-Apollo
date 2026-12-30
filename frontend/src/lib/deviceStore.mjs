@@ -336,7 +336,11 @@ const ROUTES = [
     const saved = record(BREAK_EVEN(body));
     const others = data.break_even_scenarios.filter((item) => nameKey(item.name) !== nameKey(saved.name));
     refuseIfChanged(latest(data.break_even_scenarios.filter((item) => !others.includes(item))), query);
-    data.break_even_scenarios = keepNewest([...others, saved], KEPT_SCENARIOS);
+    // A new name never pushes an old one out: it is refused once there is no room.
+    if (others.length === data.break_even_scenarios.length && new Set(others.map((item) => nameKey(item.name))).size >= KEPT_SCENARIOS) {
+      refuse(409, `You can keep ${KEPT_SCENARIOS} versions. Delete one to add another.`);
+    }
+    data.break_even_scenarios = [...others, saved];
     return saved;
   }],
   ["GET", "break-even", (data) => newestPerName(data.break_even_scenarios, "name")],
@@ -492,6 +496,17 @@ export const hasWork = (data) => Boolean(
     ? data[name].some((list_) => list_.done.length || list_.launch_date)
     : data[name].length)),
 );
+
+/** What to ask before a copy is put on this device, or null when there is nothing to ask. replacing: there is work here now. */
+export const restoreQuestion = (contents, replacing) => {
+  const { data, skipped } = readBackup(contents);
+  if (!hasWork(data) || (!replacing && !skipped)) return null; // restore() says why an empty copy is refused
+  const text = [
+    replacing && "It replaces the work that is on this device now.",
+    skipped && `Items in the copy that cannot be read: ${skipped}. They will be left out.`,
+  ].filter(Boolean).join(" ");
+  return { title: "Restore the copy?", text, yes: "Restore it" };
+};
 
 // ---------------- the store ----------------
 

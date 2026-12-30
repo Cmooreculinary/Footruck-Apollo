@@ -13,8 +13,9 @@ const SaveStatus = ({ work, next = true, className = "" }) => {
   // After a session ends by itself, what was saved is in the account, not here: claim neither.
   const where = user ? "Saved in your account" : sessionEnded ? "" : "Saved on this device";
   const restored = work.restored && work.dirty;
+  const saving = work.saving === true; // useDraft's saving is a function, to call when a save begins
   let message = "";
-  if (work.saving) message = "Saving…";
+  if (saving) message = "Saving…";
   else if (restored) message = "We kept your unsaved changes";
   else if (work.dirty || work.saved === false) message = "Not saved yet";
   else if (work.saved) message = where;
@@ -28,7 +29,7 @@ const SaveStatus = ({ work, next = true, className = "" }) => {
             Throw them away
           </button>
         )}
-        {next && work.saved && !work.dirty && !work.saving && <NextStep />}
+        {next && work.saved && !work.dirty && !saving && <NextStep />}
       </div>
       {work.error && <p role="alert" className="mt-1 text-red-300">{work.error}</p>}
       {work.conflict !== undefined && <ChangedElsewhere conflict={work.conflict} onKeepMine={work.keepMine} onUseOther={work.useOther} onClose={work.decideLater} />}

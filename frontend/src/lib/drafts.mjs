@@ -7,6 +7,14 @@ export const DRAFT_FAILED = "This browser cannot keep your unsaved changes. Save
 // Remembered choices, not work: losing one loses nothing.
 const CHOICES = new Set(["recipe-open", "scaling"]);
 
+// Where each kind of unsaved change came from.
+const PATHS = {
+  paint: "/paint-shop", kitchen: "/kitchen-builder", "equipment-list": "/kitchen-outfitter", customers: "/target-customer", dish: "/signature-dish",
+  recipe: "/recipe-builder", "break-even": "/break-even", payroll: "/payroll", permit: "/paper-trail", "startup-budget": "/startup-budget",
+};
+/** The tools those unsaved changes are in, each once. */
+export const draftPaths = (keys) => [...new Set(keys.map((key) => PATHS[key.split(":")[0]]).filter(Boolean))];
+
 // Equal as saved data: key order and missing-versus-undefined do not matter.
 const stable = (value) => JSON.stringify(value, (key, item) => (
   item && typeof item === "object" && !Array.isArray(item)

@@ -30,6 +30,7 @@ const DayOneSimulator = () => {
   const userId = user?.user_id;
   const [status, setStatus] = useState("loading");
   const [attempt, setAttempt] = useState(0);
+  const [loadError, setLoadError] = useState("");
   const [answers, setAnswers] = useState({}); // first answer to each question
   const [view, setView] = useState(DAY_ORDER[0]); // a scenario id, or "finish"
   const [open, setOpen] = useState(null); // the answer whose result is showing
@@ -54,7 +55,11 @@ const DayOneSimulator = () => {
         setOpen(saved[next] || null);
         setStatus("ready");
       })
-      .catch(() => { if (current) setStatus("failed"); });
+      .catch((error) => {
+        if (!current) return;
+        setLoadError(error.device ? error.message : "Check your connection.");
+        setStatus("failed");
+      });
     return () => { current = false; };
   }, [loading, userId, attempt]);
 
@@ -137,7 +142,7 @@ const DayOneSimulator = () => {
       {status === "loading" && <p role="status" className="text-zinc-400">Loading your practice…</p>}
       {status === "failed" && (
         <div className={cardClass}>
-          <p role="alert" className="mb-3 text-red-300">Your saved answers could not be loaded. Check your connection.</p>
+          <p role="alert" className="mb-3 text-red-300">Your saved answers could not be loaded. {loadError}</p>
           <button type="button" className={secondaryButton} onClick={() => setAttempt((count) => count + 1)}>Try again</button>
         </div>
       )}

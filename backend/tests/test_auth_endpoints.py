@@ -121,6 +121,7 @@ class TestUserSpecificDataPersistence:
         response = requests.post(f"{BASE_URL}/api/truck-designs", json=payload)
         assert response.status_code == 401, f"Expected 401, got {response.status_code}"
     
+    @requires_session_token
     def test_save_truck_design_authenticated(self):
         """Save design with auth - should have user_id associated"""
         headers = {"Authorization": f"Bearer {TEST_SESSION_TOKEN}"}
@@ -147,6 +148,7 @@ class TestUserSpecificDataPersistence:
         print(f"✓ Authenticated truck design saved with ID: {data['id']}")
         return data["id"]
     
+    @requires_session_token
     def test_verify_user_design_persisted(self):
         """Verify authenticated user can retrieve their design"""
         # First save a design
@@ -180,6 +182,7 @@ class TestUserSpecificDataPersistence:
 class TestCredentialsInclude:
     """Tests to verify credentials: include works for API requests"""
     
+    @requires_session_token
     def test_recipes_with_auth(self):
         """Test recipes endpoint with auth"""
         headers = {"Authorization": f"Bearer {TEST_SESSION_TOKEN}"}
@@ -199,6 +202,7 @@ class TestCredentialsInclude:
         assert data["name"] == "TEST_Auth Recipe"
         print(f"✓ Recipe saved with auth: {data['id']}")
     
+    @requires_session_token
     def test_customer_profiles_with_auth(self):
         """Test customer profiles endpoint with auth"""
         headers = {"Authorization": f"Bearer {TEST_SESSION_TOKEN}"}

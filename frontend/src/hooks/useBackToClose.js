@@ -42,6 +42,12 @@ const onPop = () => {
   later();
 };
 
+/** Resolves once a closed pop-up has left the history, so that going to another screen is not undone. */
+export const overlaysClosed = () => new Promise((resolve) => {
+  const check = () => (!goingBack && waiting === null && depth() <= open.length ? resolve() : setTimeout(check, 20));
+  setTimeout(check, 20);
+});
+
 if (typeof window !== "undefined") {
   window.addEventListener("popstate", onPop);
   later(); // a reload with a pop-up open leaves its entry behind; take it out
