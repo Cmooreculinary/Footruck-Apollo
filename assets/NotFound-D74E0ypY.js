@@ -1,1 +1,0 @@
-import{Ct as e,f as t,g as n,mt as r}from"./index-Bd5bxxlN.js";var i=r(),a=()=>i.jsx(t,{title:`Page not found`,heading:`That page is not here`,path:``,intro:`The address may be old or mistyped. Your saved work is safe.`,children:i.jsx(e,{to:`/dashboard`,className:n,children:`Go to Home`})});export{a as default};

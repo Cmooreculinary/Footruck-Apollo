@@ -1,0 +1,1 @@
+var e=(e,t,n=`application/json`)=>{let r=document.createElement(`a`);r.href=URL.createObjectURL(new Blob([t],{type:n})),r.download=e,r.click(),setTimeout(()=>URL.revokeObjectURL(r.href),6e4)},t=(t,n)=>e(t,JSON.stringify(n,null,2));export{t as n,e as t};
