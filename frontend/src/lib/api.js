@@ -329,7 +329,7 @@ export class ApiClient {
     return this.post('/api/auth/delete-account', { password }, { timeout: 60000 });
   }
 
-  // Practice money, panel reviews and Pro
+  // Practice money, panel reviews and the paid year
   async getWallet() {
     return this.request('/api/wallet');
   }
@@ -358,7 +358,7 @@ export class ApiClient {
     return this.post('/api/panel/reviews', {}, { timeout: 65000 });
   }
 
-  // Pro: several trucks, a real budget and the business plan
+  // Several trucks, a real budget and the business plan
   async getTrucks() {
     return this.request('/api/trucks');
   }

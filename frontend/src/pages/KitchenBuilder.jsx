@@ -339,7 +339,7 @@ const KitchenBuilder = () => {
       {tab === "size" && (
         <SizeTab
           kitchen={kitchen} onSize={onSize} onExport={onExport} onShop={onShop} exporting={exporting}
-          picker={(wallet?.pro || truckChoice.trucks.length > 1) && <TruckPicker {...truckChoice} />}
+          picker={(wallet?.everything || truckChoice.trucks.length > 1) && <TruckPicker {...truckChoice} />}
         />
       )}
     </div>

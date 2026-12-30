@@ -203,7 +203,7 @@ const walletView = (wallet) => ({
   balance: wallet.balance,
   starting_capital: STARTING_CAPITAL,
   reviews: 0, // The chef panel needs an account.
-  pro: false,
+  everything: false,
   upgrades: TRUCK_UPGRADES.map(({ id, name, cost }) => ({ id, name, cost, owned: id in wallet.owned })),
   history: [...wallet.history].reverse(),
 });
@@ -536,7 +536,7 @@ export const createDeviceStore = (getStorage = () => globalThis.localStorage) =>
       });
       if (!route) refuse(404, "Not Found");
       if (route[1].endsWith("/:id")) id = decodeURIComponent(parts.at(-1));
-      // Several trucks come with Pro, which needs an account. Never write one truck's work over another's.
+      // Several trucks need an account. Never write one truck's work over another's.
       if (searchParams.get("truck_id")) refuse(401, SIGN_IN_NEEDED);
       let sent;
       if (body !== undefined) {

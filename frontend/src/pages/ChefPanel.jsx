@@ -172,7 +172,7 @@ const ChefPanel = () => {
             <span className="text-sm text-zinc-400" data-testid="reviews-left">
               {panel.reviews_left === 1 ? "1 review left" : `${panel.reviews_left} reviews left`}
             </span>
-            {!panel.reviews_left && <Link className="text-sm text-[#F4793B] underline" to="/pricing">Get more reviews</Link>}
+            {!panel.reviews_left && service.shop && <Link className="text-sm text-[#F4793B] underline" to="/pricing">A paid year comes with 10 more</Link>}
           </div>
           {!panel.available && <p role="status" className="mt-3 text-sm text-amber-300">The panel is not open yet. Your free review is saved for you.</p>}
           <p className="mt-4 text-xs text-zinc-500">

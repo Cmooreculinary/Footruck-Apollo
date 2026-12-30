@@ -6,13 +6,26 @@ import { ask } from "@/components/Ask";
 import PageShell, { cardClass, primaryButton, secondaryButton } from "@/components/PageShell";
 import SupportLink from "@/components/SupportLink";
 import { useAuth } from "@/contexts/AuthContext";
-import { useWallet } from "@/hooks/useWallet";
+import { useWallet, walletChanged } from "@/hooks/useWallet";
 import { apiClient } from "@/lib/api";
 import { signInPath } from "@/lib/nextPath.mjs";
+import { canBuyYear, endDate } from "@/lib/timeLeft.mjs";
+
+const EVERYTHING = [
+  "Every planning tool and truck upgrade",
+  "Your own real budget, with loan payments",
+  "A business plan to print or save for a lender",
+  "Up to 10 trucks",
+];
 
 // What each offer is, in words that stay true whether or not it can be bought yet.
 const offers = (selling, accounts) => [
-  {
+  selling ? {
+    id: "free",
+    name: "Free for 24 hours",
+    text: "Try all of it. The 24 hours start when you make your account.",
+    features: [...EVERYTHING, "1 review from the simulated chef panel", "No card needed"],
+  } : {
     id: "free",
     name: "Free",
     text: "Plan your truck without spending a cent.",
@@ -24,28 +37,19 @@ const offers = (selling, accounts) => [
     ],
   },
   {
-    id: "reviews_5",
-    name: "5 chef panel reviews",
-    text: selling ? "Change your menu, then ask the simulated panel again." : "Will let you change your menu, then ask the simulated panel again.",
-    features: ["Food cost, line speed, and menu fit", "Made-up characters, written by AI, not real chefs", selling ? "Reviews do not expire" : "For people with an account"],
-  },
-  {
-    id: "pro",
-    name: "Pro",
-    text: selling ? "For when you are ready to use real numbers." : "Will be for when you are ready to use real numbers.",
-    features: [
-      "Your own real budget, with loan payments",
-      "A business plan to print or save for a lender",
-      "Up to 10 trucks",
-      "Every truck upgrade included",
-    ],
+    id: "year",
+    name: "One year",
+    text: selling ? "Everything, for a full year. One payment, and it does not renew." : "Will open everything for a full year with one payment that does not renew.",
+    features: [...EVERYTHING, "10 reviews from the simulated chef panel: made-up characters, written by AI"],
   },
 ];
 
 const questions = (selling) => [
-  ["What is practice money?", "Pretend money for planning. It has no cash value, and you cannot buy it, sell it, or cash it out."],
-  ["Is anything charged every month?", selling ? "No. Reviews and Pro are single payments. Nothing renews." : "No. There is nothing to buy on this page yet."],
-  ["Will Pro get me a loan?", "No one can promise that. Pro is made to put your own numbers into a clear document. The lender decides."],
+  ["Will my card be charged again?", selling ? "No. You pay once for one year. If you want another year, you come back and buy it yourself." : "There is nothing to buy on this page yet. When there is, it will be one payment that does not renew."],
+  ...(selling ? [["What happens when my time runs out?", "Your work stays in your account. You can still see it and download it. To change it, buy a year."]]
+    : [["Will it stay free?", "For now, yes. When selling starts, you will get everything free for 24 hours, then pay once for a year. You will always be able to download your work."],
+      ["What is practice money?", "Pretend money for planning. It has no cash value, and you cannot buy it, sell it, or cash it out."]]),
+  ["Will the business plan get me a loan?", "No one can promise that. It puts your own numbers into a clear document. The lender decides."],
   ["Can I take my work with me?", "Yes. The Account page lets you download a copy of your work, or erase it."],
 ];
 
@@ -98,7 +102,7 @@ const PricingPage = () => {
   const [searchParams] = useSearchParams();
   const { user, isAuthenticated, loading, service } = useAuth();
   const selling = service.shop;
-  const { wallet, reload } = useWallet();
+  const { wallet } = useWallet();
   const [shop, setShop] = useState(null);
   const [busy, setBusy] = useState("");
   const purchase = searchParams.get("purchase");
@@ -123,7 +127,7 @@ const PricingPage = () => {
         if (!active) return;
         if (result.status === "paid") {
           toast.success("Payment received", { description: `${result.item} is on your account.` });
-          reload();
+          walletChanged();
           navigate("/pricing", { replace: true });
           return;
         }
@@ -134,7 +138,7 @@ const PricingPage = () => {
     };
     check(8);
     return () => { active = false; clearTimeout(timer); };
-  }, [purchase, isAuthenticated, reload, navigate]);
+  }, [purchase, isAuthenticated, navigate]);
 
   const buy = async (itemId) => {
     if (!isAuthenticated) {
@@ -153,8 +157,12 @@ const PricingPage = () => {
   const itemFor = (id) => (selling ? shop?.items.find((candidate) => candidate.id === id) : undefined);
 
   const offerAction = (offer) => {
-    if (offer.id === "free") return <Link to="/dashboard" className={primaryButton} data-testid="start-free">Start planning</Link>;
-    if (offer.id === "pro" && wallet?.pro) return <p className="text-sm font-semibold text-emerald-300">You have Pro</p>;
+    if (offer.id === "free") {
+      if (selling && wallet?.plan === "year") return null;
+      if (selling && wallet?.plan === "ended") return <p className="text-sm font-semibold text-zinc-300">Your free time has ended</p>;
+      return <Link to="/dashboard" className={selling && user ? secondaryButton : primaryButton} data-testid="start-free">{selling && !user ? "Start my 24 hours" : "Start planning"}</Link>;
+    }
+    if (wallet?.plan === "year" && !canBuyYear(wallet)) return <p className="text-sm font-semibold text-emerald-300" data-testid="has-year">Paid until {endDate(wallet.until)}</p>;
     const item = itemFor(offer.id);
     if (!item) {
       const waiting = loading || (selling && !shop);
@@ -162,7 +170,7 @@ const PricingPage = () => {
     }
     return (
       <button type="button" className={primaryButton} disabled={Boolean(busy)} onClick={() => buy(offer.id)} data-testid={`buy-${offer.id}`}>
-        {busy === offer.id ? "Opening checkout…" : `Buy for ${formatPrice(item.price_cents)}`}
+        {busy === offer.id ? "Opening checkout…" : `${wallet?.plan === "year" ? "Add another year" : "Buy a year"} for ${formatPrice(item.price_cents)}`}
       </button>
     );
   };
@@ -170,18 +178,18 @@ const PricingPage = () => {
   return (
     <PageShell
       title="Pricing" path="/pricing" wide
-      heading={selling ? "Start free. Pay once if you need more." : "Start free."}
-      intro={selling ? "No monthly plans and no card needed to start." : "No card and no account needed to start. Extras are coming soon."}
+      heading={selling ? "Try it free for 24 hours. Then pay once for a year." : "Start free."}
+      intro={selling ? "No card needed to start, and nothing renews by itself." : "No card and no account needed to start. More is coming soon."}
     >
       {user && <MonthlyPlan />}
-      <div className="grid gap-5 lg:grid-cols-3">
+      <div className="grid gap-5 lg:grid-cols-2">
         {offers(selling, service.accounts).map((offer) => {
           const item = itemFor(offer.id);
           return (
             <section key={offer.id} className={`${cardClass} flex flex-col`} data-testid={`offer-${offer.id}`}>
               <h2 className="font-heading text-2xl font-bold">{offer.name}</h2>
               {offer.id === "free" && <p className="mt-1 text-2xl font-bold">$0</p>}
-              {item && <p className="mt-1"><span className="text-2xl font-bold">{formatPrice(item.price_cents)}</span> <span className="text-sm text-zinc-400">one payment, USD, plus any sales tax</span></p>}
+              {item && <p className="mt-1"><span className="text-2xl font-bold">{formatPrice(item.price_cents)}</span> <span className="text-sm text-zinc-400">for one year, one payment, USD, plus any sales tax</span></p>}
               <p className="mt-2 text-zinc-400">{offer.text}</p>
               <ul className="my-5 flex-1 space-y-2 text-sm">
                 {offer.features.map((feature) => (

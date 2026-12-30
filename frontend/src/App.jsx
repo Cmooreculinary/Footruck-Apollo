@@ -1,12 +1,13 @@
 import React, { lazy, Suspense } from "react";
 import "@/App.css";
-import { BrowserRouter, Navigate, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Navigate, Outlet, Routes, Route, useLocation } from "react-router-dom";
 import { Toaster } from "sonner";
 import { AskHost } from "@/components/Ask";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import PhoneNav from "@/components/PhoneNav";
 import ScrollManager from "@/components/ScrollManager";
-import { AuthProvider } from "@/contexts/AuthContext";
+import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { signInPath } from "@/lib/nextPath.mjs";
 
 // Keep the landing page eager for the first paint; load tools on demand.
 import LandingPage from "@/pages/LandingPage";
@@ -50,37 +51,48 @@ const RouteLoader = () => (
   </div>
 );
 
+// Once selling is on, the free day needs an account to start its clock. Work already on this device
+// moves into the account after signing up.
+const NeedsAccount = () => {
+  const { user, loading, service, authError, sessionEnded } = useAuth();
+  const { pathname, search } = useLocation();
+  if (!loading && service.shop && !user && !authError) return <Navigate to={signInPath(pathname + search, !sessionEnded)} replace />;
+  return <Outlet />;
+};
+
 const AppContent = () => {
   return (
     <Suspense fallback={<RouteLoader />}>
       <ScrollManager />
       <Routes>
         <Route path="/" element={<LandingPage />} />
-        <Route path="/dashboard" element={<Dashboard />} />
-        <Route path="/build" element={<SectionPage key="build" id="build" />} />
-        <Route path="/menu" element={<SectionPage key="menu" id="menu" />} />
-        <Route path="/money" element={<SectionPage key="money" id="money" />} />
-        <Route path="/launch" element={<SectionPage key="launch" id="launch" />} />
-        <Route path="/dream-kitchen" element={<Navigate to="/dashboard" replace />} />
-        <Route path="/day-one" element={<DayOneSimulator />} />
-        <Route path="/signature-dish" element={<SignatureDishDeveloper />} />
-        <Route path="/crew-quarters" element={<CrewQuartersTraining />} />
-        <Route path="/payroll" element={<PayrollPlanning />} />
-        <Route path="/scaling-prep" element={<ScalingPrepCalculator />} />
-        <Route path="/paper-trail" element={<PaperTrailPermits />} />
-        <Route path="/break-even" element={<BreakEvenAnalyzer />} />
-        <Route path="/target-customer" element={<TargetCustomerProfiling />} />
-        <Route path="/recipe-builder" element={<RecipeBuilder />} />
-        <Route path="/paint-shop" element={<PaintShop />} />
-        <Route path="/kitchen-builder" element={<KitchenBuilder />} />
-        <Route path="/kitchen-outfitter" element={<KitchenOutfitter />} />
+        <Route element={<NeedsAccount />}>
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/build" element={<SectionPage key="build" id="build" />} />
+          <Route path="/menu" element={<SectionPage key="menu" id="menu" />} />
+          <Route path="/money" element={<SectionPage key="money" id="money" />} />
+          <Route path="/launch" element={<SectionPage key="launch" id="launch" />} />
+          <Route path="/dream-kitchen" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/day-one" element={<DayOneSimulator />} />
+          <Route path="/signature-dish" element={<SignatureDishDeveloper />} />
+          <Route path="/crew-quarters" element={<CrewQuartersTraining />} />
+          <Route path="/payroll" element={<PayrollPlanning />} />
+          <Route path="/scaling-prep" element={<ScalingPrepCalculator />} />
+          <Route path="/paper-trail" element={<PaperTrailPermits />} />
+          <Route path="/break-even" element={<BreakEvenAnalyzer />} />
+          <Route path="/target-customer" element={<TargetCustomerProfiling />} />
+          <Route path="/recipe-builder" element={<RecipeBuilder />} />
+          <Route path="/paint-shop" element={<PaintShop />} />
+          <Route path="/kitchen-builder" element={<KitchenBuilder />} />
+          <Route path="/kitchen-outfitter" element={<KitchenOutfitter />} />
+          <Route path="/chef-panel" element={<ChefPanel />} />
+          <Route path="/launch-checklist" element={<LaunchChecklist />} />
+          <Route path="/startup-budget" element={<StartupBudget />} />
+        </Route>
         <Route path="/pricing" element={<PricingPage />} />
         <Route path="/truck-showroom" element={<TruckShowroom />} />
         <Route path="/login" element={<main><LoginPage /></main>} />
         <Route path="/account" element={<AccountPage />} />
-        <Route path="/chef-panel" element={<ChefPanel />} />
-        <Route path="/launch-checklist" element={<LaunchChecklist />} />
-        <Route path="/startup-budget" element={<StartupBudget />} />
         <Route path="/privacy" element={<LegalPage document="privacy" />} />
         <Route path="/terms" element={<LegalPage document="terms" />} />
         <Route path="*" element={<NotFound />} />

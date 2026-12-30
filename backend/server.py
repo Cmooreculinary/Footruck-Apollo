@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, HTTPException, Request, Response
+from fastapi import FastAPI, APIRouter, Depends, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
@@ -49,7 +49,21 @@ app = FastAPI(
 )
 
 # Create a router with the /api prefix
-api_router = APIRouter(prefix="/api")
+# These keep working after an owner's time runs out: signing in, buying, cancelling, deleting the account.
+ALWAYS_OPEN = ("/api/auth/", "/api/shop/", "/api/subscription/", "/api/webhook/")
+
+
+async def refuse_changes_after_time_runs_out(request: Request) -> None:
+    """Saved work can always be read and downloaded. Changing it needs the free day or a paid year."""
+    if request.method == "GET" or not shop_enabled() or request.url.path.startswith(ALWAYS_OPEN):
+        return
+    user = await get_current_user(request)
+    if user and not has_everything(await get_wallet(user.user_id)):
+        raise HTTPException(status_code=402, detail="Your time has run out, so this was not saved. "
+                            "You can still see and download your work. Buy a year on the Pricing page to make changes.")
+
+
+api_router = APIRouter(prefix="/api", dependencies=[Depends(refuse_changes_after_time_runs_out)])
 
 
 # ==================== AUTH MODELS ====================
@@ -760,6 +774,7 @@ async def register(body: RegisterRequest, response: Response):
     }}, upsert=True)
     if not created.upserted_id:
         raise HTTPException(status_code=400, detail="Email already registered")
+    await get_wallet(user_id)  # Starts the free day.
     session_token = create_session_token(user_id)
     set_session_cookie(response, session_token)
     return {"user_id": user_id, "email": email, "name": body.name, "recovery_code": recovery_code}
@@ -944,26 +959,30 @@ TRUCK_UPGRADES = {
 FREE_PANEL_REVIEWS = 1
 MAX_TRUCKS = 10
 
+# Set by the owner on 2026-12-29: a 24-hour trial, then one payment for a year. It never renews by itself.
+# The trial and the lock after it start when SHOP_ENABLED=1. Until then nobody could pay to get back in.
+TRIAL = timedelta(hours=24)
+YEAR = timedelta(days=366)  # Never a day short in a leap year.
+BUY_AGAIN_WITHIN = timedelta(days=30)
+
 
 class ShopItem(NamedTuple):
     name: str
     description: str
     price_cents: int
     tax_code: str
-    reviews: int = 0
-    pro: bool = False
+    reviews: int
 
 
-# Prices approved by the owner on 2026-12-26. Nothing can be bought until SHOP_ENABLED=1, which waits for
+# Price set by the owner on 2026-12-29. Nothing can be bought until SHOP_ENABLED=1, which waits for
 # a full Stripe test-mode run.
-# Every item is a one-time payment. Practice money is never sold.
-# Tax codes must be on Stripe's Managed Payments list: AI service and online software, both for business use.
+# Practice money is never sold.
+# The tax code must be on Stripe's Managed Payments list: online software for business use.
 SHOP_ITEMS = {
-    "reviews_5": ShopItem("5 chef panel reviews", "Five more reviews from the simulated chef panel.", 500, "txcd_10105002", reviews=5),
-    "pro": ShopItem(
-        "Foodtruck Apollo Pro",
-        "Your own real budget, up to 10 trucks, every truck upgrade, and a business plan to take to a lender.",
-        3900, "txcd_10103001", pro=True,
+    "year": ShopItem(
+        "Foodtruck Apollo for one year",
+        "Every tool, up to 10 trucks, a business plan to take to a lender, and 10 simulated chef panel reviews. One payment. It does not renew.",
+        1200, "txcd_10103001", reviews=10,
     ),
 }
 
@@ -982,15 +1001,41 @@ class ShopCheckout(BaseModel):
 
 
 async def get_wallet(user_id: str) -> Dict[str, Any]:
-    """Practice money, panel reviews and Pro for one owner. Opened with the free amounts on first use."""
+    """Practice money, panel reviews and time left for one owner. Opened with the free amounts on first use."""
     await db.wallets.update_one({"user_id": user_id}, {"$setOnInsert": {
         "balance": STARTING_CAPITAL,
         "owned": {},
         "reviews": FREE_PANEL_REVIEWS,
-        "pro": False,
+        "paid_until": None,
         "history": [{"at": now_iso(), "label": "Free practice money to start", "amount": STARTING_CAPITAL}],
     }}, upsert=True)
+    if shop_enabled():
+        # Set once. Accounts made before selling began get their free day from their next visit.
+        await db.wallets.update_one(
+            {"user_id": user_id, "trial_until": {"$exists": False}},
+            {"$set": {"trial_until": (datetime.now(timezone.utc) + TRIAL).isoformat()}},
+        )
     return await db.wallets.find_one({"user_id": user_id}, {"_id": 0})
+
+
+def still_running(until: Optional[str]) -> bool:
+    return bool(until) and datetime.fromisoformat(until) > datetime.now(timezone.utc)
+
+
+def has_everything(wallet: Dict[str, Any]) -> bool:
+    return still_running(wallet.get("paid_until")) or still_running(wallet.get("trial_until"))
+
+
+def time_left(wallet: Dict[str, Any]) -> Dict[str, Any]:
+    """Which kind of time the owner is on, and when it ends or ended."""
+    paid, trial = wallet.get("paid_until"), wallet.get("trial_until")
+    if still_running(paid):
+        return {"plan": "year", "until": paid}
+    if still_running(trial):
+        return {"plan": "trial", "until": trial}
+    if not shop_enabled():
+        return {"plan": "free", "until": None}
+    return {"plan": "ended", "until": paid or trial}
 
 
 def wallet_view(wallet: Dict[str, Any]) -> Dict[str, Any]:
@@ -998,9 +1043,10 @@ def wallet_view(wallet: Dict[str, Any]) -> Dict[str, Any]:
         "balance": wallet["balance"],
         "starting_capital": STARTING_CAPITAL,
         "reviews": max(0, wallet["reviews"]),
-        "pro": wallet["pro"],
+        "everything": has_everything(wallet),
+        **time_left(wallet),
         "upgrades": [
-            {"id": key, "name": item["name"], "cost": item["cost"], "owned": wallet["pro"] or key in wallet["owned"]}
+            {"id": key, "name": item["name"], "cost": item["cost"], "owned": has_everything(wallet) or key in wallet["owned"]}
             for key, item in TRUCK_UPGRADES.items()
         ],
         "history": wallet["history"][::-1],
@@ -1029,7 +1075,7 @@ async def buy_upgrade(body: UpgradePurchase, request: Request):
     if not upgrade:
         raise HTTPException(status_code=404, detail="That upgrade does not exist")
     wallet = await get_wallet(owner["user_id"])
-    if wallet["pro"] or body.upgrade_id in wallet["owned"]:
+    if has_everything(wallet) or body.upgrade_id in wallet["owned"]:
         return wallet_view(wallet)
     # The balance check and the spend are one step, so two quick taps cannot overspend.
     result = await db.wallets.update_one(
@@ -1053,14 +1099,16 @@ async def refuse_unowned_upgrades(user_id: str, design: "TruckDesignCreate") -> 
         return
     wallet = await get_wallet(user_id)
     missing = [TRUCK_UPGRADES[key]["name"] for key in used if key not in wallet["owned"]]
-    if missing and not wallet["pro"]:
+    if missing and not has_everything(wallet):
         raise HTTPException(status_code=403, detail=f"Buy these upgrades before saving them: {', '.join(missing)}")
 
 
-async def require_pro(request: Request) -> Dict[str, Any]:
+async def require_everything(request: Request) -> Dict[str, Any]:
+    """For the budget, the business plan and more trucks. Once selling is on, everyone has had them,
+    so reading stays open and refuse_changes_after_time_runs_out guards the changes."""
     owner = owner_query(await get_current_user(request))
-    if not (await get_wallet(owner["user_id"]))["pro"]:
-        raise HTTPException(status_code=403, detail="This is part of Foodtruck Apollo Pro")
+    if not shop_enabled() and not has_everything(await get_wallet(owner["user_id"])):
+        raise HTTPException(status_code=403, detail="This is not open yet")
     return owner
 
 
@@ -1078,13 +1126,13 @@ async def buy_item(body: ShopCheckout, request: Request):
     if not origin:
         raise HTTPException(status_code=400, detail="Invalid origin URL")
     configure_stripe()
-    if item.pro:
-        # Two open payment pages could both be paid.
-        still_clearing = await close_open_payment_pages({**owner, "item_id": body.item_id})
-        if (await get_wallet(user.user_id))["pro"]:
-            raise HTTPException(status_code=409, detail="You already have Pro")
-        if still_clearing:
-            raise HTTPException(status_code=409, detail="Your bank is still confirming your Pro payment. Please check back later.")
+    # Two open payment pages could both be paid.
+    still_clearing = await close_open_payment_pages({**owner, "item_id": body.item_id})
+    paid_until = (await get_wallet(user.user_id)).get("paid_until")
+    if paid_until and datetime.fromisoformat(paid_until) - datetime.now(timezone.utc) > BUY_AGAIN_WITHIN:
+        raise HTTPException(status_code=409, detail="You already have a paid year. You can add another one in its last 30 days.")
+    if still_clearing:
+        raise HTTPException(status_code=409, detail="Your bank is still confirming your payment. Please check back later.")
     metadata = {"kind": "shop", "user_id": user.user_id}
     try:
         session = await asyncio.to_thread(
@@ -1157,10 +1205,12 @@ async def deliver_purchase(session: Any) -> None:
     if purchase["status"] != "pending":
         return
     item = SHOP_ITEMS[purchase["item_id"]]
-    await get_wallet(purchase["user_id"])
+    paid_until = (await get_wallet(purchase["user_id"]))["paid_until"]
+    # A year bought early is added to the end of the one still running.
+    start = datetime.fromisoformat(paid_until) if still_running(paid_until) else datetime.now(timezone.utc)
     await db.wallets.update_one(
         {"user_id": purchase["user_id"], f"delivered.{session_id}": {"$exists": False}},
-        {"$inc": {"reviews": item.reviews}, "$set": {f"delivered.{session_id}": True, **({"pro": True} if item.pro else {})}},
+        {"$inc": {"reviews": item.reviews}, "$set": {f"delivered.{session_id}": True, "paid_until": (start + YEAR).isoformat()}},
     )
     await db.purchases.update_one(
         {"session_id": session_id, "status": "pending"},
@@ -1177,9 +1227,12 @@ async def take_back_purchase(payment_intent: Optional[str], status: str) -> None
         return
     item = SHOP_ITEMS[purchase["item_id"]]
     delivered = f"delivered.{purchase['session_id']}"
+    paid_until = (await get_wallet(purchase["user_id"]))["paid_until"]
     await db.wallets.update_one(
         {"user_id": purchase["user_id"], delivered: True},
-        {"$inc": {"reviews": -item.reviews}, "$set": {delivered: False, **({"pro": False} if item.pro else {})}},
+        {"$inc": {"reviews": -item.reviews}, "$set": {
+            delivered: False, "paid_until": (datetime.fromisoformat(paid_until) - YEAR).isoformat() if paid_until else None,
+        }},
     )
     await db.purchases.update_one(paid, {"$set": {"status": status}})
 
@@ -1293,7 +1346,7 @@ async def request_panel_review(request: Request):
     return review
 
 
-# ==================== PRO: SEVERAL TRUCKS AND THE BUSINESS PLAN ====================
+# ==================== SEVERAL TRUCKS AND THE BUSINESS PLAN ====================
 
 class TruckCreate(BaseModel):
     name: str = Field(min_length=1, max_length=60)
@@ -1322,7 +1375,7 @@ async def list_trucks(request: Request):
 
 @api_router.post("/trucks")
 async def create_truck(body: TruckCreate, request: Request):
-    owner = await require_pro(request)
+    owner = await require_everything(request)
     if await db.trucks.count_documents(owner) + 1 >= MAX_TRUCKS:
         raise HTTPException(status_code=409, detail=f"You can keep {MAX_TRUCKS} trucks. Delete one to add another.")
     truck = {"id": str(uuid.uuid4()), "name": body.name.strip() or "New truck", "created_at": now_iso()}
@@ -1342,7 +1395,7 @@ async def delete_truck(truck_id: str, request: Request):
 @api_router.get("/business-plan")
 async def get_business_plan(request: Request, truck_id: Optional[str] = None):
     """Everything the lender document needs, taken from the owner's saved work."""
-    owner = await require_pro(request)
+    owner = await require_everything(request)
     await check_truck(owner, truck_id)
 
     async def latest(collection: str, query: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -2033,7 +2086,7 @@ async def get_latest_kitchen_layout(request: Request, truck_id: Optional[str] = 
 async def create_startup_budget(
     input: StartupBudgetCreate, request: Request, truck_id: Optional[str] = None, base: Optional[str] = None,
 ):
-    owner = await require_pro(request)
+    owner = await require_everything(request)
     fields = await check_truck(owner, truck_id)
     refuse_if_changed(await newest("startup_budgets", truck_query(owner, truck_id)), base)
     budget = StartupBudget(**input.model_dump())
@@ -2042,7 +2095,7 @@ async def create_startup_budget(
 
 @api_router.get("/startup-budgets/latest", response_model=Optional[StartupBudget])
 async def get_latest_startup_budget(request: Request, truck_id: Optional[str] = None):
-    owner = await require_pro(request)
+    owner = await require_everything(request)
     budget = await db.startup_budgets.find_one(truck_query(owner, truck_id), {"_id": 0}, sort=[("created_at", -1)])
     return deserialize_doc(budget) if budget else None
 

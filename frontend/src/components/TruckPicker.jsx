@@ -5,7 +5,7 @@ import { ask } from "@/components/Ask";
 
 const buttonClass = "inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-3 min-h-[44px] text-sm text-zinc-300 hover:text-white disabled:opacity-50";
 
-// Pro owners switch between trucks here. Unsaved changes are kept for each truck, so nothing is asked.
+// Owners with everything open switch between trucks here. Unsaved changes are kept for each truck, so nothing is asked.
 const TruckPicker = ({ trucks, truckId, chooseTruck, addTruck, removeTruck }) => {
   const [name, setName] = useState(null);
   const [busy, setBusy] = useState(false);

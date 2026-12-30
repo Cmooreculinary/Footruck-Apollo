@@ -217,7 +217,7 @@ def test_checkout_rejects_origin_not_on_allowlist(client, fake_db, monkeypatch):
         response = client.post(
             "/api/shop/checkout",
             headers=headers,
-            json={"item_id": "reviews_5", "origin_url": bad_origin},
+            json={"item_id": "year", "origin_url": bad_origin},
         )
         assert response.status_code == 400, bad_origin
     assert created == []
@@ -225,7 +225,7 @@ def test_checkout_rejects_origin_not_on_allowlist(client, fake_db, monkeypatch):
     ok = client.post(
         "/api/shop/checkout",
         headers=headers,
-        json={"item_id": "reviews_5", "origin_url": "https://apollo.bcappz.com/some/path?x=1"},
+        json={"item_id": "year", "origin_url": "https://apollo.bcappz.com/some/path?x=1"},
     )
     assert ok.status_code == 200
     assert created[0]["success_url"].startswith("https://apollo.bcappz.com/pricing?")

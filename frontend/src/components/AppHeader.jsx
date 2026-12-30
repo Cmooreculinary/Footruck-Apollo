@@ -2,7 +2,9 @@ import { Link, NavLink, useLocation } from "react-router-dom";
 import { LogIn, Smartphone, Truck, User } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { SECTIONS, sectionByPath } from "@/config/tools";
+import { useWallet } from "@/hooks/useWallet";
 import { signInPath } from "@/lib/nextPath.mjs";
+import { timeNotice } from "@/lib/timeLeft.mjs";
 
 const pill = "flex h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-white/15 px-3 text-sm font-medium text-zinc-200 hover:border-white/35 hover:text-white";
 
@@ -52,8 +54,23 @@ const SignedOutBar = () => {
   );
 };
 
+/** When the free day or the paid year ends. Only once selling is on. */
+const TimeBar = () => {
+  const { wallet } = useWallet();
+  const { pathname } = useLocation();
+  const notice = timeNotice(wallet);
+  if (!notice) return null;
+  return (
+    <p role="status" className={`border-b px-4 py-1 text-center text-sm print:hidden ${notice.ended ? "border-amber-400/30 bg-[#2b2110] text-amber-100" : "border-white/10 bg-[#141c25] text-zinc-300"}`} data-testid="time-bar">
+      {notice.text}{" "}
+      {pathname !== "/pricing" && <Link to="/pricing" className="inline-flex min-h-[44px] items-center font-semibold underline">{notice.link}</Link>}
+    </p>
+  );
+};
+
 /** The one header every screen has. A workbench screen passes its name as `title` and its buttons as `actions`. */
 const AppHeader = ({ title, actions }) => {
+  const { user, service } = useAuth();
   const { pathname } = useLocation();
   const here = sectionByPath(pathname)?.path;
   const links = [{ path: "/dashboard", label: "Home" }, ...SECTIONS];
@@ -85,6 +102,7 @@ const AppHeader = ({ title, actions }) => {
         </div>
       </header>
       <SignedOutBar />
+      {user && service?.shop && <TimeBar />}
     </>
   );
 };

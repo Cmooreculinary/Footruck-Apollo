@@ -76,6 +76,8 @@ const LoginPage = () => {
   const navigate = useNavigate();
   const { user, loading, service, authError, completeSignIn, checkAuth } = useAuth();
 
+  const goBack = params.get("next") && !service.shop;
+
   const switchMode = (nextMode) => {
     // The password that did not work is not the new one.
     if (nextMode === "reset" || mode === "reset") setValues((now) => ({ ...now, password: "" }));
@@ -201,6 +203,10 @@ const LoginPage = () => {
         </p>
       )}
 
+      {mode === "register" && service.shop && (
+        <p className="mb-4 text-sm text-zinc-300" data-testid="free-day">Everything is free for 24 hours, starting when you make your account. No card needed.</p>
+      )}
+
       {mode === "register" && deviceHasWork() && (
         <p className="mb-4 text-sm text-zinc-300" data-testid="work-comes-along">The work saved on this device comes with you into your account.</p>
       )}
@@ -265,8 +271,9 @@ const LoginPage = () => {
         </p>
       )}
       <p className="mt-2 text-center">
-        <Link to={params.get("next") ? next : "/"} className="inline-flex min-h-[44px] items-center text-sm text-zinc-300 hover:text-white">
-          {params.get("next") ? "← Go back without signing in" : "← Back to home"}
+        {/* With selling on, most tools would only send them back here. */}
+        <Link to={goBack ? next : "/"} className="inline-flex min-h-[44px] items-center text-sm text-zinc-300 hover:text-white">
+          {goBack ? "← Go back without signing in" : "← Back to home"}
         </Link>
       </p>
       <Dialog open={Boolean(reading)} onClose={() => setReading(null)} title={reading ? LEGAL[reading].title : ""}>

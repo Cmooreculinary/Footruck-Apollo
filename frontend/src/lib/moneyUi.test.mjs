@@ -15,7 +15,7 @@ test("the money screens use a cook's words and claim nothing was filed in a plan
   }
 });
 
-test("money tools work signed out, and Pro says it is coming before anything else", () => {
+test("money tools work signed out, and the real budget says it is coming before anything else", () => {
   const [breakEven, payroll, budget] = screens;
   for (const source of [breakEven, payroll]) assert.doesNotMatch(source, /signInPath|to="\/login"/);
   assert.match(budget, /Coming soon/);
