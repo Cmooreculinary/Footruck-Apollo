@@ -23,6 +23,12 @@ const stable = (value) => JSON.stringify(value, (key, item) => (
 ));
 export const same = (a, b) => stable(a) === stable(b);
 
+/** What to tell someone whose signed-out changes stayed on this device because their account already has unsaved changes there. */
+export const stayedNotice = (names) => ({
+  title: "Some unsaved changes were not moved",
+  text: `Your account already has unsaved changes${names.length ? ` in ${names.join(", ")}` : ""}. What you typed while signed out is still on this device. Save your changes first, then move it from the Account page.`,
+});
+
 export const createDrafts = (getStorage = () => globalThis.localStorage, delay = DRAFT_DELAY) => {
   const pending = new Map(); // storage key -> { value, onError, base, timer }
   const homeless = new Map(); // storage key -> what the browser could not keep (full, or blocked). Lives as long as this page.
@@ -123,20 +129,43 @@ export const createDrafts = (getStorage = () => globalThis.localStorage, delay =
       for (const storageKey of [...pending.keys()]) if (storageKey.startsWith(keyFor(owner, ""))) cancel(storageKey);
       storageKeys(owner).forEach(discard);
     },
-    /** Hands one owner's drafts to another, at sign-in. Where both have one, the newer stays. */
-    move(from, to) {
-      if (from === to) return;
+    /** The keys where both owners have unsaved work that differs, so move() would leave it where it is. */
+    clashes(from, to) {
       flush();
+      return storageKeys(from).map((storageKey) => storageKey.slice(keyFor(from, "").length)).filter((key) => {
+        const draft = stored(keyFor(from, key));
+        const there = stored(keyFor(to, key));
+        return !CHOICES.has(key) && Boolean(draft && there) && !same(draft.v, there.v);
+      });
+    },
+    /**
+     * Hands one owner's drafts to another, at sign-in. Unsaved work is never replaced: where both have
+     * different work, both stay as they are, and those keys are returned.
+     */
+    move(from, to) {
+      if (from === to) return [];
+      flush();
+      const stayed = [];
       for (const storageKey of storageKeys(from)) {
-        const target = keyFor(to, storageKey.slice(keyFor(from, "").length));
+        const key = storageKey.slice(keyFor(from, "").length);
+        const target = keyFor(to, key);
         const draft = stored(storageKey);
+        const there = stored(target);
         delete draft?.b; // it names a save the new owner does not have
-        if (draft && !((stored(target)?.at ?? -1) > draft.at)) {
+        if (draft && there && !CHOICES.has(key)) {
+          if (!same(draft.v, there.v)) {
+            stayed.push(key);
+            continue;
+          }
+          // The same work twice. If the browser could not keep the account's copy, this is the only one a closed tab would not lose.
+          if (homeless.has(target) && !homeless.has(storageKey)) continue;
+        } else if (draft && !((there?.at ?? -1) > draft.at)) { // of two remembered choices, the newer stays
           const moved = put(target, JSON.stringify(draft));
           if (!moved && !homeless.has(storageKey)) continue; // the original stays in the browser, in case this tab is closed
         }
         discard(storageKey);
       }
+      return stayed;
     },
   };
 };

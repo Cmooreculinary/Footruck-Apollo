@@ -122,6 +122,11 @@ test("a piece sticking out of a hood says by how much and which hood would cover
   assert.match(hood.text, /sticks out 2 in past the hood\. The Hood, 4 ft × 40 in, with fan would cover it/);
 });
 
+test("a suggested hood comes with the warning that it may need to be bigger", () => {
+  const hood = checkKitchen([piece("griddle_48")], van).find((check) => check.id.startsWith("hood-"));
+  assert.equal(hood.text, 'The 48" Flat-Top Griddle has no hood over it. The Hood, 4 ft × 30 in, with fan would cover it. Many rules want a hood to reach 6 in past the gear on each open side, so you may need a bigger one. Ask your hood installer.');
+});
+
 test("hot cooking gear without a hood fire system is listed with what inspectors ask for", () => {
   const fire = (...equipment) => checkKitchen(equipment, van).find((check) => check.id === "fire");
   assert.equal(fire(piece("fryer_single"), piece("hood_4ft", 0, 0, { id: "hood" })).level, "need");

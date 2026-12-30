@@ -87,3 +87,13 @@ test("everyday words find equipment", () => {
   assert.deepEqual(first("spaceship"), []);
   assert.equal(searchEquipment("  ").length, EQUIPMENT.length);
 });
+
+test("the thermometer line is about holding food, not cooking it", () => {
+  const unsafe = EQUIPMENT.filter((item) => [item.what, item.tip].some((text) => /is safe\b.*135°F/.test(text || "")));
+  assert.deepEqual(names(unsafe), []);
+  const { what } = equipmentById("sw-8");
+  assert.equal(what, "For holding food: cold at 41°F or less, hot at 135°F or more. Cooking needs more heat.");
+  assert.doesNotMatch(what, /Tells you food is safe/);
+  const longestOther = Math.max(...EQUIPMENT.filter((item) => item.id !== "sw-8").map((item) => item.what.length));
+  assert.ok(what.length <= longestOther, `${what.length} characters; the longest other card has ${longestOther}.`);
+});

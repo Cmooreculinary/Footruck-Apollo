@@ -52,7 +52,8 @@ const DialogBox = ({ onClose, title, actions, children, className = "" }) => {
           <X className="h-5 w-5" aria-hidden="true" />
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain break-words px-5 py-4">{children}</div>
+      {/* flex-auto, not flex-1: Safari gives a 0% basis no height in a pop-up sized by its content, and the middle collapses. */}
+      <div className="min-h-0 flex-auto overflow-y-auto overscroll-contain break-words px-5 py-4">{children}</div>
       {actions && <div className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-white/10 px-5 py-3">{actions}</div>}
     </dialog>
   );

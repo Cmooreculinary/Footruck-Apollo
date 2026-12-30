@@ -12,6 +12,7 @@ import hmac
 import json
 import jwt
 import math
+from decimal import Decimal, ROUND_HALF_UP
 import os
 import logging
 import re
@@ -1344,7 +1345,7 @@ async def deliver_purchase(session: Any) -> None:
     if purchase["status"] != "pending":
         return
     item = SHOP_ITEMS[purchase["item_id"]]
-    paid_until = (await get_wallet(purchase["user_id"]))["paid_until"]
+    paid_until = (await get_wallet(purchase["user_id"])).get("paid_until")
     # A year bought early is added to the end of the one still running.
     start = datetime.fromisoformat(paid_until) if still_running(paid_until) else datetime.now(timezone.utc)
     await db.wallets.update_one(
@@ -2125,9 +2126,10 @@ async def newest_per_name(collection: str, query: Dict[str, Any], field: str) ->
 def work_out_break_even(fixed: float, price: float, cost: float, days: int, customers: int) -> tuple:
     """(plates to break even, plates sold, net profit) in whole cents, like analyzeBreakEven in
     frontend/src/lib/breakEven.mjs. Plates to break even is None when a plate makes no money."""
-    def cents(value: float) -> int:  # JavaScript's Math.round: halves go up.
-        whole = math.floor(value * 100)
-        return whole + (value * 100 - whole >= 0.5)
+    def cents(value: float) -> int:
+        # The screen's roundMoney: 15 digits first (1.005 * 100 is 100.49999999999999 inside the computer),
+        # then halves go up. So a price typed as 37.285 counts as $37.29, which is what the screen shows.
+        return int(Decimal(f"{value * 100:.15g}").quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
     fixed_cents, margin = cents(fixed), cents(price) - cents(cost)
     sales = days * customers

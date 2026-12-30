@@ -4,6 +4,7 @@ import {
   analyzeBreakEven, analyzeValue, answerFor, clearExamples, exampleValue, formatDollars, fromScenario, notCounted, plateCost,
   stillExample, toScenario,
 } from "./breakEven.mjs";
+import { readFileSync } from "node:fs";
 
 const base = { fixedExpenses: 4500, avgMenuPrice: 14, avgCostPerPlate: 4.5, operatingDays: 20, avgCustomersPerDay: 65 };
 
@@ -106,4 +107,36 @@ test("examples are marked until changed, and can all be emptied", () => {
 test("what is left out is said plainly", () => {
   const items = notCounted(mine).join(". ");
   for (const words of ["Income tax", "sales tax", "own pay", "Packaging", "Card fees"]) assert.ok(items.includes(words), words);
+});
+
+test("a price with a half cent follows the half-up rule", () => {
+  const typed = analyzeBreakEven({ fixedExpenses: 1000, avgMenuPrice: 37.285, avgCostPerPlate: 18.66, operatingDays: 20, avgCustomersPerDay: 10 });
+  assert.equal(typed.contributionMargin, 18.63);
+  const value = { mode: "total", total: 1000, price: 37.285, food: 15.466, packaging: 2.675, fee: 1.4, days: 20, customers: 10 };
+  assert.equal(plateCost(value), 18.66);
+  assert.equal(analyzeValue(value).contributionMargin, 18.63);
+});
+
+test("amounts typed to the cent are unchanged by the half-up rule", () => {
+  const every = Array.from({ length: 20001 }, (_, k) => k);
+  const larger = Array.from({ length: 2000 }, (_, i) => 20001 + i * 499999).concat(1000000000);
+  const changed = every.concat(larger).filter((k) => {
+    const { contributionMargin } = analyzeBreakEven({ fixedExpenses: 1000, avgMenuPrice: k / 100, avgCostPerPlate: 0, operatingDays: 20, avgCustomersPerDay: 10 });
+    return Math.round(contributionMargin * 100) !== k || contributionMargin !== k / 100;
+  });
+  assert.deepEqual(changed.slice(0, 5), []);
+});
+
+// The same file the server's test reads (backend/tests/test_money_cases.py), so the two cannot drift apart.
+const shared = JSON.parse(readFileSync(new URL("../../../backend/tests/break_even_cases.json", import.meta.url), "utf8")).cases;
+
+test("the screen gives the answers the server gives, for amounts typed with a half cent too", () => {
+  assert.ok(shared.length >= 200);
+  for (const item of shared) {
+    const result = analyzeBreakEven({
+      fixedExpenses: Number(item.fixed), avgMenuPrice: Number(item.price), avgCostPerPlate: Number(item.cost),
+      operatingDays: item.days, avgCustomersPerDay: item.customers,
+    });
+    assert.deepEqual([result.breakEvenUnits, result.projectedSales, result.netProfit], [item.units, item.sales, item.profit_cents / 100], JSON.stringify(item));
+  }
 });

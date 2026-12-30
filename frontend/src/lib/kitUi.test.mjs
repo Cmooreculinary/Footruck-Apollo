@@ -81,3 +81,11 @@ test("shared pieces keep their promises", () => {
   assert.match(source("src/App.jsx"), /actionButtonStyle: \{[^}]*height: 44/);
   assert.match(source("src/components/Dialog.jsx"), /!m-auto/); // a page's spacing rules must not push it to the top
 });
+
+test("a pop-up's middle takes the height of what is in it, in Safari too", () => {
+  // Safari gives "flex-1" (a 0% basis) no height in a pop-up sized by its content: the middle collapses and its words are cut off.
+  const middle = source("src/components/Dialog.jsx").match(/<div className="([^"]*overflow-y-auto[^"]*)">\{children\}<\/div>/)[1].split(" ");
+  assert.ok(middle.includes("flex-auto"));
+  assert.ok(!middle.includes("flex-1"));
+  assert.ok(middle.includes("min-h-0")); // a long one still scrolls between the title and the buttons
+});

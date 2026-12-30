@@ -106,7 +106,7 @@ export const DAY_SCENARIOS = {
       { id: "B", text: "Tell the line you need a short break, shut it off, let it cool, then fill it outside, away from people.", result: "best", outcome: "Off and cool first, then fuel. Ten slow minutes beat a fire." },
       { id: "C", text: "Bring it in under the awning so it is easier to reach.", result: "risky", outcome: "Its exhaust holds carbon monoxide. You cannot smell it, and it can kill. Keep the exhaust well away from the truck and people." },
     ],
-    lesson: "Fill the generator before you open, and know how many hours a full tank lasts. Keep spare gas in a proper can, outside the kitchen and away from flames.",
+    lesson: "Fill the generator before you open, and know how many hours a full tank lasts. Many fire rules allow refueling only while you are closed. Keep spare gas in a proper can, outside the kitchen and away from flames.",
   },
   10: {
     title: "Half a pot of chili is left",
