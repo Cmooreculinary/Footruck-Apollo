@@ -74,3 +74,21 @@ def test_the_script_fails_loudly_and_creates_nothing_by_mistake(tmp_path):
     assert run("--check", damaged).returncode != 0
     assert run(damaged, "--dir", tmp_path / "backups").returncode != 0
     assert not list(tmp_path.glob("backups/*"))
+
+
+def test_the_restore_drill_passes_a_good_backup_and_fails_a_bad_one(tmp_path, monkeypatch):
+    drill = SCRIPT.with_name("restore_drill.py")
+    database, client = start_server(tmp_path / "live.sqlite3", monkeypatch)
+    client.post("/api/auth/register", json=ACCOUNT)
+    made = run(tmp_path / "live.sqlite3", "--dir", tmp_path / "copies")
+    copy = Path(made.stdout.splitlines()[0])
+    whole = copy.read_bytes()
+
+    good = subprocess.run([sys.executable, str(drill), str(copy)], capture_output=True, text=True, timeout=60)
+    assert good.returncode == 0, good.stderr
+    assert ACCOUNT["email"] not in good.stdout + good.stderr
+    assert copy.read_bytes() == whole
+
+    bad = tmp_path / "bad.sqlite3"
+    bad.write_bytes(b"not a database" * 100)
+    assert subprocess.run([sys.executable, str(drill), str(bad)], capture_output=True, timeout=60).returncode == 1
