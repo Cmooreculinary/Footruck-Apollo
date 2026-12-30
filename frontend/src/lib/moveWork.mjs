@@ -194,7 +194,7 @@ const buyMissing = async (api, ids) => {
   const missing = wallet.upgrades.filter((upgrade) => ids.includes(upgrade.id) && !upgrade.owned);
   const short = missing.reduce((sum, upgrade) => sum + upgrade.cost, 0) - wallet.balance;
   // Checked up front, so nothing is spent on a design that could not be saved anyway.
-  if (short > 0 && !wallet.pro) {
+  if (short > 0) {
     throw Object.assign(new Error(`Your account needs ${short.toLocaleString("en-US")} more practice money for this design's upgrades.`), { status: 409 });
   }
   for (const upgrade of missing) await api.buyUpgrade(upgrade.id);

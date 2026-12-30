@@ -20,7 +20,7 @@ export const LEGAL = {
       ["Crew names", ["If you type the names or pay of your crew, you are responsible for having the right to do that. Nicknames work just as well."]],
       ["Who else handles it", [
         "Fly.io runs the server that stores your work. Cloudflare delivers the website.",
-        "Stripe sells you the upgrade through its Link service. It takes the payment, adds any sales tax, and receives your email and billing address.",
+        "Stripe sells you the year through its Link service. It takes the payment, adds any sales tax, and receives your email and billing address.",
         "Anthropic runs the AI behind the chef panel. When you ask for a review, it receives your recipes, signature dish, prices, and customer choices. It does not receive your name, email, or payment details, unless you typed them into those fields.",
       ]],
       ["What we do not do", ["We do not sell your information, show ads, or use advertising trackers."]],
@@ -47,12 +47,12 @@ export const LEGAL = {
       ["The chef panel is simulated", ["An AI writes every review. The chefs on the panel are invented characters. No real chef takes part or endorses your menu, and any likeness to a real person is not intended. Reviews can be wrong, so use your own judgment."]],
       ["Practice money", ["Practice money is pretend money for planning. It has no cash value. It cannot be bought, sold, traded, given to someone else, or cashed out."]],
       ["Paying", [
-        "Panel reviews and Pro are single payments in US dollars. Nothing renews. The full price shows before you pay.",
-        "Panel reviews you bought do not expire. If a review fails, you get it back.",
-        "Pro lasts as long as we run Foodtruck Apollo. If we ever close it, we will give notice so you can download your work.",
+        "When selling starts, everything is free for 24 hours after you make an account. No card is needed for that.",
+        "After that, one payment in US dollars opens everything for one year. It never renews by itself. You can buy another year if you want one. The full price shows before you pay.",
+        "When your time runs out, you can still see and download your work, but you cannot change it until you buy a year. A year comes with 10 panel reviews, and unused ones stay on your account. If a review fails, you get it back. If we ever close Foodtruck Apollo, we will give notice so you can download your work.",
       ]],
       ["Refunds", [
-        "Our plan: ask within 14 days of paying and we will refund Pro, or a pack of reviews you have not started using. A refund removes what you bought.",
+        "Our plan: ask within 14 days of paying and we will refund your year. A refund ends the year and removes its reviews.",
         "Your receipt and card statement will say Link, which is part of Stripe. You can also ask Link for help with a payment or a refund.",
         "This does not take away any refund right the law gives you where you live.",
       ]],

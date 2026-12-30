@@ -32,7 +32,7 @@ def test_only_the_newest_versions_are_kept(client):
 
 def test_one_trucks_saves_never_push_out_another_trucks(client):
     asyncio.run(server.get_wallet(client.user_id))
-    asyncio.run(server.db.wallets.update_one({"user_id": client.user_id}, {"$set": {"pro": True}}))
+    asyncio.run(server.db.wallets.update_one({"user_id": client.user_id}, {"$set": {"paid_until": "2999-01-01T00:00:00+00:00"}}))
     second = client.post("/api/trucks", json={"name": "Second"}).json()["id"]
     save_layout(client, 111)
     save_layout(client, 222, second)
@@ -94,7 +94,7 @@ def test_permits_have_a_limit(client, monkeypatch):
 
 def test_the_business_plan_skips_payroll_saved_in_the_old_format(client):
     asyncio.run(server.get_wallet(client.user_id))
-    asyncio.run(server.db.wallets.update_one({"user_id": client.user_id}, {"$set": {"pro": True}}))
+    asyncio.run(server.db.wallets.update_one({"user_id": client.user_id}, {"$set": {"paid_until": "2999-01-01T00:00:00+00:00"}}))
     asyncio.run(server.db.payroll_plans.insert_one({
         "user_id": client.user_id, "created_at": "2100-01-01T00:00:00+00:00", "crew_schedule": [{"name": "Sample", "shifts": ["08:00"]}],
     }))

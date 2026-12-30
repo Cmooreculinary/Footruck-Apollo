@@ -105,8 +105,9 @@ The machine stops when idle and wakes on the next request.
 Secrets live on Fly, never in Git. The deploy workflow creates `JWT_SECRET` if it is missing.
 The shop is off, so Stripe keys are not needed yet; before switching it on, set `STRIPE_API_KEY`
 and `STRIPE_WEBHOOK_SECRET` with `fly secrets set --app bca-foodtruck-apollo-api`.
-One-time prices live in `SHOP_ITEMS`
-in `backend/server.py` and stay off sale until `SHOP_ENABLED=1`. Monthly plans are no longer sold.
+The one price ($12 for a year, one payment, no renewal) lives in `SHOP_ITEMS` in `backend/server.py`.
+`SHOP_ENABLED=1` puts it on sale and starts the 24-hour trial, asks for an account to use the tools, and
+makes saved work view-only when time runs out. Set `ANTHROPIC_API_KEY` first: the year includes panel reviews. Until then the free tools stay open. Monthly plans are no longer sold.
 Stripe Managed Payments must be switched on in the Stripe Dashboard first; it adds and files the sales tax.
 
 **Stripe webhook.** Point one endpoint at `/api/webhook/stripe`, set its API version to the one in

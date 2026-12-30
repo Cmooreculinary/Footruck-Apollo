@@ -2,8 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api";
 
-// Practice money, panel reviews and Pro: the account's when signed in, this device's when not.
+// Practice money, panel reviews and time left: the account's when signed in, this device's when not.
 // Null while loading.
+const CHANGED = "apollo:wallet";
+/** After a payment, every part of the screen that shows the wallet looks again. */
+export const walletChanged = () => window.dispatchEvent(new Event(CHANGED));
+
 export const useWallet = () => {
   const { user, loading } = useAuth();
   const [wallet, setWallet] = useState(null);
@@ -23,6 +27,8 @@ export const useWallet = () => {
   useEffect(() => {
     setWallet(null);
     reload();
+    window.addEventListener(CHANGED, reload);
+    return () => window.removeEventListener(CHANGED, reload);
   }, [reload]);
 
   return { wallet, setWallet, reload, error };

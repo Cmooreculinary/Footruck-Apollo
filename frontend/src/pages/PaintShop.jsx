@@ -898,7 +898,7 @@ const PaintShop = () => {
   const used = usedUpgrades(truckState);
   const toBuy = upgrades.filter((item) => used.includes(item.id) && !item.owned);
   const allCost = upgrades.reduce((sum, item) => sum + item.cost, 0);
-  const firstPurchase = wallet && !wallet.pro && !upgrades.some((item) => item.owned);
+  const firstPurchase = wallet && !wallet.everything && !upgrades.some((item) => item.owned);
   const hasName = Boolean(truckState.businessName.trim());
 
   return (
@@ -932,7 +932,7 @@ const PaintShop = () => {
       />
       <main>
       
-      {(wallet?.pro || truckChoice.trucks.length > 1) && (
+      {(wallet?.everything || truckChoice.trucks.length > 1) && (
         <div className="max-w-7xl mx-auto px-6 pt-5"><TruckPicker {...truckChoice} /></div>
       )}
 
@@ -959,8 +959,8 @@ const PaintShop = () => {
               <div data-testid="capital-balance">
                 <p className="flex flex-wrap items-center gap-x-2 text-sm font-semibold text-white">
                   <Coins className="h-4 w-4 shrink-0 text-[#F4793B]" aria-hidden="true" />
-                  {wallet.pro ? "Pro: every upgrade is included" : <span><span className="font-mono">{money(wallet.balance)}</span> left to spend</span>}
-                  {!wallet.pro && <span className="text-xs font-normal text-zinc-400">Practice money. Nothing is charged.</span>}
+                  {wallet.everything ? "Every upgrade is included" : <span><span className="font-mono">{money(wallet.balance)}</span> left to spend</span>}
+                  {!wallet.everything && <span className="text-xs font-normal text-zinc-400">Practice money. Nothing is charged.</span>}
                 </p>
                 {firstPurchase && (
                   <p className="mt-1 text-xs text-zinc-300" data-testid="all-upgrades-cost">

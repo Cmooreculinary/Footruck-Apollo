@@ -345,14 +345,13 @@ const Budget = () => {
   );
 };
 
-// Pro is not on sale: say so before anything else, with what can be used today.
-const NotYet = ({ onSale }) => (
-  <section className={cardClass} data-testid="pro-needed">
-    <h2 className="font-heading text-2xl font-bold">{onSale ? "This tool is part of Pro" : "Coming soon"}</h2>
+// Not open yet: say so before anything else, with what can be used today.
+const NotYet = () => (
+  <section className={cardClass} data-testid="budget-closed">
+    <h2 className="font-heading text-2xl font-bold">Coming soon</h2>
     <p className="mt-2 text-zinc-300">
-      Real Budget &amp; Business Plan {onSale ? "adds" : "will add"} up your one-time costs, monthly bills, cash and loan. You {onSale ? "see" : "will see"} what you still need to open, and your saved work {onSale ? "goes" : "will go"} into a business plan you can print for a lender.
+      Real Budget &amp; Business Plan will add up your one-time costs, monthly bills, cash and loan. You will see what you still need to open, and your saved work will go into a business plan you can print for a lender.
     </p>
-    {onSale ? <Link to="/pricing" className={`${primaryButton} mt-4`}>See Pro</Link> : <p className="mt-2 text-zinc-300">It is part of Pro, which is not on sale yet.</p>}
     <h3 className="mt-5 font-semibold text-white">What you can use today</h3>
     <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
       <Link to="/break-even" className={secondaryButton}>Break-Even</Link>
@@ -375,7 +374,7 @@ const StartupBudget = () => {
             <button type="button" className={secondaryButton} onClick={reload}>Try again</button>
           </div>
         ) : loading || !wallet ? <p role="status">Loading…</p>
-          : user && wallet.pro ? <Budget key={user.user_id} /> : <NotYet onSale={Boolean(service?.shop)} />}
+          : user && (wallet.everything || service.shop) ? <Budget key={user.user_id} /> : <NotYet />}
       </PageShell>
     </div>
   );

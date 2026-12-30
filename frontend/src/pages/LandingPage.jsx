@@ -18,8 +18,8 @@ const PITCH = "Paint your truck, fit out the kitchen, price your food and keep t
 // What a tool needs before it can be used, said on its card.
 const toolNote = (path, service, loading) => {
   if (loading) return "";
-  if (path === "/startup-budget") return service.shop ? "Part of Pro" : "Coming soon";
-  if (path === "/chef-panel") return service.panel ? "Needs an account" : "Coming soon";
+  if (path === "/startup-budget") return service.shop ? "" : "Coming soon";
+  if (path === "/chef-panel") return !service.panel ? "Coming soon" : service.shop ? "" : "Needs an account";
   return "";
 };
 
@@ -70,7 +70,8 @@ const LandingPage = () => {
             </div>
             {!loading && !known && (
               <p className="mt-3 text-sm text-zinc-400" data-testid="no-account-note">
-                No account needed. {service.accounts ? "Your work stays on this device until you make one." : "Your work stays on this device."}
+                {service.shop ? "Everything is free for 24 hours. You make an account, and no card is needed."
+                  : `No account needed. ${service.accounts ? "Your work stays on this device until you make one." : "Your work stays on this device."}`}
               </p>
             )}
           </div>
