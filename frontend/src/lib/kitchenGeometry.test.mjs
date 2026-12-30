@@ -126,7 +126,7 @@ test("a piece sticking out of a hood says by how much and which hood would cover
 test("waste tanks are compared with fresh tanks", () => {
   const waste = (...tanks) => checkKitchen(tanks.map((id, i) => piece(id, 0, 0, { id: `${i}`, place: "outside" })), van).find((check) => check.id === "waste")?.text || "";
   assert.match(waste("water_tank_fresh", "waste_tank_42"), /too small/);
-  assert.match(waste("water_tank_fresh", "waste_tank_65"), /California/);
+  assert.match(waste("water_tank_fresh", "waste_tank_65"), /California requires at least 75 gal.*food prep or ice/);
   assert.equal(waste("water_tank_fresh", "waste_tank_75"), "");
 });
 

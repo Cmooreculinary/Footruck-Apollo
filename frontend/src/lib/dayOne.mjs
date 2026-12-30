@@ -29,7 +29,7 @@ export const DAY_SCENARIOS = {
     choices: [
       { id: "A", text: "Light a burner to see if the gas is working.", result: "risky", outcome: "One flame or spark can set off gas that has built up inside the truck." },
       { id: "B", text: "Switch on the exhaust fan and start prep while it clears.", result: "risky", outcome: "Any switch can make a spark. Do not touch lights, fans or the generator." },
-      { id: "C", text: "Keep everyone out, close the tank valve if it is safe to reach, get well away, then call your propane company or 911.", result: "best", outcome: "No flames, no switches, everyone away. Nobody goes back in until your propane company or the fire department says it is safe." },
+      { id: "C", text: "Get everyone well away from the truck immediately. Call 911 from a safe distance.", result: "best", outcome: "No flames, no switches, everyone away. Nobody goes back in until your propane company or the fire department says it is safe." },
       { id: "D", text: "Go in and look for the leak yourself.", result: "risky", outcome: "Leaks are checked with the gas off and the air clear, by someone who knows how. Not by walking into the smell." },
     ],
     lesson: "Show every crew member where the tank valve is and how it closes. Do it before opening day.",
@@ -82,9 +82,9 @@ export const DAY_SCENARIOS = {
     setup: "Flames jump up from the fryer in the middle of the rush.",
     choices: [
       { id: "A", text: "Throw water on it.", result: "risky", outcome: "Water turns to steam in hot oil and throws burning grease everywhere. Never use water." },
-      { id: "B", text: "Pull the handle for the hood's fire system, get everyone out and call 911.", result: "best", outcome: "The hood system puts out the fire and shuts off the gas. The Class K extinguisher is the backup, after the hood system." },
+      { id: "B", text: "Sound the alarm, get everyone out and call 911. Activate the hood system on the way out if safe.", result: "best", outcome: "Stay out. Only trained crew with a clear exit can consider Class K if safe, after the alarm, emergency call and hood system." },
       { id: "C", text: "Carry the fryer or the pan outside.", result: "risky", outcome: "Never move burning oil. A spill burns people and spreads the fire." },
-      { id: "D", text: "Grab the Class K extinguisher first.", result: "ok", outcome: "Right extinguisher, wrong order. Pull the hood system first: it also cuts the gas." },
+      { id: "D", text: "Grab the Class K extinguisher first.", result: "risky", outcome: "Get everyone out. An extinguisher must never come before the alarm, emergency call and hood system." },
     ],
     lesson: "Have every crew member point to the pull handle, the extinguisher and the way out.",
   },
@@ -114,7 +114,7 @@ export const DAY_SCENARIOS = {
     choices: [
       { id: "A", text: "Put the lid on and put the whole pot in the fridge.", result: "risky", outcome: "A deep pot stays warm in the middle for hours, right where germs grow, and it warms up the rest of the fridge." },
       { id: "B", text: "Leave it out overnight to cool.", result: "risky", outcome: "By morning it has to be thrown away." },
-      { id: "C", text: "Split it into shallow pans, cool it in ice, and check it with a thermometer.", result: "best", outcome: "From 135°F down to 70°F within 2 hours, then to 41°F within 4 more. Label it with the date." },
+      { id: "C", text: "Split it into shallow pans, cool it in ice, and check it with a thermometer.", result: "best", outcome: "From 135°F down to 70°F within 2 hours, then to 41°F within 6 hours total. Label it with the date." },
       { id: "D", text: "Throw it out.", result: "ok", outcome: "Safe, but you paid for that chili. Cook a smaller last batch next time." },
     ],
     lesson: "Keep shallow pans, ice and a thermometer in the truck for closing time.",

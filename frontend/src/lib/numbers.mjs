@@ -79,11 +79,13 @@ export const parseAmount = (input, { min, max, whole = false, required = false }
 };
 
 /** Money to the cent, half up (halves move away from zero). 1.005 → 1.01 */
-export const roundMoney = (amount) => {
+export const moneyCents = (amount) => {
   // toPrecision first: 1.005 * 100 is 100.49999999999999 inside the computer.
   const cents = Math.round(Number((Math.abs(amount) * 100).toPrecision(15)));
-  return (amount < 0 && cents ? -cents : cents) / 100;
+  return amount < 0 && cents ? -cents : cents;
 };
+
+export const roundMoney = (amount) => moneyCents(amount) / 100;
 
 const missing = (value) => value === null || value === undefined || value === "" || !Number.isFinite(Number(value));
 

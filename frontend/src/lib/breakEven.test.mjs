@@ -107,3 +107,9 @@ test("what is left out is said plainly", () => {
   const items = notCounted(mine).join(". ");
   for (const words of ["Income tax", "sales tax", "own pay", "Packaging", "Card fees"]) assert.ok(items.includes(words), words);
 });
+
+test("fractional cents follow the same half-up rule as money displays", () => {
+  const result = analyzeBreakEven({ ...base, avgMenuPrice: 1.005, avgCostPerPlate: 1, fixedExpenses: 1 });
+  assert.equal(result.contributionMargin, 0.01);
+  assert.equal(result.breakEvenUnits, 100);
+});

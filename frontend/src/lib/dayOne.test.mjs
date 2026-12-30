@@ -30,3 +30,11 @@ test("an answer marked under the old wording of a question is asked again", () =
   // The cold-food question used to have "remake" as B. B is now "money back".
   assert.deepEqual(savedAnswers([{ scenario_id: 2, selected_answer: "B", is_correct: true }]), {});
 });
+
+test("emergency advice prioritizes evacuation and limits extinguisher use", () => {
+  const best = id => DAY_SCENARIOS[id].choices.find(choice => choice.result === "best");
+  assert.match(best(4).text, /away.*911/);
+  assert.match(best(7).outcome, /trained.*clear exit.*Class K/);
+  assert.equal(DAY_SCENARIOS[7].choices.find(choice => choice.id === "D").result, "risky");
+  assert.match(best(10).outcome, /6 hours total/);
+});

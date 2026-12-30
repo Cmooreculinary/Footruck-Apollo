@@ -68,10 +68,10 @@ RUN_API_TESTS=1 BACKEND_URL=http://localhost:8000 make test
 
 Optional integration test variables:
 
-- `TEST_SESSION_TOKEN` and `TEST_USER_ID`: session credentials for an existing
-  user; the `/api/auth/me` tests are skipped without them.
+- `TEST_SESSION_TOKEN` and `TEST_USER_ID`: session credentials for a disposable local test
+  user. The full paint suite requires simulated Pro access for its upgraded designs. Free accounts should refuse unowned upgrades. Never use a customer account.
 - `FRONTEND_URL`: frontend deployment URL; the truck image tests are skipped
-  without it because those PNGs are frontend static assets.
+  without it because those WebP files are frontend static assets.
 
 ## Deployment
 
