@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import sqlite3
 import threading
 import uuid
@@ -21,6 +22,30 @@ INDEXED_FIELDS = ("user_id", "email", "stripe_subscription_id", "session_id", "i
 
 class InvalidDocument(ValueError):
     """The document holds a number JSON cannot store, such as NaN or Infinity."""
+
+
+class InvalidText(InvalidDocument):
+    """Text holds half of a two-part character, which cannot be sent back to anyone."""
+
+
+_HALF_CHARACTER = re.compile("[\ud800-\udfff]")
+
+
+def _without_half_characters(value: Any) -> Any:
+    if isinstance(value, str):
+        return _HALF_CHARACTER.sub("\ufffd", value)
+    if isinstance(value, list):
+        return [_without_half_characters(item) for item in value]
+    if isinstance(value, dict):
+        return {_without_half_characters(key): _without_half_characters(item) for key, item in value.items()}
+    return value
+
+
+def _load(text: str) -> dict[str, Any]:
+    """A stored document. Ones saved before half characters were refused are made readable."""
+    document = json.loads(text)
+    # They are written as \udxxx escapes, so most documents need no second look.
+    return _without_half_characters(document) if "\\ud" in text else document
 
 
 @dataclass
@@ -192,6 +217,19 @@ class AsyncSQLiteDatabase:
     def __getitem__(self, collection_name: str) -> "AsyncSQLiteCollection":
         return AsyncSQLiteCollection(self.client, self.name, collection_name)
 
+    async def stored_bytes(self, collection_names: tuple[str, ...], user_id: str) -> int:
+        """How much one customer has stored. The JSON is plain ASCII, so characters are bytes."""
+        marks = ",".join("?" * len(collection_names))
+
+        def total():
+            return self.client._connection.execute(
+                f"SELECT COALESCE(SUM(LENGTH(document_json)), 0) FROM documents WHERE database_name = ? "
+                f"AND collection_name IN ({marks}) AND json_extract(document_json, '$.user_id') = ?",
+                (self.name, *collection_names, user_id),
+            ).fetchone()[0]
+
+        return await self.client._run(total)
+
     def __getattr__(self, collection_name: str) -> "AsyncSQLiteCollection":
         if collection_name.startswith("__"):
             raise AttributeError(collection_name)
@@ -219,7 +257,7 @@ class AsyncSQLiteCollection:
             where += " AND lower(json_extract(document_json, '$.email')) = lower(?)"
             params.append(email["$ignore_case"])
         rows = self.client._connection.execute(f"SELECT document_json FROM documents WHERE {where}", params)
-        return [document for document in (json.loads(text) for (text,) in rows) if _matches(document, query)]
+        return [document for document in (_load(text) for (text,) in rows) if _matches(document, query)]
 
     def _write(self, document: dict[str, Any]) -> str:
         stored = _to_jsonable(document)
@@ -229,6 +267,8 @@ class AsyncSQLiteCollection:
             text = json.dumps(stored, sort_keys=True, separators=(",", ":"), allow_nan=False)
         except ValueError as error:
             raise InvalidDocument(str(error)) from error
+        if "\\ud" in text and _without_half_characters(stored) != stored:
+            raise InvalidText("half of a two-part character")
         self.client._connection.execute(
             """
             INSERT OR REPLACE INTO documents

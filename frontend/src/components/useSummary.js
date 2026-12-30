@@ -8,7 +8,7 @@ let last = { owner: null, summary: undefined };
 
 /**
  * What the owner has saved, in short: { summary, status, retry }.
- * status: "loading", "ready", or "failed". When it failed, summary is what was seen last, if anything.
+ * status: "loading", "ready", or "failed". When it failed, error says why, and summary is what was seen last, if anything.
  */
 export const useSummary = () => {
   const { user, loading, authError } = useAuth();
@@ -20,8 +20,8 @@ export const useSummary = () => {
       const summary = await apiClient.getSummary();
       last = { owner, summary };
       if (isCurrent()) setState({ status: "ready", summary });
-    } catch {
-      if (isCurrent()) setState({ status: "failed", summary: last.owner === owner ? last.summary : undefined });
+    } catch (error) {
+      if (isCurrent()) setState({ status: "failed", error, summary: last.owner === owner ? last.summary : undefined });
     }
   }, [owner]);
 

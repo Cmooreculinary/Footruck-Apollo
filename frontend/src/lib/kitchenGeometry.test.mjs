@@ -120,7 +120,19 @@ test("a piece sticking out of a hood says by how much and which hood would cover
   const checks = checkKitchen([piece("griddle_36"), piece("hood_4ft")], van);
   const hood = checks.find((check) => check.id.startsWith("hood-"));
   assert.match(hood.text, /sticks out 2 in past the hood\. The Hood, 4 ft × 40 in, with fan would cover it/);
-  assert.ok(ids(checks).includes("fire"));
+});
+
+test("hot cooking gear without a hood fire system is listed with what inspectors ask for", () => {
+  const fire = (...equipment) => checkKitchen(equipment, van).find((check) => check.id === "fire");
+  assert.equal(fire(piece("fryer_single"), piece("hood_4ft", 0, 0, { id: "hood" })).level, "need");
+  assert.equal(fire(piece("convection_half")).level, "think");
+  assert.equal(fire(piece("fryer_single"), piece("hv-3", 0, 0, { place: "outside" })), undefined);
+  assert.equal(fire(piece("table_36")), undefined);
+});
+
+test("a freezer alone does not count as a fridge", () => {
+  const cold = (id) => ids(checkKitchen([piece(id)], van)).includes("cold");
+  assert.deepEqual(["reach_in_freezer", "undercounter_freezer", "undercounter_fridge_1"].map(cold), [true, true, false]);
 });
 
 test("waste tanks are compared with fresh tanks", () => {

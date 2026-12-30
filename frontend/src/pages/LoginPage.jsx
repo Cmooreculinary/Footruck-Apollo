@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { Truck, Eye, EyeOff, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
+import { ask } from "@/components/Ask";
 import Dialog from "@/components/Dialog";
 import LegalText from "@/components/LegalText";
 import MoveWork from "@/components/MoveWork";
@@ -10,9 +11,11 @@ import { fieldClass, primaryButton, secondaryButton } from "@/components/PageShe
 import SEO from "@/components/SEO";
 import RecoveryCode from "@/components/RecoveryCode";
 import SupportLink from "@/components/SupportLink";
+import { overlaysClosed } from "@/hooks/useBackToClose";
 import { LEGAL, LEGAL_DRAFT } from "@/config/legal";
 import { apiClient } from "@/lib/api";
 import { deviceStore } from "@/lib/deviceStore.mjs";
+import { drafts } from "@/lib/drafts.mjs";
 import { HOME_AFTER_SIGN_IN, safeNext } from "@/lib/nextPath.mjs";
 import { moveDeviceWork } from "@/lib/moveWork.mjs";
 import { pendingRecovery } from "@/lib/recoveryPending.mjs";
@@ -36,6 +39,16 @@ const firstProblem = (mode, { name, email, recoveryCode, password }) => {
 
 const deviceHasWork = () => {
   try { return deviceStore.hasWork(); } catch { return false; }
+};
+
+// Work saved here without an account may be someone else's: it never moves without being asked about.
+const askWhose = async () => {
+  const mine = await ask({
+    title: "Work on this device", text: "This device has work saved without an account. Is it yours?",
+    yes: "Yes, move it to my account", no: "No, leave it here",
+  });
+  await overlaysClosed();
+  return mine;
 };
 
 const Field = ({ id, label, hint, error, children }) => (
@@ -120,21 +133,24 @@ const LoginPage = () => {
           : await apiClient.resetPassword({ email: email.trim(), recovery_code: recoveryCode, new_password: password });
 
       const newAccount = mode === "register";
-      const waiting = deviceHasWork();
-      if (code) {
-        const entry = { code, userId: account.user_id, next, newAccount, wasReset: mode === "reset" };
-        pendingRecovery.set(entry);
-        setPending(entry);
+      const entry = code ? { code, userId: account.user_id, next, newAccount, wasReset: mode === "reset", mine: false } : null;
+      if (entry) pendingRecovery.set(entry); // kept before the question, in case the page is closed during it
+      const waiting = deviceHasWork() || drafts.unsaved("device").length > 0;
+      const mine = waiting && await askWhose();
+      const move = mine && deviceHasWork();
+      if (entry) {
+        pendingRecovery.set({ ...entry, mine });
+        setPending({ ...entry, mine });
       }
-      setAfter({ next, newAccount, step: !code && waiting ? "move" : "leave" });
-      completeSignIn({ ...account, has_recovery_code: Boolean(code) || undefined });
+      setAfter({ next, newAccount, step: !code && move ? "move" : "leave" });
+      completeSignIn({ ...account, has_recovery_code: Boolean(code) || undefined }, { takeDrafts: mine || !waiting });
       // While they write the code down, the work moves. Anything that needs a choice is asked next.
-      if (code && waiting) {
+      if (code && move) {
         moveDeviceWork(apiClient, deviceStore, { newAccount }).then((result) => {
           if (result.moved.length && !result.failed.length) toast.success("Your work from this device is now in your account");
         }).catch(() => {}); // Still on the device, and tried again after "I saved it".
       }
-      else if (!waiting && !code) navigate(next, { replace: true });
+      else if (!move && !code) navigate(next, { replace: true });
     } catch (error) {
       setProblem(["form", error.message || "That did not work. Please try again."]);
     } finally {
@@ -146,7 +162,7 @@ const LoginPage = () => {
     const goal = pending.next || HOME_AFTER_SIGN_IN;
     pendingRecovery.clear();
     setPending(null);
-    const move = Boolean(user) && deviceHasWork();
+    const move = Boolean(user) && Boolean(pending.mine) && deviceHasWork();
     // Remembered first, so the "already signed in" redirect below goes to the same place.
     setAfter({ next: goal, newAccount: pending.newAccount, step: move ? "move" : "leave" });
     if (!move) navigate(goal, { replace: true });
@@ -208,7 +224,7 @@ const LoginPage = () => {
       )}
 
       {mode === "register" && deviceHasWork() && (
-        <p className="mb-4 text-sm text-zinc-300" data-testid="work-comes-along">The work saved on this device comes with you into your account.</p>
+        <p className="mb-4 text-sm text-zinc-300" data-testid="work-comes-along">There is work saved on this device. We will ask before it goes into your account.</p>
       )}
 
       <form onSubmit={handleSubmit} noValidate className="space-y-4" aria-busy={busy}>

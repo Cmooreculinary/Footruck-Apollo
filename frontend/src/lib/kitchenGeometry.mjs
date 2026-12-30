@@ -501,6 +501,7 @@ export const findUncoveredHeat = (items) => {
   });
 };
 
+const LITTLE_GREASE = new Set(["convection_half", "convection_full", "pizza_deck", "ck-9", "pot_burner_18"]);
 const POWER = ["el-1", "el-2", "el-7", "el-8"];
 
 /**
@@ -526,6 +527,12 @@ export const checkKitchen = (items, interior, inside = true) => {
       text: anySize ? `${capital(equipment.must)}, the size you need` : equipment.name,
       find: anySize ? equipment.must.replace(/^an? /, "") : equipment.name,
     });
+  }
+
+  // Fire codes that cover food trucks ask for one over cooking that makes grease (International Fire Code 319.4).
+  // Ovens and stock pots alone may not need it, so for those it is only worth a thought.
+  if (has(isHot) && !has((piece) => piece.fireSystem)) {
+    checks.push({ id: "fire", level: has((piece) => isHot(piece) && !LITTLE_GREASE.has(piece.id)) ? "need" : "think", text: "A hood fire system, because you have hot cooking gear", find: "hood fire system" });
   }
 
   for (const item of items.filter((entry) => entry.place === "aside" && equipmentById(entry.equipmentId))) {
@@ -595,7 +602,6 @@ export const checkKitchen = (items, interior, inside = true) => {
   }
 
   if (!has((piece) => piece.cold)) think("cold", "Something to keep food cold.", "fridge");
-  if (has(isHot) && !has((piece) => piece.fireSystem)) think("fire", "A hood fire system, because you have hot cooking gear.", "hood fire system");
   if (has((piece) => piece.needs?.includes("gas")) && !has((piece) => piece.art === "propane")) think("gas", "Propane tanks for your gas equipment.", "propane tank");
   if (!has((piece) => POWER.includes(piece.id))) think("power", "A way to make power: a generator, battery or plug-in inlet.", "generator");
   return checks;

@@ -41,7 +41,7 @@ def test_a_recipe_is_updated_by_id_and_a_used_name_is_refused(client):
     assert client.put("/api/recipes/missing", json=RECIPE).status_code == 404
 
 
-def test_break_even_keeps_one_scenario_per_name_and_the_newest_twenty(client):
+def test_break_even_keeps_one_scenario_per_name_and_at_most_twenty(client):
     lines = [{"label": "Rent", "amount": 900}, {"label": "Gas", "amount": None}]
     client.post("/api/break-even", json={**BREAK_EVEN, "name": "Plan", "fixed_costs": lines})
     assert client.get("/api/break-even/latest").json()["fixed_costs"] == lines
@@ -50,10 +50,11 @@ def test_break_even_keeps_one_scenario_per_name_and_the_newest_twenty(client):
     for number in range(server.KEPT_SCENARIOS + 2):
         client.post("/api/break-even", json={**BREAK_EVEN, "name": f"S{number}"})
     listed = client.get("/api/break-even").json()
-    assert len(listed) == server.KEPT_SCENARIOS and listed[0]["name"] == "S21"
+    # "plan" takes one of the twenty places, so the last three are refused and nothing is dropped.
+    assert len(listed) == server.KEPT_SCENARIOS and listed[0]["name"] == "S18"
     assert client.delete(f"/api/break-even/{listed[0]['id']}").status_code == 200
     assert client.delete(f"/api/break-even/{listed[0]['id']}").status_code == 404
-    assert client.get("/api/break-even/latest").json()["name"] == "S20"
+    assert client.get("/api/break-even/latest").json()["name"] == "S17"
 
 
 def test_any_field_of_a_permit_can_be_edited(client):
