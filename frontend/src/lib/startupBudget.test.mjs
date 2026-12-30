@@ -86,3 +86,12 @@ test("a hood and a generator inside the kitchen estimate are not counted twice",
   assert.deepEqual(alreadyInKitchen(lines(9000, 900, 1200), kitchen), []); // their own number, not ours
   assert.deepEqual(alreadyInKitchen(lines(16340, 900, 1200), null), []);
 });
+
+test("percentage allowances round half cents up across a range of quotes", () => {
+  for (let cost = 1; cost <= 200; cost++) {
+    for (let percent = 1; percent <= 100; percent++) {
+      const result = analyzeBudget({ oneTime: [{ amount: cost / 100 }], monthly: [], contingencyPercent: percent });
+      assert.equal(result.contingency, Math.floor((cost * percent + 50) / 100) / 100);
+    }
+  }
+});

@@ -591,7 +591,7 @@ export const checkKitchen = (items, interior, inside = true) => {
     const sizes = `Your waste water tanks hold ${waste} gal and your fresh tanks ${fresh} gal.`;
     // Whole numbers, so that exactly 115% is not called too small.
     if (waste * 100 < fresh * 115) fix("waste", `${sizes} That is too small: plan on at least ${Math.ceil((fresh * 115) / 100)} gal of waste tank.`, { find: "waste water tank" });
-    else if (waste * 100 < fresh * 150) think("waste", `${sizes} That is fine in most states, but too small for California (${Math.ceil((fresh * 150) / 100)} gal).`, "waste water tank");
+    else if (waste * 100 < fresh * 150) think("waste", `${sizes} That meets the FDA Food Code 15% guideline. Check local rules, especially in California where you may need 50% extra (${Math.ceil((fresh * 150) / 100)} gal).`, "waste water tank");
   }
 
   if (!has((piece) => piece.cold)) think("cold", "Something to keep food cold.", "fridge");
