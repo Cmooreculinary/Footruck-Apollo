@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { ask } from '@/components/Ask';
 import { TOOLS } from '@/config/tools';
 import { apiClient } from '@/lib/api';
-import { drafts } from '@/lib/drafts.mjs';
+import { draftPaths, drafts } from '@/lib/drafts.mjs';
 import { signInPath } from '@/lib/nextPath.mjs';
 import { pendingRecovery } from '@/lib/recoveryPending.mjs';
 
@@ -32,14 +32,9 @@ const writeMarker = (marker) => {
 };
 
 const NO_SERVICE = { accounts: false, shop: false, panel: false };
-// Where each kind of unsaved change came from.
-const DRAFT_TOOLS = {
-  paint: '/paint-shop', kitchen: '/kitchen-builder', 'equipment-list': '/kitchen-outfitter', customers: '/target-customer', dish: '/signature-dish',
-  recipe: '/recipe-builder', 'break-even': '/break-even', payroll: '/payroll', permit: '/paper-trail', 'startup-budget': '/startup-budget',
-};
 const unsavedQuestion = (keys) => {
-  const paths = new Set(keys.map((key) => DRAFT_TOOLS[key.split(':')[0]]));
-  const names = TOOLS.filter((tool) => paths.has(tool.path)).map((tool) => tool.name);
+  const paths = draftPaths(keys);
+  const names = TOOLS.filter((tool) => paths.includes(tool.path)).map((tool) => tool.name);
   return {
     title: 'Sign out without saving?',
     text: `You have changes you have not saved${names.length ? ` in ${names.join(', ')}` : ''}. Signing out removes them from this browser.`,
@@ -161,9 +156,10 @@ export const AuthProvider = ({ children }) => {
     navigate(signInPath(location.pathname + location.search));
   };
 
-  const completeSignIn = useCallback((authenticatedUser) => {
+  // takeDrafts: the person said the unsaved work on this device is theirs, or there is none to ask about.
+  const completeSignIn = useCallback((authenticatedUser, { takeDrafts = false } = {}) => {
     authRequestVersion.current += 1;
-    drafts.move('device', authenticatedUser.user_id);
+    if (takeDrafts) drafts.move('device', authenticatedUser.user_id);
     signedIn(authenticatedUser);
     setLoading(false);
   }, [signedIn]);
@@ -191,8 +187,11 @@ export const AuthProvider = ({ children }) => {
     authError,
     // Signed in here before, and the session ran out or was ended from another device.
     sessionEnded: !loading && !user && marker?.active === false,
-    // Whose drafts to show. It stays put when a session ends by itself.
-    draftOwner: user?.user_id || marker?.user_id || 'device',
+    // Whose drafts to show. After a session ends by itself they are kept, but not shown until that
+    // person signs in again. While the server cannot be reached, they are still signed in.
+    draftOwner: user?.user_id || (marker?.active && marker.user_id) || 'device',
+    // Who was last signed in here, so that erasing this device reaches their unsaved changes too.
+    lastOwner: marker?.user_id,
     login,
     logout,
     checkAuth,

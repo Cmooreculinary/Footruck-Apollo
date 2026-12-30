@@ -345,6 +345,9 @@ const RecipeBuilder = () => {
     && Math.abs(record.cost_per_serving - cost.costPerServing) >= 0.005;
   const hasUnsavedNew = loaded && (openId === "new" || drafts.read(draftOwner, "recipe:new") !== undefined);
 
+  // The example, typed over and not saved, must stay reachable.
+  const hasUnsavedExample = loaded && drafts.read(draftOwner, "recipe:example") !== undefined;
+
   return (
     <PageShell path="/recipe-builder" wide intro="Write the recipe, price each ingredient, and see what a serving costs.">
       {loadError && (
@@ -358,12 +361,12 @@ const RecipeBuilder = () => {
         <div key={`${draftOwner}:${openId}`} className="space-y-4">
           <section className={cardClass}>
             <div className="flex flex-wrap items-end gap-2">
-              {(library.length > 0 || openId === "new") && (
+              {(library.length > 0 || openId === "new" || hasUnsavedExample) && (
                 <div className="min-w-0 flex-1 basis-48">
                   <label htmlFor="recipe-library" className="mb-1.5 block text-sm font-medium text-zinc-200">Open a recipe</label>
                   <select id="recipe-library" className={fieldClass} value={openId} disabled={busy} onChange={(event) => open(event.target.value)} data-testid="recipe-library">
                     {hasUnsavedNew && <option value="new">New recipe (not saved)</option>}
-                    {openId === "example" && <option value="example">Example recipe</option>}
+                    {(openId === "example" || hasUnsavedExample) && <option value="example">{hasUnsavedExample ? "Example recipe (not saved)" : "Example recipe"}</option>}
                     {!record && openId !== "new" && openId !== "example" && <option value={openId}>{form.name || "Unsaved recipe"}</option>}
                     {library.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                   </select>

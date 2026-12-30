@@ -49,7 +49,7 @@ const SavedWhere = ({ empty }) => {
     <div className="text-sm text-zinc-400" data-testid="saved-where">
       {empty ? (
         <p>
-          <strong className="font-semibold text-zinc-200">No account needed.</strong> Your work is saved on this device as you go.
+          <strong className="font-semibold text-zinc-200">No account needed.</strong> Your work stays on this device when you save it.
           {service?.accounts && <> Have an account? <Link to={signInPath("/dashboard")} className={textLink}>Sign in to see your plan</Link></>}
         </p>
       ) : (
@@ -72,7 +72,7 @@ const SavedWhere = ({ empty }) => {
 };
 
 const Dashboard = () => {
-  const { summary, status, retry } = useSummary();
+  const { summary, status, error, retry } = useSummary();
   const { sessionEnded } = useAuth();
   const steps = planSteps(summary, localDate());
   const done = steps.filter((step) => step.done).length;
@@ -89,7 +89,8 @@ const Dashboard = () => {
         {status === "failed" && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/40 bg-amber-400/10 p-4 text-sm" data-testid="plan-not-loaded">
             <p className="min-w-0 flex-1 basis-56">
-              <strong className="font-semibold">{summary ? "This may be out of date." : "We could not load your plan."}</strong> Your saved work is safe. Check your connection, then try again.
+              <strong className="font-semibold">{summary ? "This may be out of date." : "We could not load your plan."}</strong>{" "}
+              {error?.device ? error.message : "Your saved work is safe. Check your connection, then try again."}
             </p>
             <button type="button" onClick={retry} className={secondaryButton}>Try again</button>
           </div>

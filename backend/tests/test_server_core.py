@@ -120,6 +120,9 @@ class FakeDB:
     def __init__(self):
         self._collections = {}
 
+    async def stored_bytes(self, collection_names, user_id):
+        return 0
+
     def __getattr__(self, name):
         if name not in self._collections:
             self._collections[name] = FakeCollection()

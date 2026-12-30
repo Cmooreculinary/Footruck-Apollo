@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { STARTING_CAPITAL, TRUCK_UPGRADES } from "../config/upgrades.js";
 import { ApiClient, SESSION_ENDED, SIGNED_OUT } from "./api.js";
-import { createDeviceStore, DEVICE_KEY, STORE_BLOCKED, STORE_DAMAGED, STORE_FULL } from "./deviceStore.mjs";
+import { createDeviceStore, DEVICE_KEY, STORE_BLOCKED, STORE_DAMAGED, STORE_FULL, restoreQuestion } from "./deviceStore.mjs";
 import { memoryStorage } from "./testStorage.mjs";
 
 const signedOut = () => {
@@ -87,19 +87,22 @@ test("recipes update by id and refuse a used name unless told to replace", async
   await assert.rejects(api.deleteRecipe(first.id), status(404));
 });
 
-test("break-even keeps one per name, newest twenty, with optional fixed-cost lines", async () => {
+test("break-even keeps one per name, at most twenty, with optional fixed-cost lines", async () => {
   const { api } = signedOut();
   const lines = [{ label: "Rent", amount: 900 }, { label: "Gas", amount: null }];
   await api.saveBreakEvenScenario({ ...BREAK_EVEN, fixed_costs: lines });
   assert.deepEqual((await api.getLatestBreakEven()).fixed_costs, lines);
   await api.saveBreakEvenScenario({ ...BREAK_EVEN, name: " plan ", fixed_expenses: 7 });
   assert.deepEqual((await api.getBreakEvenScenarios()).map((item) => item.fixed_expenses), [7]);
-  for (let number = 0; number < 22; number += 1) await api.saveBreakEvenScenario({ ...BREAK_EVEN, name: `S${number}` });
+  for (let number = 1; number < 20; number += 1) await api.saveBreakEvenScenario({ ...BREAK_EVEN, name: `S${number}` });
+  await assert.rejects(api.saveBreakEvenScenario({ ...BREAK_EVEN, name: "S20" }), status(409, /^You can keep 20 versions\. Delete one to add another\.$/));
   const listed = await api.getBreakEvenScenarios();
-  assert.equal(listed.length, 20);
-  assert.equal(listed[0].name, "S21");
-  await api.deleteBreakEvenScenario(listed[0].id);
-  assert.equal((await api.getLatestBreakEven()).name, "S20");
+  assert.deepEqual([listed.length, listed[0].name, listed.at(-1).name], [20, "S19", " plan "], "nothing was deleted");
+  await api.saveBreakEvenScenario({ ...BREAK_EVEN, name: "PLAN", fixed_expenses: 9 }); // replacing still works
+  assert.equal((await api.getBreakEvenScenarios()).length, 20);
+  await api.deleteBreakEvenScenario((await api.getLatestBreakEven()).id);
+  assert.equal((await api.getLatestBreakEven()).name, "S19");
+  await api.saveBreakEvenScenario({ ...BREAK_EVEN, name: "S20" });
 });
 
 test("payroll, permits, batches, checklist, training and practice behave like the server", async () => {
@@ -256,4 +259,16 @@ test("when a session ends by itself, the message says what happened to the work"
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test("before a copy is put on the device, the question counts what cannot be read", () => {
+  const copy = (recipes) => JSON.stringify({ app: "foodtruck-apollo", data: { recipes } });
+  const good = copy([RECIPE]);
+  const partly = copy([RECIPE, { ...RECIPE, name: "Bad", batch_yield: 0 }]);
+  assert.equal(restoreQuestion(good, false), null);
+  assert.equal(restoreQuestion(good, true).text, "It replaces the work that is on this device now.");
+  assert.equal(restoreQuestion(partly, false).text, "Items in the copy that cannot be read: 1. They will be left out.");
+  assert.match(restoreQuestion(partly, true).text, /^It replaces .* cannot be read: 1\./);
+  assert.equal(restoreQuestion(copy([]), true), null); // restore() refuses it and says why
+  assert.throws(() => restoreQuestion("hello", true), /not a Foodtruck Apollo copy/);
 });

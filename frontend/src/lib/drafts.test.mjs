@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createDrafts, DRAFT_FAILED, same } from "./drafts.mjs";
+import { createDrafts, DRAFT_FAILED, draftPaths, same } from "./drafts.mjs";
 import { memoryStorage } from "./testStorage.mjs";
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -167,4 +167,8 @@ test("saving over another one leaves nothing unsaved there", () => {
   drafts.write("device", "payroll:north", { rate: 29 });
   drafts.follow("device", "payroll:new", "payroll:north", "newest north");
   assert.deepEqual(drafts.unsaved("device"), []);
+});
+
+test("unsaved changes name the tools they are in, each once", () => {
+  assert.deepEqual(draftPaths(["break-even:summer", "break-even:winter", "permit:new", "kitchen:first", "unknown"]), ["/break-even", "/paper-trail", "/kitchen-builder"]);
 });

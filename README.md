@@ -111,9 +111,62 @@ Stripe Managed Payments must be switched on in the Stripe Dashboard first; it ad
 
 **Stripe webhook.** Point one endpoint at `/api/webhook/stripe`, set its API version to the one in
 `stripe.api_version` for the pinned SDK, and send these events: `checkout.session.completed`,
-`checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `charge.refunded`,
+`checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded`,
 `charge.dispute.closed`, `customer.subscription.updated`, `customer.subscription.deleted`,
 `invoice.payment_succeeded`, `invoice.payment_failed`.
 
 **Before changing to a key from another Stripe account,** make sure nobody is still paying through the old one.
 A key only sees its own account, so with the new key an old subscriber's Cancel button cannot stop their charges.
+
+## Back up and restore
+
+Everything customers saved is in one file on the server: `/var/data/footruck_apollo.sqlite3`.
+**Never copy that file by hand while the app is running.** The copy can be damaged and look fine.
+Use `scripts/backup_database.py`, which makes a whole copy even while people are saving.
+
+The Fly commands below have **not been run**, because the server is not switched on yet. Try a full
+backup and restore once, right after it goes live, and correct these steps if a command differs.
+You need the `fly` tool, signed in, and a terminal open in this project's folder.
+
+### Make a backup
+
+1. Wake the server: open the website's address followed by `/api/` in a browser.
+2. Send the script to the server. Run `fly ssh sftp shell --app bca-foodtruck-apollo-api`, type
+   `put scripts/backup_database.py /tmp/backup_database.py`, then press Ctrl+D.
+3. Make the copy:
+   `fly ssh console --app bca-foodtruck-apollo-api -C "python /tmp/backup_database.py /var/data/footruck_apollo.sqlite3 --dir /var/data/backups"`
+   It prints the new file's name, the number of rows, and a long code (SHA-256). Keep all three.
+4. Copy it off the server, putting the real file name in place of `NAME`:
+   `fly ssh sftp get /var/data/backups/NAME NAME --app bca-foodtruck-apollo-api`
+5. Prove the copy: `python3 scripts/backup_database.py --check NAME`.
+   It must say `integrity ok`, with the same row count and code as step 3.
+6. Remove the copy from the server, so it does not fill the disk:
+   `fly ssh console --app bca-foodtruck-apollo-api -C "rm /var/data/backups/NAME"`
+
+The file holds customers' personal details. Keep it somewhere private, never in this project or on GitHub.
+
+### Restore a backup
+
+Anything saved after the backup was made will be gone. Accounts deleted since then come back and
+must be deleted again, and password changes since then are undone.
+
+1. Check the backup first: `python3 scripts/backup_database.py --check NAME`. Stop if it fails.
+2. Make a backup of the server as it is now (above), in case you need to go back.
+3. Find the machine's ID: `fly machine list --app bca-foodtruck-apollo-api`. There is only one.
+4. Stop the app but leave the machine on, putting the ID in place of `ID`:
+   `fly machine update ID --command "sleep 3600" --skip-health-checks --app bca-foodtruck-apollo-api`
+   The website cannot save or sign in until step 7. If the machine stops on its own, run
+   `fly machine start ID --app bca-foodtruck-apollo-api`.
+5. Send the backup: run `fly ssh sftp shell --app bca-foodtruck-apollo-api`, type
+   `put NAME /var/data/restore.sqlite3`, then press Ctrl+D.
+6. Open a terminal on the server with `fly ssh console --app bca-foodtruck-apollo-api`, run these
+   one at a time, then type `exit`. The old files are set aside, not deleted.
+   - `cd /var/data`
+   - `mv footruck_apollo.sqlite3 before-restore.sqlite3`
+   - `mv footruck_apollo.sqlite3-journal before-restore.sqlite3-journal` (saying there is no such
+     file is fine. If there is one, it must be moved, or it will damage the restored copy.)
+   - `mv restore.sqlite3 footruck_apollo.sqlite3`
+7. Start the app again: in GitHub, run the **Deploy backend to Fly.io** workflow.
+8. Sign in on the website and check that saved work is there. Once it is, remove the
+   `before-restore` files.
+

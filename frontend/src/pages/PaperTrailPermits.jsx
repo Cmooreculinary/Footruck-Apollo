@@ -242,7 +242,7 @@ const PaperTrailPermits = () => {
               <h2 className="font-heading text-3xl">{summary.approved} of {summary.total} approved</h2>
               {summary.overdue > 0 && <p className="font-bold text-red-300">{summary.overdue} past due</p>}
               <p className="break-words text-sm text-zinc-300">
-                {next ? `Coming up: ${next.name}, ${formatDate(next.due_date)}` : summary.open ? "No coming dates. Tap an entry to add one." : "Everything on your list is approved."}
+                {next ? `Coming up: ${next.name}, ${formatDate(next.due_date)}` : summary.open ? "No coming dates. Tap an entry to add one." : "Everything on your list is approved. Most permits run out after a while, and we do not remind you. Write down each renewal date."}
               </p>
               <NextStep className="text-sm" />
             </section>
