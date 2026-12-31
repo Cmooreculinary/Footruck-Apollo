@@ -125,8 +125,13 @@ Everything customers saved is in one file on the server: `/var/data/footruck_apo
 **Never copy that file by hand while the app is running.** The copy can be damaged and look fine.
 Use `scripts/backup_database.py`, which makes a whole copy even while people are saving.
 
-The Fly commands below have **not been run**, because the server is not switched on yet. Try a full
-backup and restore once, right after it goes live, and correct these steps if a command differs.
+**The easy way:** GitHub, Actions, **Back up Foodtruck Apollo**, Run workflow. It copies the live data,
+proves the copy opens and saves in a fresh server (`scripts/restore_drill.py`), and keeps the newest
+three copies in `/var/data/backups` on the server. They share a disk with the live data, so they do
+not help if that disk is lost; Fly's own daily snapshots, listed at the end of the run, are for that.
+For a copy kept somewhere else, use the steps below.
+
+The Fly commands below have **not been run by hand** yet. Correct these steps if a command differs.
 You need the `fly` tool, signed in, and a terminal open in this project's folder.
 
 ### Make a backup
