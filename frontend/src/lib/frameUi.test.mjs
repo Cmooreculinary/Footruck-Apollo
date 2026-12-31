@@ -58,7 +58,7 @@ test("Getting Started is gone and its old address goes to the home screen", () =
   }
   const sitemap = read("..", "public", "sitemap.xml");
   assert.equal(sitemap.includes("dream-kitchen"), false);
-  for (const { path } of [...SECTIONS, ...TOOLS]) assert.ok(sitemap.includes(`apollo.bcappz.com${path}</loc>`), path);
+  for (const { path } of [...SECTIONS, ...TOOLS]) assert.ok(sitemap.includes(`foodtruckapollo.pages.dev${path}</loc>`), path);
 });
 
 // Words a person can read: text between tags, and any string with a space in it (ids and class hooks have none).

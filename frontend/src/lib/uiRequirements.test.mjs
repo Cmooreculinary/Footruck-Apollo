@@ -175,9 +175,9 @@ test("Deploy hosts are not hard-coded to Render and sitemap uses one domain", ()
   const robots = readSource("public", "robots.txt");
 
   assert.equal(/onrender/i.test(sitemap + robots), false);
-  assert.ok(robots.includes("https://apollo.bcappz.com/sitemap.xml"));
+  assert.ok(robots.includes("https://foodtruckapollo.pages.dev/sitemap.xml"));
   const hosts = new Set([...sitemap.matchAll(/<loc>(https:\/\/[^/]+)/g)].map((match) => match[1]));
-  assert.deepEqual([...hosts], ["https://apollo.bcappz.com"]);
+  assert.deepEqual([...hosts], ["https://foodtruckapollo.pages.dev"]);
 });
 
 test("Help / Contact link reads VITE_SUPPORT_URL with a bcappz.com fallback, in the footer and on pricing", () => {

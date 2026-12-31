@@ -5,6 +5,8 @@
 //   assets mode: by wrangler, with the built site bundled (binding ASSETS).
 //   bridge mode: through the Cloudflare API with no assets. Files are read from the KV
 //                namespace SITE_KV, filled on first use from STATIC_ORIGIN/STATIC_REF.
+//                Used by the Worker footruck-apollo and, as _worker.js, by the Pages project
+//                foodtruckapollo.
 // PREVIEW="1" asks search engines to stay away.
 // One self-contained module: no imports, no build step.
 
@@ -211,7 +213,8 @@ async function route(request, env, ctx) {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return text(405, "Method not allowed", { Allow: "GET, HEAD" });
   }
-  if (env.ASSETS) return env.ASSETS.fetch(request);
+  // Cloudflare Pages always adds ASSETS, so STATIC_REF decides.
+  if (env.ASSETS && !env.STATIC_REF) return env.ASSETS.fetch(request);
   return serveFromBridge(request, env, ctx, url);
 }
 

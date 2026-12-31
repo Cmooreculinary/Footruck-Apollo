@@ -86,7 +86,11 @@ every free tool signed out, and their work is kept in their own browser. It is d
   on first use from `STATIC_ORIGIN` at the commit `STATIC_REF`. That commit must hold the
   built files and an `asset-manifest.json` listing them.
 
-Preview address: https://footruck-apollo.cmoorenigeria.workers.dev
+Public address: https://foodtruckapollo.pages.dev (Cloudflare Pages project `foodtruckapollo`, with
+`edge/worker.js` uploaded as `_worker.js`). The first address,
+https://footruck-apollo.cmoorenigeria.workers.dev, still works. Both read the same built files, so
+change `STATIC_REF` in both. They share accounts, but work saved without an account stays on the
+address where it was made.
 
 The server is the Fly.io app `bca-foodtruck-apollo-api` (org `blue-collar-appz`), deployed by
 the manual `Deploy backend to Fly.io` workflow. The deploy needs only the `FLY_API_TOKEN`

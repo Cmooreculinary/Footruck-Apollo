@@ -1,7 +1,7 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://apollo.bcappz.com/sitemap.xml
+Sitemap: https://foodtruckapollo.pages.dev/sitemap.xml
 
 # Block indexing of API routes
 Disallow: /api/
