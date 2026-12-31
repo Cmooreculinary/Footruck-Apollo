@@ -588,7 +588,7 @@ export const checkKitchen = (items, interior, inside = true) => {
     const problem = out === null ? `${the(item)} has no hood over it.` : `${the(item)} sticks out ${out} in past the hood.`;
     let remedy = " No one hood on our list is big enough; ask a hood installer.";
     if (bigEnough) remedy = " Move the hood or this piece so it is fully underneath.";
-    else if (suggestion) remedy = ` The ${suggestion.name} would cover it.`;
+    else if (suggestion) remedy = ` The ${suggestion.name} would cover it. Many rules want a hood to reach 6 in past the gear on each open side, so you may need a bigger one. Ask your hood installer.`;
     fix(`hood-${item.id}`, problem + remedy, { pieceId: item.id, ...(!bigEnough && suggestion && { find: suggestion.name, add: out === null ? "Add a hood" : "Add that hood" }) });
   }
 

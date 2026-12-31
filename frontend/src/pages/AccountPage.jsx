@@ -191,6 +191,9 @@ const LeftOnDevice = ({ startMoving = false }) => {
   const [device, setDevice] = useState(readDevice);
   const [moving, setMoving] = useState(startMoving);
   if (!moving && !device.hasWork && !device.unsaved.length) return null;
+  // Changes the account also has unsaved work for do not move, so say why they are still here.
+  const clashPaths = draftPaths(drafts.clashes("device", user.user_id));
+  const clashNames = TOOLS.filter((tool) => clashPaths.includes(tool.path)).map((tool) => tool.name);
   // Asking for the work to be moved says it is theirs, so what was not saved yet comes too.
   const move = () => {
     drafts.move("device", user.user_id);
@@ -204,6 +207,7 @@ const LeftOnDevice = ({ startMoving = false }) => {
         <>
           <DeviceList items={device.items} />
           {device.unsaved.length > 0 && <p className="mt-3 text-sm text-zinc-300">Changes not saved yet: {device.unsaved.map((tool) => tool.name).join(", ")}.</p>}
+          {clashNames.length > 0 && <p className="mt-3 text-sm text-zinc-300">Your account already has unsaved changes in {clashNames.join(", ")}. Save those first. Until then, these stay on this device.</p>}
           <div className="mt-4 flex flex-wrap gap-3">
             <button type="button" className={primaryButton} onClick={move} data-testid="move-work-btn">Move it into my account</button>
             <button type="button" className={`${secondaryButton} !border-red-500/50 !text-red-300`} onClick={async () => { if (await eraseDevice(["device"])) setDevice(readDevice()); }}>Erase it from this device</button>

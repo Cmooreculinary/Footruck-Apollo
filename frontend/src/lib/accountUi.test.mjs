@@ -19,3 +19,13 @@ test("Account can copy, restore and erase what is on the device, and reports a s
     assert.ok(account.includes(words), words);
   }
 });
+
+test("signing in says so when unsaved work stays on the device, and Account explains why", () => {
+  const auth = source("contexts/AuthContext.jsx");
+  // What move() hands back is what stayed. Dropping it would bring back a silent loss.
+  assert.match(auth, /const stayed = takeDrafts \? drafts\.move\('device', authenticatedUser\.user_id\) : \[\];/);
+  assert.match(auth, /if \(stayed\.length\) \{\s*const notice = stayedNotice\(toolNames\(stayed\)\);\s*toast\.warning\(notice\.title, \{ description: notice\.text/);
+  const account = source("pages/AccountPage.jsx");
+  assert.match(account, /drafts\.clashes\("device", user\.user_id\)/);
+  assert.match(account, /\{clashNames\.length > 0 && <p[^>]*>Your account already has unsaved changes in \{clashNames\.join\(", "\)\}\. Save those first\. Until then, these stay on this device\.<\/p>\}/);
+});

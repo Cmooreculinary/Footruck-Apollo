@@ -190,7 +190,7 @@ export const EQUIPMENT = [
   { id: "el-9", cat: "power", tier: "low", art: "floodlight", name: "Outside Flood Lights (2)", price: 200, low: 152, high: 254, level: "off", what: "Lights the line and your sign after dark." },
 
   // Pans & Tools
-  { id: "sw-8", cat: "tools", tier: "low", art: "thermometer", must: true, name: "Thermometers: 2 probes, 2 for fridges", price: 60, low: 26, high: 70, what: "Tells you food is safe: cold at 41°F or less, hot at 135°F or more.", tip: "Inspectors ask to see one." },
+  { id: "sw-8", cat: "tools", tier: "low", art: "thermometer", must: true, name: "Thermometers: 2 probes, 2 for fridges", price: 60, low: 26, high: 70, what: "For holding food: cold at 41°F or less, hot at 135°F or more. Cooking needs more heat.", tip: "Inspectors ask to see one." },
   { id: "first_aid", cat: "tools", tier: "low", art: "firstaid", name: "First Aid Kit", price: 35, low: 19, high: 127, what: "Burn gel, bandages and gloves for cuts and burns.", tip: "Bright blue bandages are easy to spot if one falls into food.", words: "bandage burn cut safety medical" },
   { id: "sw-1", cat: "tools", tier: "low", art: "knives", name: "Knife Set, 18 to 23 pieces", price: 140, low: 106, high: 175, what: "The basic blades for a small kitchen.", words: "knives" },
   { id: "sw-5", cat: "tools", tier: "top", art: "knives", name: "Japanese Knife Set, 7 pieces", price: 450, low: 379, high: 579, what: "Sharper and lighter, for fish and fine cuts.", tip: "They chip if you treat them rough.", words: "knives sushi" },

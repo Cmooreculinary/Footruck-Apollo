@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { ask } from '@/components/Ask';
 import { TOOLS } from '@/config/tools';
 import { apiClient } from '@/lib/api';
-import { draftPaths, drafts } from '@/lib/drafts.mjs';
+import { draftPaths, drafts, stayedNotice } from '@/lib/drafts.mjs';
 import { signInPath } from '@/lib/nextPath.mjs';
 import { pendingRecovery } from '@/lib/recoveryPending.mjs';
 
@@ -32,9 +32,13 @@ const writeMarker = (marker) => {
 };
 
 const NO_SERVICE = { accounts: false, shop: false, panel: false };
-const unsavedQuestion = (keys) => {
+// The names of the tools those unsaved changes are in.
+const toolNames = (keys) => {
   const paths = draftPaths(keys);
-  const names = TOOLS.filter((tool) => paths.includes(tool.path)).map((tool) => tool.name);
+  return TOOLS.filter((tool) => paths.includes(tool.path)).map((tool) => tool.name);
+};
+const unsavedQuestion = (keys) => {
+  const names = toolNames(keys);
   return {
     title: 'Sign out without saving?',
     text: `You have changes you have not saved${names.length ? ` in ${names.join(', ')}` : ''}. Signing out removes them from this browser.`,
@@ -159,9 +163,14 @@ export const AuthProvider = ({ children }) => {
   // takeDrafts: the person said the unsaved work on this device is theirs, or there is none to ask about.
   const completeSignIn = useCallback((authenticatedUser, { takeDrafts = false } = {}) => {
     authRequestVersion.current += 1;
-    if (takeDrafts) drafts.move('device', authenticatedUser.user_id);
+    const stayed = takeDrafts ? drafts.move('device', authenticatedUser.user_id) : [];
     signedIn(authenticatedUser);
     setLoading(false);
+    // Say so, or what was typed while signed out would seem to be gone.
+    if (stayed.length) {
+      const notice = stayedNotice(toolNames(stayed));
+      toast.warning(notice.title, { description: notice.text, duration: 20000 });
+    }
   }, [signedIn]);
 
   // False when still signed in: the person changed their mind, or the server did not hear us.

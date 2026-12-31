@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { equipmentById } from "../config/equipment.js";
+import { analyzeBreakEven } from "./breakEven.mjs";
 import {
   MONTHLY_LINES, alreadyInKitchen, analyzeBudget, breakEvenWithBills, countsTruckTwice, linesFromBreakEven, monthlyLoanPayment, platesToCoverMonth,
 } from "./startupBudget.mjs";
@@ -85,4 +86,50 @@ test("a hood and a generator inside the kitchen estimate are not counted twice",
   assert.deepEqual(alreadyInKitchen(lines(16340, null, 0), kitchen), []);
   assert.deepEqual(alreadyInKitchen(lines(9000, 900, 1200), kitchen), []); // their own number, not ours
   assert.deepEqual(alreadyInKitchen(lines(16340, 900, 1200), null), []);
+});
+
+test("a half-cent price gives the same plates a month here as in Break-Even", () => {
+  const numbers = { avg_menu_price: 37.285, avg_cost_per_plate: 18.66, operating_days: 20 };
+  assert.deepEqual(platesToCoverMonth(1863, numbers), { plates: 100, perDay: 5 });
+  const breakEven = analyzeBreakEven({
+    fixedExpenses: 1863, avgMenuPrice: numbers.avg_menu_price, avgCostPerPlate: numbers.avg_cost_per_plate,
+    operatingDays: numbers.operating_days, avgCustomersPerDay: 10,
+  });
+  assert.equal(breakEven.breakEvenUnits, 100);
+});
+
+test("surprises money and the cash reserve round a half cent up, like every other amount", () => {
+  const empty = { oneTime: [], monthly: [], contingencyPercent: 0, reserveMonths: 0, ownCash: null, loanAmount: null, loanRatePercent: null, loanMonths: null };
+  // 14.5% of $29,129 is $4,223.705. Inside the computer the sum comes out a hair under the half.
+  const surprises = analyzeBudget({ ...empty, oneTime: [{ label: "Truck", amount: 29129 }], contingencyPercent: 14.5 });
+  assert.equal(surprises.contingency, 4223.71);
+  assert.equal(surprises.needed, 33352.71);
+  assert.equal(analyzeBudget({ ...empty, oneTime: [{ label: "Truck", amount: 457 }], contingencyPercent: 14.5 }).contingency, 66.27);
+  // 2.3 months of $1,000.05 is $2,300.115.
+  const reserve = analyzeBudget({ ...empty, monthly: [{ label: "Bills", amount: 1000.05 }], reserveMonths: 2.3 });
+  assert.equal(reserve.reserve, 2300.12);
+  assert.equal(reserve.needed, 2300.12);
+  assert.equal(analyzeBudget({ ...empty, monthly: [{ label: "Bills", amount: 1638.45 }], reserveMonths: 6.1 }).reserve, 9994.55);
+  // Amounts that are not on a half stay where they were.
+  assert.equal(analyzeBudget({ ...empty, oneTime: [{ label: "Truck", amount: 60000 }], contingencyPercent: 10 }).contingency, 6000);
+  assert.equal(analyzeBudget({ ...empty, monthly: [{ label: "Bills", amount: 1830.33 }], reserveMonths: 3 }).reserve, 5490.99);
+});
+
+test("surprises money and the cash reserve match whole-number arithmetic for every half percent and tenth of a month", () => {
+  const empty = { oneTime: [], monthly: [], contingencyPercent: 0, reserveMonths: 0, ownCash: null, loanAmount: null, loanRatePercent: null, loanMonths: null };
+  const halfUp = (top, bottom) => Number((2n * top + bottom) / (2n * bottom)); // nearest whole number, halves up
+  const wrong = [];
+  for (let tenths = 5; tenths <= 1000; tenths += 5) {
+    for (let cents = 5; cents <= 9_000_000; cents += 30_011) {
+      const got = analyzeBudget({ ...empty, oneTime: [{ label: "x", amount: cents / 100 }], contingencyPercent: tenths / 10 }).contingency;
+      if (Math.round(got * 100) !== halfUp(BigInt(cents) * BigInt(tenths), 1000n)) wrong.push(["surprises", tenths / 10, cents / 100, got]);
+    }
+  }
+  for (let tenths = 1; tenths <= 240; tenths += 1) {
+    for (let cents = 5; cents <= 3_000_000; cents += 10_010) { // every total here ends in 5 cents, so odd tenths land on a half
+      const got = analyzeBudget({ ...empty, monthly: [{ label: "x", amount: cents / 100 }], reserveMonths: tenths / 10 }).reserve;
+      if (Math.round(got * 100) !== halfUp(BigInt(cents) * BigInt(tenths), 10n)) wrong.push(["reserve", tenths / 10, cents / 100, got]);
+    }
+  }
+  assert.deepEqual(wrong.slice(0, 5), []);
 });

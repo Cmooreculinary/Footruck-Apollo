@@ -1,12 +1,11 @@
 import { equipmentById } from "../config/equipment.js";
-import { BILLS, billsTotal, fromScenario, isYearly, monthlyOf, toScenario } from "./breakEven.mjs";
+import { BILLS, billsTotal, cents, fromScenario, isYearly, monthlyOf, toScenario } from "./breakEven.mjs";
 import { roundMoney } from "./numbers.mjs";
 
 const amount = (value) => {
   const number = Number(value);
   return Number.isFinite(number) && number > 0 ? number : 0;
 };
-const cents = (value) => Math.round(amount(value) * 100);
 const sumLines = (lines) => lines.reduce((sum, line) => sum + cents(line.amount), 0);
 
 // Suggested lines to fill in. They start empty: real quotes only, never sample prices.
@@ -36,6 +35,9 @@ export const LOAN_LINE = "Loan payment";
 export const isBlank = (value) => value === null || value === undefined || value === "";
 const blankLabels = (lines) => lines.filter((line) => isBlank(line.amount) && line.label.trim()).map((line) => line.label.trim());
 
+// Whole cents, halves up. 15 digits first, as roundMoney does: 25 cents times 5.1 months is 127.49999999999999 inside the computer.
+const wholeCents = (value) => Math.round(Number(value.toPrecision(15)));
+
 // Fixed monthly payment in cents. Null when the loan has no length yet.
 export const monthlyLoanPayment = (loanCents, ratePercent, months) => {
   if (!loanCents) return 0;
@@ -49,11 +51,11 @@ export const analyzeBudget = ({
   oneTime, monthly, contingencyPercent, reserveMonths, ownCash, loanAmount, loanRatePercent, loanMonths,
 }) => {
   const oneTimeTotal = sumLines(oneTime);
-  const contingency = Math.round(oneTimeTotal * (amount(contingencyPercent) / 100));
+  const contingency = wholeCents((oneTimeTotal * amount(contingencyPercent)) / 100);
   const loan = cents(loanAmount);
   const loanPayment = monthlyLoanPayment(loan, loanRatePercent, loanMonths);
   const monthlyTotal = sumLines(monthly) + (loanPayment ?? 0);
-  const reserve = Math.round(monthlyTotal * amount(reserveMonths));
+  const reserve = wholeCents(monthlyTotal * amount(reserveMonths));
   const needed = oneTimeTotal + contingency + reserve;
   const funding = cents(ownCash) + loan;
   const unpricedOneTime = blankLabels(oneTime);

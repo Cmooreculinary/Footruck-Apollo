@@ -98,6 +98,10 @@ repository secret.
 
 - Leave the `VITE_BACKEND_URL` repository variable unset, so the site calls `/api` on its own address.
 - A new website address must be added to `CORS_ORIGINS` in `backend/fly.toml`, or saving is refused.
+- Work saved without an account lives in the browser, under the one website address it was made at.
+  It does not follow the site to a new address (for example from the preview address to `apollo.bcappz.com`).
+  Before a move, tell people: open **On this device** at the old address, press **Download a copy**, then at
+  the new address open it again and press **Restore from a copy**. Keep the old address up until they have.
 - Other repository variables: `VITE_SITE_URL` and `VITE_SUPPORT_URL` (Help / Contact link,
   falls back to https://bcappz.com). For a new domain, also update `frontend/public/sitemap.xml`
   and `frontend/public/robots.txt`.
@@ -159,6 +163,10 @@ The file holds customers' personal details. Keep it somewhere private, never in 
 
 Anything saved after the backup was made will be gone. Accounts deleted since then come back and
 must be deleted again, and password changes since then are undone.
+
+**A year bought after the backup is forgotten too, and Stripe keeps the money.** The app has no way yet
+to give that year back (see `docs/work-orders.md`). Before you invite customers back, open Stripe, list the
+payments made since the backup, and refund each one so the buyer can buy again.
 
 1. Check the backup first: `python3 scripts/backup_database.py --check NAME`. Stop if it fails.
 2. Make a backup of the server as it is now (above), in case you need to go back.
