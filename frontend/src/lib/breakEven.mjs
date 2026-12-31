@@ -1,10 +1,10 @@
-import { formatMoney, roundMoney } from "./numbers.mjs";
+import { formatMoney, moneyCents, roundMoney } from "./numbers.mjs";
 
 const amount = (value) => {
   const number = Number(value);
   return Number.isFinite(number) && number > 0 ? number : 0;
 };
-const cents = (value) => Math.round(amount(value) * 100);
+const cents = (value) => moneyCents(amount(value));
 const blank = (value) => value === null || value === undefined;
 
 // breakEvenUnits is null when each plate loses money: no sales volume can cover the fixed costs.

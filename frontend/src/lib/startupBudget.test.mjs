@@ -86,3 +86,10 @@ test("a hood and a generator inside the kitchen estimate are not counted twice",
   assert.deepEqual(alreadyInKitchen(lines(9000, 900, 1200), kitchen), []); // their own number, not ours
   assert.deepEqual(alreadyInKitchen(lines(16340, 900, 1200), null), []);
 });
+
+test("half cents in quotes and percentage cushions round up", () => {
+  const result = analyzeBudget({ ...budget, oneTime: [{ amount: 0.50 }], ownCash: 1.005, loanAmount: 0, contingencyPercent: 29 });
+  assert.equal(result.funding, 1.01);
+  assert.equal(result.contingency, 0.15);
+  assert.equal(monthlyLoanPayment(10000, 1e-14, 10), 1000);
+});

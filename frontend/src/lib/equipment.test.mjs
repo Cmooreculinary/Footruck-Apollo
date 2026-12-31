@@ -87,3 +87,11 @@ test("everyday words find equipment", () => {
   assert.deepEqual(first("spaceship"), []);
   assert.equal(searchEquipment("  ").length, EQUIPMENT.length);
 });
+
+test("equipment guidance distinguishes gas detection and conditional tank limits", () => {
+  assert.match(equipmentById("gas_alarm").tip, /carbon monoxide protection separately/);
+  for (const tank of EQUIPMENT.filter(item => item.tank === "waste")) {
+    assert.match(tank.tip, /Food prep and ice/);
+    assert.doesNotMatch(tank.what, /Enough for/);
+  }
+});

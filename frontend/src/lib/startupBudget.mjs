@@ -1,12 +1,12 @@
 import { equipmentById } from "../config/equipment.js";
 import { BILLS, billsTotal, fromScenario, isYearly, monthlyOf, toScenario } from "./breakEven.mjs";
-import { roundMoney } from "./numbers.mjs";
+import { moneyCents, roundMoney } from "./numbers.mjs";
 
 const amount = (value) => {
   const number = Number(value);
   return Number.isFinite(number) && number > 0 ? number : 0;
 };
-const cents = (value) => Math.round(amount(value) * 100);
+const cents = (value) => moneyCents(amount(value));
 const sumLines = (lines) => lines.reduce((sum, line) => sum + cents(line.amount), 0);
 
 // Suggested lines to fill in. They start empty: real quotes only, never sample prices.
@@ -42,18 +42,18 @@ export const monthlyLoanPayment = (loanCents, ratePercent, months) => {
   const count = Math.floor(amount(months));
   if (!count) return null;
   const rate = amount(ratePercent) / 100 / 12;
-  return Math.round(rate ? (loanCents * rate) / (1 - (1 + rate) ** -count) : loanCents / count);
+  return Math.round(rate ? (loanCents * rate) / (-Math.expm1(-count * Math.log1p(rate))) : loanCents / count);
 };
 
 export const analyzeBudget = ({
   oneTime, monthly, contingencyPercent, reserveMonths, ownCash, loanAmount, loanRatePercent, loanMonths,
 }) => {
   const oneTimeTotal = sumLines(oneTime);
-  const contingency = Math.round(oneTimeTotal * (amount(contingencyPercent) / 100));
+  const contingency = moneyCents((oneTimeTotal / 100) * (amount(contingencyPercent) / 100));
   const loan = cents(loanAmount);
   const loanPayment = monthlyLoanPayment(loan, loanRatePercent, loanMonths);
   const monthlyTotal = sumLines(monthly) + (loanPayment ?? 0);
-  const reserve = Math.round(monthlyTotal * amount(reserveMonths));
+  const reserve = moneyCents((monthlyTotal / 100) * amount(reserveMonths));
   const needed = oneTimeTotal + contingency + reserve;
   const funding = cents(ownCash) + loan;
   const unpricedOneTime = blankLabels(oneTime);
