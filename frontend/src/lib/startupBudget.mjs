@@ -6,7 +6,7 @@ const amount = (value) => {
   const number = Number(value);
   return Number.isFinite(number) && number > 0 ? number : 0;
 };
-const cents = (value) => Math.round(amount(value) * 100);
+const cents = (value) => Math.round(roundMoney(amount(value)) * 100);
 const sumLines = (lines) => lines.reduce((sum, line) => sum + cents(line.amount), 0);
 
 // Suggested lines to fill in. They start empty: real quotes only, never sample prices.
