@@ -1,0 +1,1 @@
+import{kt as e}from"./index-C3PipotY.js";var t=(t,n)=>{let r=!1;return e(t,{duration:8e3,closeButton:!1,action:{label:`Undo`,onClick:()=>{r||(r=!0,n())}}})};export{t};

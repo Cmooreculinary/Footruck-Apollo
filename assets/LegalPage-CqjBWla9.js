@@ -1,0 +1,1 @@
+import{n,t}from"./LegalText-CiCTbQxP.js";import{bt as e,f as r}from"./index-C3PipotY.js";var i=e(),a=({document:e})=>{let{title:a,intro:o}=n[e];return i.jsx(r,{title:a,intro:o,path:`/${e}`,children:i.jsx(t,{document:e})})};export{a as default};
