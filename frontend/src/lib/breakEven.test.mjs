@@ -107,3 +107,9 @@ test("what is left out is said plainly", () => {
   const items = notCounted(mine).join(". ");
   for (const words of ["Income tax", "sales tax", "own pay", "Packaging", "Card fees"]) assert.ok(items.includes(words), words);
 });
+
+test("half cents in costs and prices follow the displayed dollar amounts", () => {
+  const inputs = { ...base, fixedExpenses: 1.005, avgMenuPrice: 1, avgCostPerPlate: 0 };
+  assert.equal(analyzeBreakEven(inputs).breakEvenUnits, 2);
+  assert.equal(analyzeBreakEven({ ...inputs, avgMenuPrice: 2.005, avgCostPerPlate: 1.01 }).contributionMargin, 1);
+});

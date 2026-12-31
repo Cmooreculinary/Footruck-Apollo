@@ -139,6 +139,7 @@ test("waste tanks are compared with fresh tanks", () => {
   const waste = (...tanks) => checkKitchen(tanks.map((id, i) => piece(id, 0, 0, { id: `${i}`, place: "outside" })), van).find((check) => check.id === "waste")?.text || "";
   assert.match(waste("water_tank_fresh", "waste_tank_42"), /too small/);
   assert.match(waste("water_tank_fresh", "waste_tank_65"), /California/);
+  assert.doesNotMatch(waste("water_tank_fresh", "waste_tank_65"), /fine in most states/);
   assert.equal(waste("water_tank_fresh", "waste_tank_75"), "");
 });
 
