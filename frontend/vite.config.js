@@ -9,7 +9,7 @@ const siteAddress = () => {
   return {
     name: 'site-address',
     configResolved: ({ env }) => { site = env.VITE_SITE_URL?.replace(/\/+$/, '') },
-    transformIndexHtml: (html) => (site ? html.replaceAll('https://apollo.bcappz.com', site) : html),
+    transformIndexHtml: (html) => (site ? html.replaceAll('https://foodtruckapollo.pages.dev', site) : html),
   }
 }
 

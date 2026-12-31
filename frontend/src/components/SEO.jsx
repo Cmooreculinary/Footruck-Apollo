@@ -1,8 +1,8 @@
 import React from "react";
 import { Helmet } from "react-helmet-async";
 
-// Assumed production domain (confirm). Override at build time with VITE_SITE_URL.
-const SITE_URL = (import.meta.env.VITE_SITE_URL || "https://apollo.bcappz.com").replace(/\/+$/, "");
+// The public address. Override at build time with VITE_SITE_URL.
+const SITE_URL = (import.meta.env.VITE_SITE_URL || "https://foodtruckapollo.pages.dev").replace(/\/+$/, "");
 const DEFAULT_IMAGE = `${SITE_URL}/og-image.jpg`;
 
 const SEO = ({ 
