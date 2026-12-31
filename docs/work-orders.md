@@ -26,7 +26,11 @@ More jobs, found by a second pair of eyes on main at 6d8388b. Nothing here is bu
 checked: RUN (on a local server or in a phone-size browser), READ (in the code), or SOURCE NOT OPENED.
 This file is public, so the steps to misuse a gap are left out. Ask Claude for them.
 
-**Before the server is switched on**
+**Server safety** (first written as "before the server is switched on")
+
+Update, December 31, 2026: the server is on. It was deployed on December 30 and again on December 31, and the
+preview address sends `/api` to it (RUN: read-only requests to the preview). The shop is off. So 8 to 12 wait for
+the shop: do them before `SHOP_ENABLED=1`. 13 to 16 apply today.
 
 8. **A restore forgets purchases.** RUN. A backup made before a customer pays knows nothing about that payment.
    After a restore the customer is back on the free day, and the app cannot find the purchase even when Stripe
