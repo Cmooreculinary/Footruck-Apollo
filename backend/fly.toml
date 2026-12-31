@@ -17,7 +17,8 @@ primary_region = "iad"
   DB_NAME = "foodtruck_production"
   COOKIE_SECURE = "true"
   PORT = "8000"
-  CORS_ORIGINS = "https://apollo.bcappz.com,https://footruck-apollo.cmoorenigeria.workers.dev"
+  FRONTEND_URL = "https://foodtruckapollo.pages.dev"
+  CORS_ORIGINS = "https://foodtruckapollo.pages.dev,https://apollo.bcappz.com,https://footruck-apollo.cmoorenigeria.workers.dev"
 
 [[mounts]]
   source = "apollo_data"

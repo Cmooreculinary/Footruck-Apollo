@@ -262,6 +262,11 @@ test("assets mode hands the request to ASSETS", async () => {
   assert.equal(calls.length, 0);
 });
 
+test("on Pages, where ASSETS always exists, STATIC_REF wins", async () => {
+  const env = bridge({ ASSETS: { fetch: () => assert.fail("must read the published build") } });
+  assert.equal(await (await send(env, "/paint-shop")).text(), FILES["index.html"]);
+});
+
 test("PREVIEW adds noindex to site, API and error responses", async () => {
   const assets = { fetch: async () => new Response("ok") };
   const responses = [
